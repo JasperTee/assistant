@@ -12,6 +12,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [06](#adr-06--several-llm-providers-behind-one-interface) | Several LLM providers behind one interface | 2026-11-29 |
 | [07](#adr-07--docker-compose) | Docker Compose | 2026-11-29 |
 | [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
+| [09](#adr-09--electricity-billing-rules) | Electricity billing rules | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -57,3 +58,23 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Context:** Secretary, Life, Housing, Finance and Market are all wanted, but building them all before anything works is too much at once.
 - **Chosen:** the first working version is **electricity billing in Housing**: work out each room's share of the electricity bill. Only the owner uses it.
 - **Then:** the Secretary and the other specialists (Life, Finance, Market), then Learning. The billing rules are decided by the owner before any code (a new ADR).
+
+## ADR-09 — Electricity billing rules
+
+- **Context:** the MVP (ADR-08) works out each room's electricity charge. The owner set the rules below.
+- **Chosen:**
+  - **Meters:** each room has its own sub-meter. A room's usage is its reading this month minus its reading last month, in kWh.
+  - **Price:** one fixed price per kWh in VND, set by the owner in config. It does not depend on the provider's bill.
+  - **Shared costs:** the daily supply charge and the shared areas are paid by the owner, not split across rooms.
+  - **Period:** monthly; the owner records every room's reading once a month.
+  - **Moving in or out mid-month:** a room's usage for the month is split between its tenants by the days each one lived there.
+  - **Readings:** the owner types them ("P1 12345, P2 23456") or sends a photo of the meter. The LLM only reads the numbers; the bot repeats them back and the owner confirms before anything is calculated. All arithmetic is done in code, never by the LLM.
+  - **Rounding:** each room's charge is rounded to the nearest 1,000 VND, only at the last step.
+  - **Output:** a table for the owner: room, previous and current reading, kWh, charge.
+- **Checks:** a reading lower than last month's (meter replaced or a typo) stops the calculation and the bot asks the owner; it never guesses.
+- **Example** (fake numbers, price 3,500 VND/kWh):
+
+  | Room | Last month | This month | kWh | Charge |
+  | --- | --- | --- | --- | --- |
+  | P1 | 1,200 | 1,315 | 115 | 403,000 VND (402,500 rounded) |
+  | P2 | 980 | 1,042 | 62 | 217,000 VND |
