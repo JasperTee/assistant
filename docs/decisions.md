@@ -19,6 +19,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
 | [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
+| [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -128,7 +129,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - fixed per room.
   - One price per item for the whole area. A room can be exempted from an item fully or by a percentage. A price change applies from the next invoice; an issued invoice keeps the prices it used.
   - Anything else (a late penalty, a repair, parking) is a one-off extra line the owner asks for in chat ("P1 late 3 days, 100k a day"); code multiplies quantity × price, never the LLM.
-- **Rent:** each area sets the collection day and whether rent is collected in advance (start of month) or in arrears (end of month). Moving in or out mid-month is charged by the days lived there. When rent is in advance, the invoice carries the previous month's metered charges.
+- **Rent:** each area sets the collection day; rent is always collected at the start of the month (ADR-16). Moving in or out mid-month is charged by the days lived there. When rent is in advance, the invoice carries the previous month's metered charges.
 - **Invoices:** stored when issued and never changed or reprinted. A wrong invoice is voided (kept, marked void) and a new one issued. Payments are tracked per invoice; partial payments are allowed and leave a balance owed.
 - **Due date:** the collection day plus N days, set per area. A late penalty is an extra line the owner adds; there is no penalty formula.
 - **Moving out:** the deposit covers the final metered charges, unpaid rent and bills, and damages entered by the owner; the bot reports the refund, or what is still owed.
@@ -174,12 +175,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
   | `Tenant` | `Register` |
 
   - **Ids:** Guid v7 (ADR-14).
-  - **Area settings:** collection day (1–28), rent in advance or in arrears, due days, and the first-invoice rule (invoice at move-in, or on the next period); a lease can override the first-invoice rule.
+  - **Area settings:** collection day (1–28), due days, and the first-invoice rule (invoice at move-in, or on the next period); a lease can override the first-invoice rule.
   - **Charge items:** metered (one unit price, a unit such as kWh), per person or per room; per-person and per-room items choose to prorate by days or charge the whole month. No tiered prices.
   - **Meters:** a meter is its own object with its readings. Rooms point to it; a shared meter splits usage equally or by residents. Replacing a meter retires the old one with its final reading, creates a new one and points every room to it; usage across a replacement is the sum of both meters on one line.
   - **Draft is a status:** `CreateInvoice` makes a draft (a new draft for the same lease and month replaces the old one). The bot sends the drafts as an Excel file and a list in chat; `Issue` runs only after the owner confirms. Issued invoices never change; `Void` needs a reason, and a new draft replaces a voided invoice.
   - **What an invoice holds:** rent and monthly charges for every month up to the rent month that is not fully billed (so a part month on the next-period rule rolls in); metered usage from the last issued reading, or the move-in reading (usage while empty is the owner's), to the latest reading; extras not yet on an issued invoice. Amounts are exact (ADR-14).
-  - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with a `MeterException` (code `MissingReading`) listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
+  - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with an `InvoiceException` (`MissingReading`, 325) listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
   - **Move-out in a month paid in advance:** the final invoice refunds the days not lived for rent and prorated charges, at the price on the issued line; whole-month charges are not refunded.
 - **Later (outer rings):** the invoice number (`2026-11-001`) is counted in the database; the Excel file and the chat list are made by the bot.
 
@@ -196,8 +197,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:** every service defines its own exceptions in its domain, in one `Exceptions/` folder, with no library shared between services (ADR-02):
 
   ```text
-  <Service>Exception (abstract)  + <Service>ErrorCode Code
-   └─ a few sealed exceptions, one per kind of rule, each owning a range of codes
+  <Service>Exception (abstract)  + Error: <Service>Error(Code, Explanation)
+   └─ a few sealed exceptions, one per kind of rule; each lists its rules as static fields in its own code range
   ```
 
   - Housing has three kinds, grouped by what the owner is doing:
@@ -208,7 +209,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
     | `PersonException` | 2xx | owners, tenants, residence registration |
     | `InvoiceException` | 3xx (30x invoices, 31x charge items, 32x meters) | everything that makes an invoice; lists the meters involved, such as those missing a reading |
 
-  - Error codes are numbered in ranges like HTTP status codes, so the hundreds digit tells the kind; each exception refuses a code outside its range.
-  - No more classes: within a kind, the error code tells the rules apart. A new class is added only when a caller must handle an error differently.
+  - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, such as `RoomException.RoomAlreadyLet = new(102, "A room can have only one lease in force at a time.")`: the number and the rule in plain English sit together, with no separate enum. Codes are numbered in ranges like HTTP status codes, so the hundreds digit tells the kind; each exception refuses a rule outside its range, and a test checks every rule has an explanation and a unique code.
+  - No more classes: within a kind, the rule's code tells them apart. A new class is added only when a caller must handle an error differently.
   - Mistakes in the calling code (null, empty name, negative price) stay .NET `ArgumentException`s: they are bugs, not broken rules.
   - Messages are plain English and name the room, person or meter; the bot's LLM explains them to the owner in Vietnamese.
+
+## ADR-16 — Rent always at the start of the month
+
+- **Context:** ADR-11 let each area choose rent in advance or in arrears. The owner always collects at the start of the month.
+- **Chosen:** no setting. An invoice is for the month it is issued in: rent and monthly charges for that month, and meter usage for the month before (from the last issued reading to the latest one). The first invoice at move-in needs no reading. Replaces the in-advance/in-arrears choice of ADR-11 and ADR-13.
