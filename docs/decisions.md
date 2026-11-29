@@ -1,0 +1,59 @@
+# Decisions (ADRs)
+
+One entry per architecture decision, newest last. The owner makes each decision; this file records it.
+
+| ADR | Decision | Date |
+| --- | --- | --- |
+| [01](#adr-01--c-net-with-python-for-market) | C# .NET, with Python for market | 2026-11-29 |
+| [02](#adr-02--microservices-over-grpc) | Microservices over gRPC | 2026-11-29 |
+| [03](#adr-03--a-secretary-bot-and-specialist-bots) | A Secretary bot and specialist bots | 2026-11-29 |
+| [04](#adr-04--postgresql) | PostgreSQL | 2026-11-29 |
+| [05](#adr-05--clean-architecture-inside-each-c-service) | Clean Architecture inside each C# service | 2026-11-29 |
+| [06](#adr-06--several-llm-providers-behind-one-interface) | Several LLM providers behind one interface | 2026-11-29 |
+| [07](#adr-07--docker-compose) | Docker Compose | 2026-11-29 |
+| [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
+
+## ADR-01 — C# .NET, with Python for market
+
+- **Context:** the project is a learning and CV piece for a .NET career; market analysis leans on Python's data libraries.
+- **Options:** (a) C# everywhere; (b) C# with Python for `market`; (c) Python everywhere.
+- **Chosen:** (b). Every service is C# .NET 10 except `market`, which is Python.
+
+## ADR-02 — Microservices over gRPC
+
+- **Context:** each business area (life, housing, finance, learning, market) has its own data and rules.
+- **Options:** (a) one modular app; (b) one service per area, called over gRPC.
+- **Chosen:** (b). Each area is its own service with its own database. The bot app calls services over gRPC; services never call the bot app.
+- **Cost:** more to run and deploy than one app, accepted as practice for real-world systems.
+
+## ADR-03 — A Secretary bot and specialist bots
+
+- **Context:** one bot holding every area's tools would send a long tool list on every request.
+- **Options:** (a) one bot with every tool; (b) a Secretary that routes to specialist bots.
+- **Chosen:** (b). The Secretary only routes; each specialist is its own Telegram bot and holds its area's tools.
+
+## ADR-04 — PostgreSQL
+
+- **Options:** (a) PostgreSQL; (b) SQLite.
+- **Chosen:** (a), run in Docker on the home server. Each service has its own database; `pgvector` is available for document search.
+
+## ADR-05 — Clean Architecture inside each C# service
+
+- **Options:** (a) Clean Architecture rings; (b) vertical slices.
+- **Chosen:** (a). Each C# service has `Domain` (models, ports; references nothing), `Application` (use cases), `Infrastructure` (database, external APIs) and an entry project (`Api` for a service, `Bot` for the bot app). Project references enforce the direction: a project may reference only the rings inside it.
+
+## ADR-06 — Several LLM providers behind one interface
+
+- **Options:** (a) Claude only, behind an interface; (b) several providers from the start.
+- **Chosen:** (b). The Application ring talks to one `ILlmProvider` port; Infrastructure has one adapter per provider (Claude first), and config picks the provider per persona.
+
+## ADR-07 — Docker Compose
+
+- **Options:** (a) Docker Compose; (b) .NET Aspire.
+- **Chosen:** (a). One container per service plus PostgreSQL; the same Compose file runs on the laptop and on the home server.
+
+## ADR-08 — MVP: electricity bills in Housing
+
+- **Context:** Secretary, Life, Housing, Finance and Market are all wanted, but building them all before anything works is too much at once.
+- **Chosen:** the first working version is **electricity billing in Housing**: work out each room's share of the electricity bill. Only the owner uses it.
+- **Then:** the Secretary and the other specialists (Life, Finance, Market), then Learning. The billing rules are decided by the owner before any code (a new ADR).
