@@ -175,7 +175,7 @@ public sealed class Room
         }
 
         var item = new ChargeItem(
-            Guid.CreateVersion7(), ChargeKind.Manual, name.Trim(), amountVnd, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
+            Guid.CreateVersion7(), name.Trim(), amountVnd, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
         _tab.Add(item);
         return item;
     }
@@ -247,7 +247,7 @@ public sealed class Room
     private IEnumerable<ChargeItem> MonthlyItems(Lease lease, DateOnly month, DateOnly period, List<ChargeItem> billed)
     {
         var livedDays = DaysLived(lease, month);
-        var rent = MonthlyItem(ChargeKind.Rent, null, month, period, livedDays, 1, lease.MonthlyRentVnd, prorate: true, 0m, billed);
+        var rent = MonthlyItem(null, month, period, livedDays, 1, lease.MonthlyRentVnd, prorate: true, 0m, billed);
         if (rent is not null)
         {
             yield return rent;
@@ -257,7 +257,7 @@ public sealed class Room
         {
             var quantity = item.Method == FeeMethod.PerPerson ? _residents.Count : 1;
             var fee = MonthlyItem(
-                ChargeKind.Fee, item, month, period, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
+                item, month, period, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
             if (fee is not null)
             {
                 yield return fee;
@@ -267,7 +267,6 @@ public sealed class Room
 
     // bills the days lived but not yet billed; a negative difference (move-out in a month billed in advance) is a refund
     private static ChargeItem? MonthlyItem(
-        ChargeKind kind,
         Fee? fee,
         DateOnly month,
         DateOnly period,
@@ -279,7 +278,7 @@ public sealed class Room
         List<ChargeItem> billed)
     {
         var feeId = fee?.Id;
-        var previous = billed.Where(item => item.Kind == kind && item.FeeId == feeId && item.CoversMonth == month).ToList();
+        var previous = billed.Where(item => item.FeeId == feeId && item.CoversMonth == month).ToList();
         var payable = (100m - exemptionPercent) / 100m;
         if (!prorate)
         {
@@ -289,7 +288,7 @@ public sealed class Room
             }
 
             return new ChargeItem(
-                Guid.CreateVersion7(), kind, fee?.Name, WholeDong(quantity * monthlyPriceVnd * payable), period,
+                Guid.CreateVersion7(), fee?.Name, WholeDong(quantity * monthlyPriceVnd * payable), period,
                 FeeId: feeId, CoversMonth: month, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
         }
 
@@ -299,7 +298,7 @@ public sealed class Room
         {
             var amount = WholeDong(quantity * monthlyPriceVnd * unbilledDays / daysInMonth * payable);
             return new ChargeItem(
-                Guid.CreateVersion7(), kind, fee?.Name, amount, period,
+                Guid.CreateVersion7(), fee?.Name, amount, period,
                 FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
         }
 
@@ -308,7 +307,7 @@ public sealed class Room
             var basis = previous.Last(item => item.Days > 0);
             var refund = -WholeDong(basis.AmountVnd * -unbilledDays / basis.Days!.Value);
             return new ChargeItem(
-                Guid.CreateVersion7(), kind, fee?.Name, refund, period,
+                Guid.CreateVersion7(), fee?.Name, refund, period,
                 FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: basis.Quantity, UnitPriceVnd: basis.UnitPriceVnd);
         }
 
@@ -353,7 +352,7 @@ public sealed class Room
             var usage = segments.Sum(segment => segment.Usage);
             var amount = WholeDong(item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m);
             items.Add(new ChargeItem(
-                Guid.CreateVersion7(), ChargeKind.Fee, item.Name, amount, period,
+                Guid.CreateVersion7(), item.Name, amount, period,
                 FeeId: item.Id, Quantity: usage, Unit: item.Unit, UnitPriceVnd: item.UnitPriceVnd, MeterSegments: segments));
         }
 
