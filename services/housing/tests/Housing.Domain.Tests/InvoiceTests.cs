@@ -89,8 +89,9 @@ public class InvoiceTests
         var setup = new Setup(RentTiming.InArrears);
         var lease = setup.SignLease(new DateOnly(2026, 11, 1));
 
-        var error = Assert.Throws<MissingMeterReadingException>(() => setup.Room.CreateInvoice(lease, 2026, 11));
+        var error = Assert.Throws<MeterException>(() => setup.Room.CreateInvoice(lease, 2026, 11));
 
+        Assert.Equal(HousingErrorCode.MissingReading, error.Code);
         Assert.Equal(setup.Meter.Id, Assert.Single(error.MeterIds));
         Assert.Empty(setup.Room.Invoices);
     }
@@ -216,7 +217,7 @@ public class InvoiceTests
 
         Assert.Equal(InvoiceStatus.Issued, invoice.Status);
         Assert.Equal(new DateOnly(2026, 11, 10), invoice.DueOn); // 5 due days
-        Assert.Throws<InvalidOperationException>(() => invoice.Issue("2026-11-002", new DateOnly(2026, 11, 6)));
+        Expect.Rule<InvoiceException>(HousingErrorCode.InvoiceNotDraft, () => invoice.Issue("2026-11-002", new DateOnly(2026, 11, 6)));
     }
 
     [Fact]
@@ -236,6 +237,6 @@ public class InvoiceTests
         var setup = new Setup();
         var invoice = setup.Room.CreateInvoice(setup.SignLease(new DateOnly(2026, 11, 1)), 2026, 11);
 
-        Assert.Throws<InvalidOperationException>(() => invoice.Void("Not needed"));
+        Expect.Rule<InvoiceException>(HousingErrorCode.InvoiceNotIssued, () => invoice.Void("Not needed"));
     }
 }
