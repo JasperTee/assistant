@@ -19,6 +19,12 @@ public sealed class Owner : Person
         AddDocument(contact);
     }
 
+    // for EF Core, which loads the documents
+    private Owner(Guid id, string name)
+        : base(id, name)
+    {
+    }
+
     /// <summary>
     /// Sign a lease for a room with one or more tenants (ADR-20). The lease is kept by this owner and by every tenant on it. The room must
     /// have no lease in force, and a new lease cannot start before the room's last lease ended.

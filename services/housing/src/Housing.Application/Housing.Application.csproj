@@ -1,0 +1,23 @@
+<!-- Housing.Application: use cases; references the domain and EF Core without a database provider (ADR-05). Shared settings: /Directory.Build.props -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Housing.Domain\Housing.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.EntityFrameworkCore" />
+    <Using Include="Housing.Domain.Areas" />
+    <Using Include="Housing.Domain.Documents" />
+    <Using Include="Housing.Domain.Fees" />
+    <Using Include="Housing.Domain.Exceptions" />
+    <Using Include="Housing.Domain.Invoices" />
+    <Using Include="Housing.Domain.Meters" />
+    <Using Include="Housing.Domain.People" />
+  </ItemGroup>
+
+</Project>

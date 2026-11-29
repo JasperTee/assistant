@@ -6,13 +6,19 @@ public sealed class Meter
     private readonly List<MeterReading> _readings = [];
 
     internal Meter(Guid id, Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode)
+        : this(id, feeId, installedOn, splitMode)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startValue);
+        _readings.Add(new MeterReading(installedOn, startValue));
+    }
+
+    // for EF Core, which loads the readings
+    private Meter(Guid id, Guid feeId, DateOnly installedOn, SplitMode splitMode)
+    {
         Id = id;
         FeeId = feeId;
         InstalledOn = installedOn;
         SplitMode = splitMode;
-        _readings.Add(new MeterReading(installedOn, startValue));
     }
 
     /// <summary>The meter's id; never shown to users.</summary>

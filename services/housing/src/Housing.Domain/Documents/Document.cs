@@ -3,12 +3,12 @@ namespace Housing.Domain.Documents;
 /// <summary>
 /// The electronic copy of a paper: every field written on it, plus links to its scans (ADR-20). People keep documents in
 /// <see cref="Person.Documents"/>; a lease is kept by the owner and its tenants, every other kind by one person only.
-/// Every personal field and every file is stored encrypted and never sent to an LLM or to Telegram.
+/// Every personal field and every file is stored encrypted and never sent to an LLM or to Telegram, except a photo of an ID card that the LLM reads once (ADR-22).
 /// </summary>
 public abstract class Document
 {
     private readonly List<DocumentFile> _files = [];
-    private readonly List<Guid> _holderIds = [];
+    private readonly List<Person> _holders = [];
 
     /// <summary>Create a document with no files yet.</summary>
     /// <param name="id">The document's id.</param>
@@ -24,7 +24,7 @@ public abstract class Document
     public IReadOnlyList<DocumentFile> Files => _files.AsReadOnly();
 
     /// <summary>The people who keep this document.</summary>
-    public IReadOnlyList<Guid> HolderIds => _holderIds.AsReadOnly();
+    public IReadOnlyList<Guid> HolderIds => _holders.Select(holder => holder.Id).ToList();
 
     /// <summary>How many people may keep this kind of document.</summary>
     protected virtual int MaxHolders => 1;
@@ -37,18 +37,18 @@ public abstract class Document
         _files.Add(file);
     }
 
-    internal void AddHolder(Guid personId)
+    internal void AddHolder(Person person)
     {
-        if (_holderIds.Contains(personId))
+        if (_holders.Contains(person))
         {
             return;
         }
 
-        if (_holderIds.Count >= MaxHolders)
+        if (_holders.Count >= MaxHolders)
         {
             throw new PersonException(PersonException.DocumentHasHolder);
         }
 
-        _holderIds.Add(personId);
+        _holders.Add(person);
     }
 }

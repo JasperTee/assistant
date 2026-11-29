@@ -27,6 +27,16 @@ public sealed class DocumentFile
         _locations.Add(location);
     }
 
+    // for EF Core, which loads the locations
+    private DocumentFile(Guid id, string fileName, string contentType, long size, string sha256)
+    {
+        Id = id;
+        FileName = fileName;
+        ContentType = contentType;
+        Size = size;
+        Sha256 = sha256;
+    }
+
     /// <summary>The file's id; never shown to users.</summary>
     public Guid Id { get; }
 

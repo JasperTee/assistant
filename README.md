@@ -7,7 +7,9 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Part | State |
 | --- | --- |
 | Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
-| Housing database (PostgreSQL) and gRPC API | Next |
+| Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
+| Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) | Next |
+| Housing gRPC API | After the use cases |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
@@ -28,12 +30,16 @@ services/housing/
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
 │   ├── Invoices/    Invoice, ChargeItem, ChargeItemStatus, Payment, InvoiceStatus
 │   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
-└── tests/Housing.Domain.Tests/
+├── src/Housing.Application/      HousingDb: the database as the use cases see it
+├── src/Housing.Infrastructure/   Database/: PostgresHousingDb, FieldCipher, protobuf stored values
+└── tests/
+    ├── Housing.Domain.Tests/
+    └── Housing.Application.Tests/   against PostgreSQL in Docker (Testcontainers)
 ```
 
 ## Run the checks
 
-From `services/housing` (the same checks CI runs on every pull request):
+From `services/housing` (the same checks CI runs on every pull request; the database tests need Docker running):
 
 ```bash
 dotnet format --verify-no-changes

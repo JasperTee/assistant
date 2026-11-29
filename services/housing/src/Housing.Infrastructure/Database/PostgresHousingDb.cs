@@ -1,0 +1,229 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Housing.Infrastructure.Database;
+
+/// <summary>
+/// The housing database in PostgreSQL (ADR-04): snake_case tables and columns, enums as text, names unique without regard to case
+/// (citext), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
+/// </summary>
+/// <param name="options">Options made with <see cref="Configure"/>.</param>
+/// <param name="cipher">The cipher for personal fields.</param>
+public sealed class PostgresHousingDb(DbContextOptions<PostgresHousingDb> options, FieldCipher cipher) : HousingDb(options)
+{
+    /// <summary>Point the options at a PostgreSQL database with the naming rules of this service.</summary>
+    /// <param name="builder">The options builder.</param>
+    /// <param name="connectionString">The PostgreSQL connection string.</param>
+    public static void Configure(DbContextOptionsBuilder builder, string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+    }
+
+    /// <inheritdoc/>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+        configurationBuilder.Properties<Enum>().HaveConversion<string>();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+        modelBuilder.HasPostgresExtension("citext");
+        MapGetOnlyProperties(modelBuilder);
+        MapAreas(modelBuilder);
+        MapPeople(modelBuilder);
+        MapDocuments(modelBuilder);
+        MapInvoices(modelBuilder);
+    }
+
+    // EF Core maps only properties with a setter by itself; the domain's get-only values (Id, Name, Amount...) are stored too,
+    // before any key or relationship is set up. Objects (the lease parties, the meter segments) are mapped one by one below.
+    private static void MapGetOnlyProperties(ModelBuilder model)
+    {
+        Type[] entities = [typeof(Area), typeof(Room), typeof(Person), typeof(Owner), typeof(Tenant), typeof(Document),
+            typeof(IdentityCard), typeof(ResidenceRegistration), typeof(ContactDetail), typeof(Lease), typeof(DocumentFile),
+            typeof(Fee), typeof(Meter), typeof(Invoice), typeof(ChargeItem)];
+        foreach (var type in entities)
+        {
+            var entity = model.Entity(type);
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                var isValue = property.PropertyType.IsValueType || property.PropertyType == typeof(string);
+                var isAutoProperty = type.GetField($"<{property.Name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
+                if (property.SetMethod is null && isValue && isAutoProperty)
+                {
+                    entity.Property(property.PropertyType, property.Name);
+                }
+            }
+
+            // ids are made by the domain (Guid v7), never by the database
+            if (type.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) is not null)
+            {
+                entity.Property("Id").ValueGeneratedNever();
+            }
+        }
+    }
+
+    private static void MapAreas(ModelBuilder model)
+    {
+        model.Entity<Area>(area =>
+        {
+            area.ToTable("areas");
+            area.Property(item => item.Name).HasColumnType("citext");
+            area.HasIndex(item => new { item.OwnerId, item.Name }).IsUnique();
+            area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired();
+            area.HasMany(item => item.Fees).WithOne().HasForeignKey("AreaId").IsRequired();
+            area.HasMany(item => item.Meters).WithOne().HasForeignKey("AreaId").IsRequired();
+        });
+
+        model.Entity<Room>(room =>
+        {
+            room.ToTable("rooms");
+            room.Property(item => item.Name).HasColumnType("citext");
+            room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
+            room.PrimitiveCollection<List<Guid>>("_meterIds").HasColumnName("meter_ids");
+            room.Property<Dictionary<Guid, decimal>>("_exemptions").HasColumnName("exemptions")
+                .HasConversion(StoredValues.Exemptions, StoredValues.ExemptionsComparer);
+            room.HasMany(item => item.Leases).WithOne().HasForeignKey(lease => lease.RoomId);
+            room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);
+            room.HasMany<ChargeItem>("_charges").WithOne().HasForeignKey("RoomId");
+            room.HasMany(item => item.Invoices).WithOne("_room").HasForeignKey(invoice => invoice.RoomId).IsRequired();
+            room.Ignore(item => item.Meters);
+            room.Ignore(item => item.Tab);
+            room.Ignore(item => item.CurrentLease);
+            room.Ignore(item => item.Exemptions);
+        });
+    }
+
+    private void MapPeople(ModelBuilder model)
+    {
+        model.Entity<Person>(person =>
+        {
+            person.ToTable("people");
+            person.HasDiscriminator<string>("kind").HasValue<Owner>("owner").HasValue<Tenant>("tenant");
+            person.Property(item => item.Name).HasConversion(cipher.Text);
+            person.HasMany(item => item.Documents).WithMany("_holders").UsingEntity(
+                "person_documents",
+                document => document.HasOne(typeof(Document)).WithMany().HasForeignKey("DocumentId"),
+                holder => holder.HasOne(typeof(Person)).WithMany().HasForeignKey("PersonId"));
+        });
+    }
+
+    private void MapDocuments(ModelBuilder model)
+    {
+        model.Entity<Document>(document =>
+        {
+            document.ToTable("documents");
+            document.UseTptMappingStrategy();
+            document.HasMany(item => item.Files).WithOne().HasForeignKey("DocumentId").IsRequired();
+            document.Ignore(item => item.HolderIds);
+        });
+
+        model.Entity<DocumentFile>(file =>
+        {
+            file.ToTable("document_files");
+            file.OwnsMany(item => item.Locations, location =>
+            {
+                location.ToTable("file_locations");
+                location.WithOwner().HasForeignKey("DocumentFileId");
+            });
+        });
+
+        model.Entity<IdentityCard>(card =>
+        {
+            card.ToTable("identity_cards");
+            foreach (var name in new[] { nameof(IdentityCard.Number), nameof(IdentityCard.FullName), nameof(IdentityCard.Sex),
+                nameof(IdentityCard.Nationality), nameof(IdentityCard.PlaceOfOrigin), nameof(IdentityCard.PlaceOfResidence) })
+            {
+                card.Property<string>(name).HasConversion(cipher.Text);
+            }
+
+            card.Property(item => item.BirthDate).HasConversion(cipher.Date);
+            card.Property(item => item.IssuedOn).HasConversion(cipher.Date);
+            card.Property(item => item.ExpiresOn).HasConversion(cipher.Date);
+        });
+
+        // the dates stay readable for "expires soon" lists; who registered and when it was confirmed are not personal
+        model.Entity<ResidenceRegistration>(registration =>
+        {
+            registration.ToTable("residence_registrations");
+            registration.Property(item => item.FullName).HasConversion(cipher.Text);
+            registration.Property(item => item.IdentityNumber).HasConversion(cipher.Text);
+            registration.Property(item => item.BirthDate).HasConversion(cipher.Date);
+            registration.Property(item => item.Address).HasConversion(cipher.Text);
+        });
+
+        model.Entity<ContactDetail>(contact =>
+        {
+            contact.ToTable("contact_details");
+            contact.Property(item => item.Phone).HasConversion((ValueConverter)cipher.Text);
+            contact.Property(item => item.Email).HasConversion((ValueConverter)cipher.Text);
+        });
+
+        model.Entity<Lease>(lease =>
+        {
+            lease.ToTable("leases");
+            lease.OwnsOne(item => item.Landlord, MapParty);
+            lease.OwnsOne(item => item.Renter, MapParty);
+            lease.Navigation(item => item.Landlord).IsRequired();
+            lease.Navigation(item => item.Renter).IsRequired();
+            lease.OwnsOne(item => item.DepositReturn);
+        });
+    }
+
+    private void MapParty(OwnedNavigationBuilder<Lease, LeaseParty> party)
+    {
+        party.Property(item => item.Name).HasConversion(cipher.Text);
+        party.Property(item => item.IdentityNumber).HasConversion(cipher.Text);
+        party.Property(item => item.Phone).HasConversion(cipher.Text);
+        party.Property(item => item.Address).HasConversion(cipher.Text);
+        party.Property(item => item.BirthDate).HasConversion(cipher.Date);
+    }
+
+    private static void MapInvoices(ModelBuilder model)
+    {
+        model.Entity<Fee>(fee =>
+        {
+            fee.ToTable("fees");
+            fee.Property(item => item.Name).HasColumnType("citext");
+            fee.HasIndex("AreaId", nameof(Fee.Name)).IsUnique();
+        });
+
+        model.Entity<Meter>(meter =>
+        {
+            meter.ToTable("meters");
+            meter.HasOne<Fee>().WithMany().HasForeignKey(item => item.FeeId).OnDelete(DeleteBehavior.Restrict);
+            meter.OwnsMany(item => item.Readings, reading =>
+            {
+                reading.ToTable("meter_readings");
+                reading.WithOwner().HasForeignKey("MeterId");
+            });
+        });
+
+        model.Entity<Invoice>(invoice =>
+        {
+            invoice.ToTable("invoices");
+            invoice.Property<int>("_dueDays").HasColumnName("due_days");
+            invoice.HasOne<Lease>().WithMany().HasForeignKey(item => item.LeaseId).OnDelete(DeleteBehavior.Restrict);
+            invoice.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+            invoice.OwnsMany(item => item.Payments, payment =>
+            {
+                payment.ToTable("payments");
+                payment.WithOwner().HasForeignKey("InvoiceId");
+                payment.HasKey(item => item.Id);
+                payment.Property(item => item.Id).ValueGeneratedNever();
+            });
+        });
+
+        model.Entity<ChargeItem>(item =>
+        {
+            item.ToTable("charge_items");
+            item.HasOne<Fee>().WithMany().HasForeignKey(charge => charge.FeeId).OnDelete(DeleteBehavior.Restrict);
+            item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!);
+        });
+    }
+}

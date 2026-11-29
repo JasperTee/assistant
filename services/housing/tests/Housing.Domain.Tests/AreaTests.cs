@@ -15,25 +15,6 @@ public class AreaTests
     }
 
     [Fact]
-    public void AddRoom_SameNameDifferentCase_Throws()
-    {
-        var area = Fake.Area();
-        area.AddRoom("Room 1");
-
-        Expect.Rule<RoomException>(RoomException.DuplicateRoomName, () => area.AddRoom(" room 1 "));
-    }
-
-    [Fact]
-    public void FindRoom_IgnoresCaseAndSpaces()
-    {
-        var area = Fake.Area();
-        var room = area.AddRoom("Room 1");
-
-        Assert.Same(room, area.FindRoom("ROOM 1 "));
-        Assert.Null(area.FindRoom("Room 2"));
-    }
-
-    [Fact]
     public void MoveIn_LeaseHolderNeedNotLiveThere_ResidentsAreSeparate()
     {
         var room = Fake.Area().AddRoom("Room 1");

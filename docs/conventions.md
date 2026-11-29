@@ -12,7 +12,7 @@ C# follows the [.NET naming guidelines](https://learn.microsoft.com/dotnet/stand
 | Method, property, public constant | `PascalCase` | `CreateInvoice`, `ReceivedAt` |
 | `static readonly` field, `const` | `PascalCase` | `RoomException.RoomAlreadyLet` |
 | Parameter, local variable | `camelCase` | `meterValue`, `paidOn` |
-| Private field | `_camelCase` | `_rooms`, `_tab` |
+| Private field | `_camelCase` | `_rooms`, `_charges` |
 | File | the type it holds, one public type per file | `Invoice.cs` |
 | Project | `<Service>.<Ring>` | `Housing.Domain` |
 | DB table | `snake_case`, plural | `invoices`, `meter_readings` |
@@ -96,8 +96,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 services/<service>/
 ├── <Service>.slnx
 ├── src/<Service>.Domain/          models, rules, exceptions; references nothing (ADR-05)
-├── src/<Service>.Application/     use cases (next)
-├── src/<Service>.Infrastructure/  database, external APIs (next)
+├── src/<Service>.Application/     use cases and the database as they see it (HousingDb)
+├── src/<Service>.Infrastructure/  database, external APIs
 ├── src/<Service>.Api/             gRPC entry point, Program.cs (next)
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic
 ```

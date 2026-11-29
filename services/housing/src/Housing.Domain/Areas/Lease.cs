@@ -67,6 +67,16 @@ public sealed class Lease : Document
         FirstInvoice = firstInvoice;
     }
 
+    // for EF Core, which sets every property, the two parties included
+    private Lease(Guid id)
+        : base(id)
+    {
+        Number = null!;
+        Landlord = null!;
+        Renter = null!;
+        Premises = null!;
+    }
+
     /// <summary>The contract number.</summary>
     public string Number { get; }
 

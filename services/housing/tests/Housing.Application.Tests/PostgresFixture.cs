@@ -1,0 +1,35 @@
+using System.Security.Cryptography;
+using Housing.Infrastructure.Database;
+using Testcontainers.PostgreSql;
+
+namespace Housing.Application.Tests;
+
+/// <summary>One PostgreSQL in Docker for every test class of the "postgres" collection; each test uses its own owner and area.</summary>
+public sealed class PostgresFixture : IAsyncLifetime
+{
+    // a random key per test run: the model is built once per process, so every context of the run shares it
+    private static readonly FieldCipher Cipher = new(RandomNumberGenerator.GetBytes(32));
+
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+
+    /// <summary>A new context, like the one a single command gets.</summary>
+    /// <returns>The context.</returns>
+    public PostgresHousingDb NewDb()
+    {
+        var builder = new DbContextOptionsBuilder<PostgresHousingDb>();
+        PostgresHousingDb.Configure(builder, _container.GetConnectionString());
+        return new PostgresHousingDb(builder.Options, Cipher);
+    }
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+        await using var db = NewDb();
+        await db.Database.EnsureCreatedAsync();
+    }
+
+    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
+}
+
+[CollectionDefinition("postgres")]
+public sealed class PostgresGroup : ICollectionFixture<PostgresFixture>;
