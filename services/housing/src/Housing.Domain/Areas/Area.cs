@@ -82,7 +82,7 @@ public sealed class Area
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (FindRoom(name) is not null)
         {
-            throw new AreaException(HousingErrorCode.DuplicateRoomName, $"{Name} already has a room named {name.Trim()}.");
+            throw new RoomException(HousingErrorCode.DuplicateRoomName, $"{Name} already has a room named {name.Trim()}.");
         }
 
         var room = new Room(this, Guid.CreateVersion7(), name);
@@ -108,7 +108,7 @@ public sealed class Area
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (_chargeItems.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AreaException(HousingErrorCode.DuplicateChargeItem, $"{Name} already has a charge named {name.Trim()}.");
+            throw new InvoiceException(HousingErrorCode.DuplicateChargeItem, $"{Name} already has a charge named {name.Trim()}.");
         }
 
         var item = new ChargeItem(Guid.CreateVersion7(), name, method, unitPriceVnd, unit, prorateByDays);
@@ -127,7 +127,7 @@ public sealed class Area
         var item = GetChargeItem(chargeItemId);
         if (item.Method != ChargeMethod.Metered)
         {
-            throw new ChargeException(HousingErrorCode.ChargeNotMetered, $"{item.Name} is not metered, so it cannot have a meter.");
+            throw new InvoiceException(HousingErrorCode.ChargeNotMetered, $"{item.Name} is not metered, so it cannot have a meter.");
         }
 
         var meter = new Meter(Guid.CreateVersion7(), chargeItemId, installedOn, startValue, splitMode);
@@ -144,7 +144,7 @@ public sealed class Area
     public Meter ReplaceMeter(Guid oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
     {
         var oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
-            ?? throw new MeterException(HousingErrorCode.MeterNotFound, $"That meter is not in {Name}.", [oldMeterId]);
+            ?? throw new InvoiceException(HousingErrorCode.MeterNotFound, $"That meter is not in {Name}.", [oldMeterId]);
         oldMeter.Retire(replacedOn, oldFinalValue);
         var newMeter = AddMeter(oldMeter.ChargeItemId, replacedOn, newStartValue, oldMeter.SplitMode);
         foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.ChargeItemId) == oldMeter))
@@ -156,5 +156,5 @@ public sealed class Area
     }
 
     internal ChargeItem GetChargeItem(Guid chargeItemId) =>
-        _chargeItems.Find(item => item.Id == chargeItemId) ?? throw new ChargeException(HousingErrorCode.ChargeItemNotFound, $"That charge item is not in {Name}.");
+        _chargeItems.Find(item => item.Id == chargeItemId) ?? throw new InvoiceException(HousingErrorCode.ChargeItemNotFound, $"That charge item is not in {Name}.");
 }

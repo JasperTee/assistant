@@ -118,12 +118,12 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(meter);
         if (!_area.Meters.Contains(meter))
         {
-            throw new MeterException(HousingErrorCode.MeterNotFound, $"That meter is not in {_area.Name}.", [meter.Id]);
+            throw new InvoiceException(HousingErrorCode.MeterNotFound, $"That meter is not in {_area.Name}.", [meter.Id]);
         }
 
         if (!meter.IsInUse)
         {
-            throw new MeterException(HousingErrorCode.MeterRetired, $"A retired meter cannot be attached to {Name}.", [meter.Id]);
+            throw new InvoiceException(HousingErrorCode.MeterRetired, $"A retired meter cannot be attached to {Name}.", [meter.Id]);
         }
 
         if (CurrentMeter(meter.ChargeItemId) == meter)
@@ -184,7 +184,7 @@ public sealed class Room
     /// <param name="year">The year of the rent month.</param>
     /// <param name="month">The rent month, 1 to 12.</param>
     /// <returns>The draft invoice.</returns>
-    /// <exception cref="MeterException">A meter of this room has no reading since the last invoice (<see cref="HousingErrorCode.MissingReading"/>).</exception>
+    /// <exception cref="InvoiceException">A meter of this room has no reading since the last invoice (<see cref="HousingErrorCode.MissingReading"/>).</exception>
     public Invoice CreateInvoice(Lease lease, int year, int month)
     {
         ArgumentNullException.ThrowIfNull(lease);
@@ -338,7 +338,7 @@ public sealed class Room
 
         if (missing.Count > 0)
         {
-            throw new MeterException(
+            throw new InvoiceException(
                 HousingErrorCode.MissingReading, $"{Name}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
         }
 

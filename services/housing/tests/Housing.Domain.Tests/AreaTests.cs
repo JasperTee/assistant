@@ -28,7 +28,7 @@ public class AreaTests
         var area = NewArea();
         area.AddRoom("Room 1");
 
-        Expect.Rule<AreaException>(HousingErrorCode.DuplicateRoomName, () => area.AddRoom(" room 1 "));
+        Expect.Rule<RoomException>(HousingErrorCode.DuplicateRoomName, () => area.AddRoom(" room 1 "));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class AreaTests
         var room = NewArea().AddRoom("Room 1");
         var noPhone = new Tenant(Guid.CreateVersion7(), "Tenant B");
 
-        Expect.Rule<LeaseException>(HousingErrorCode.HolderNeedsPhone, () => room.SignLease(noPhone, Jan1, Dec31, 3_000_000m, 3_000_000m));
+        Expect.Rule<RoomException>(HousingErrorCode.HolderNeedsPhone, () => room.SignLease(noPhone, Jan1, Dec31, 3_000_000m, 3_000_000m));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class AreaTests
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Expect.Rule<LeaseException>(HousingErrorCode.LeaseEndsBeforeStart, () => room.SignLease(Holder(), Dec31, Jan1, 3_000_000m, 3_000_000m));
+        Expect.Rule<RoomException>(HousingErrorCode.LeaseEndsBeforeStart, () => room.SignLease(Holder(), Dec31, Jan1, 3_000_000m, 3_000_000m));
     }
 
     [Fact]
