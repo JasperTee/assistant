@@ -27,12 +27,12 @@ public class PaymentTests
         var invoice = Issued(room, lease, 11);
 
         invoice.Pay(2_000_000m, new DateOnly(2026, 11, 8));
-        Assert.Equal(1_000_000m, invoice.BalanceVnd);
+        Assert.Equal(1_000_000m, invoice.Balance);
         Assert.False(invoice.IsPaid);
 
         invoice.Pay(1_000_000m, new DateOnly(2026, 11, 15));
         Assert.True(invoice.IsPaid);
-        Assert.Equal(0m, room.OwedVnd);
+        Assert.Equal(0m, room.Owed);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class PaymentTests
         room.AddCharge("Overpayment", -500_000m, new DateOnly(2026, 11, 8), "paid 500k more than owed");
         var december = room.CreateInvoice(lease, 2026, 12);
 
-        Assert.Equal(Rent - 500_000m, december.TotalVnd);
+        Assert.Equal(Rent - 500_000m, december.Total);
     }
 
     [Fact]
@@ -87,12 +87,12 @@ public class PaymentTests
         room.EndLease(new DateOnly(2026, 11, 30));
 
         // the app pays the 1,000,000 still owed from the deposit, then gives back the rest
-        november.Pay(november.BalanceVnd, new DateOnly(2026, 11, 30), fromDeposit: true);
+        november.Pay(november.Balance, new DateOnly(2026, 11, 30), fromDeposit: true);
         lease.ReturnDeposit(2_000_000m, new DateOnly(2026, 11, 30));
 
         Assert.True(november.IsPaid);
         Assert.True(november.Payments[^1].FromDeposit);
-        Assert.Equal(2_000_000m, lease.DepositReturn!.AmountVnd);
+        Assert.Equal(2_000_000m, lease.DepositReturn!.Amount);
     }
 
     [Fact]

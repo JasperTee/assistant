@@ -42,7 +42,7 @@ public sealed class Room
     public IReadOnlyList<ChargeItem> Tab => _tab.AsReadOnly();
 
     /// <summary>What the room still owes on its issued invoices.</summary>
-    public decimal OwedVnd => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.BalanceVnd);
+    public decimal Owed => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.Balance);
 
     /// <summary>Every invoice of this room: drafts, issued and voided, oldest first.</summary>
     public IReadOnlyList<Invoice> Invoices => _invoices.AsReadOnly();
@@ -54,8 +54,8 @@ public sealed class Room
     /// <param name="holder">The person named on the contract; needs a phone number.</param>
     /// <param name="startOn">The first day.</param>
     /// <param name="contractEndOn">The end date in the contract.</param>
-    /// <param name="monthlyRentVnd">The monthly rent in VND.</param>
-    /// <param name="depositVnd">The deposit in VND.</param>
+    /// <param name="monthlyRent">The monthly rent.</param>
+    /// <param name="deposit">The deposit.</param>
     /// <param name="contractDocumentId">The signed contract PDF, if uploaded.</param>
     /// <param name="firstInvoice">Overrides the area's first-invoice setting for this lease, if given.</param>
     /// <returns>The new lease.</returns>
@@ -63,8 +63,8 @@ public sealed class Room
         Tenant holder,
         DateOnly startOn,
         DateOnly contractEndOn,
-        decimal monthlyRentVnd,
-        decimal depositVnd,
+        decimal monthlyRent,
+        decimal deposit,
         Guid? contractDocumentId = null,
         FirstInvoice? firstInvoice = null)
     {
@@ -78,7 +78,7 @@ public sealed class Room
             throw new RoomException(RoomException.LeaseStartsBeforeLastEnded, $"{Name}: a new lease cannot start before the last one ended on {_leases[^1].EndedOn}.");
         }
 
-        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId, firstInvoice);
+        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRent, deposit, contractDocumentId, firstInvoice);
         _leases.Add(lease);
         return lease;
     }
@@ -162,20 +162,20 @@ public sealed class Room
 
     /// <summary>Put an amount on the room's tab (a late penalty, a repair, damages); it goes on the next month's invoice, or on the final invoice at move-out.</summary>
     /// <param name="name">A short label, such as "Late payment".</param>
-    /// <param name="amountVnd">The amount; negative for a discount.</param>
+    /// <param name="amount">The amount; negative for a discount.</param>
     /// <param name="addedOn">The day the owner added it; it is billed in the following month.</param>
     /// <param name="note">A note printed on the invoice, such as "3 days late".</param>
     /// <returns>The item on the tab.</returns>
-    public ChargeItem AddCharge(string name, decimal amountVnd, DateOnly addedOn, string? note = null)
+    public ChargeItem AddCharge(string name, decimal amount, DateOnly addedOn, string? note = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (amountVnd == 0)
+        if (amount == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(amountVnd), amountVnd, "An amount of 0 adds nothing.");
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "An amount of 0 adds nothing.");
         }
 
         var item = new ChargeItem(
-            Guid.CreateVersion7(), name.Trim(), amountVnd, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
+            Guid.CreateVersion7(), name.Trim(), amount, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
         _tab.Add(item);
         return item;
     }
@@ -247,7 +247,7 @@ public sealed class Room
     private IEnumerable<ChargeItem> MonthlyItems(Lease lease, DateOnly month, DateOnly period, List<ChargeItem> billed)
     {
         var livedDays = DaysLived(lease, month);
-        var rent = MonthlyItem(null, month, period, livedDays, 1, lease.MonthlyRentVnd, prorate: true, 0m, billed);
+        var rent = MonthlyItem(null, month, period, livedDays, 1, lease.MonthlyRent, prorate: true, 0m, billed);
         if (rent is not null)
         {
             yield return rent;
@@ -257,7 +257,7 @@ public sealed class Room
         {
             var quantity = item.Method == FeeMethod.PerPerson ? _residents.Count : 1;
             var fee = MonthlyItem(
-                item, month, period, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
+                item, month, period, livedDays, quantity, item.UnitPrice, prorate: false, ExemptionPercent(item.Id), billed);
             if (fee is not null)
             {
                 yield return fee;
@@ -272,7 +272,7 @@ public sealed class Room
         DateOnly period,
         int livedDays,
         decimal quantity,
-        decimal monthlyPriceVnd,
+        decimal monthlyPrice,
         bool prorate,
         decimal exemptionPercent,
         List<ChargeItem> billed)
@@ -288,27 +288,27 @@ public sealed class Room
             }
 
             return new ChargeItem(
-                Guid.CreateVersion7(), fee?.Name, WholeDong(quantity * monthlyPriceVnd * payable), period,
-                FeeId: feeId, CoversMonth: month, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
+                Guid.CreateVersion7(), fee?.Name, quantity * monthlyPrice * payable, period,
+                FeeId: feeId, CoversMonth: month, Quantity: quantity, UnitPrice: monthlyPrice);
         }
 
         var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
         var unbilledDays = livedDays - previous.Sum(item => item.Days ?? 0);
         if (unbilledDays > 0 && quantity > 0 && payable > 0)
         {
-            var amount = WholeDong(quantity * monthlyPriceVnd * unbilledDays / daysInMonth * payable);
+            var amount = quantity * monthlyPrice * unbilledDays / daysInMonth * payable;
             return new ChargeItem(
                 Guid.CreateVersion7(), fee?.Name, amount, period,
-                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
+                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: quantity, UnitPrice: monthlyPrice);
         }
 
         if (unbilledDays < 0)
         {
             var basis = previous.Last(item => item.Days > 0);
-            var refund = -WholeDong(basis.AmountVnd * -unbilledDays / basis.Days!.Value);
+            var refund = -(basis.Amount * -unbilledDays / basis.Days!.Value);
             return new ChargeItem(
                 Guid.CreateVersion7(), fee?.Name, refund, period,
-                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: basis.Quantity, UnitPriceVnd: basis.UnitPriceVnd);
+                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: basis.Quantity, UnitPrice: basis.UnitPrice);
         }
 
         return null;
@@ -350,10 +350,10 @@ public sealed class Room
             }
 
             var usage = segments.Sum(segment => segment.Usage);
-            var amount = WholeDong(item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m);
+            var amount = item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m;
             items.Add(new ChargeItem(
                 Guid.CreateVersion7(), item.Name, amount, period,
-                FeeId: item.Id, Quantity: usage, Unit: item.Unit, UnitPriceVnd: item.UnitPriceVnd, MeterSegments: segments));
+                FeeId: item.Id, Quantity: usage, Unit: item.Unit, UnitPrice: item.UnitPrice, MeterSegments: segments));
         }
 
         if (missing.Count > 0)
@@ -403,7 +403,4 @@ public sealed class Room
     }
 
     private static DateOnly FirstOfMonth(DateOnly day) => new(day.Year, day.Month, 1);
-
-    // amounts are exact; only a division (part months, shared meters, exemptions) can leave a fraction of a đồng
-    private static decimal WholeDong(decimal amount) => Math.Round(amount, MidpointRounding.AwayFromZero);
 }

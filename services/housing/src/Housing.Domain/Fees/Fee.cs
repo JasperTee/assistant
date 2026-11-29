@@ -3,10 +3,10 @@ namespace Housing.Domain.Fees;
 /// <summary>One fee an area charges, such as electricity, water, internet or trash (ADR-11). One unit price for the whole area.</summary>
 public sealed class Fee
 {
-    internal Fee(Guid id, string name, FeeMethod method, decimal unitPriceVnd, string? unit)
+    internal Fee(Guid id, string name, FeeMethod method, decimal unitPrice, string? unit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
+        ArgumentOutOfRangeException.ThrowIfNegative(unitPrice);
         if (method == FeeMethod.Metered && string.IsNullOrWhiteSpace(unit))
         {
             throw new InvoiceException(InvoiceException.MeteredFeeNeedsUnit);
@@ -16,7 +16,7 @@ public sealed class Fee
         Id = id;
         Name = name.Trim();
         Method = method;
-        UnitPriceVnd = unitPriceVnd;
+        UnitPrice = unitPrice;
         Unit = unit?.Trim();
     }
 
@@ -29,23 +29,23 @@ public sealed class Fee
     /// <summary>How the charge is worked out.</summary>
     public FeeMethod Method { get; }
 
-    /// <summary>The price per unit (metered), per person per month, or per room per month, in VND; per-person and per-room items always charge the whole month.</summary>
-    public decimal UnitPriceVnd { get; private set; }
+    /// <summary>The price per unit (metered), per person per month, or per room per month,; per-person and per-room items always charge the whole month.</summary>
+    public decimal UnitPrice { get; private set; }
 
     /// <summary>The unit printed for a metered item, such as "kWh"; null for the others.</summary>
     public string? Unit { get; }
 
 
     /// <summary>Change the price; it applies from the next invoice, and issued invoices keep the price they used.</summary>
-    /// <param name="unitPriceVnd">The new price in VND.</param>
-    public void ChangePrice(decimal unitPriceVnd)
+    /// <param name="unitPrice">The new price.</param>
+    public void ChangePrice(decimal unitPrice)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
-        UnitPriceVnd = unitPriceVnd;
+        ArgumentOutOfRangeException.ThrowIfNegative(unitPrice);
+        UnitPrice = unitPrice;
     }
 
     /// <summary>The exact cost of a quantity at the current price, before rounding.</summary>
     /// <param name="quantity">Units, people or rooms.</param>
-    /// <returns>The cost in VND.</returns>
-    public decimal Cost(decimal quantity) => quantity * UnitPriceVnd;
+    /// <returns>The cost.</returns>
+    public decimal Cost(decimal quantity) => quantity * UnitPrice;
 }

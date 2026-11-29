@@ -93,10 +93,10 @@ public sealed class Area
     /// <summary>Add a fee this area charges; its name must be new in this area (case does not matter).</summary>
     /// <param name="name">The name printed on invoices, such as "Điện".</param>
     /// <param name="method">Metered, per person or per room.</param>
-    /// <param name="unitPriceVnd">The price per unit, per person or per room, in VND.</param>
+    /// <param name="unitPrice">The price per unit, per person or per room.</param>
     /// <param name="unit">The unit for a metered item, such as "kWh"; null for the others.</param>
     /// <returns>The new fee.</returns>
-    public Fee AddFee(string name, FeeMethod method, decimal unitPriceVnd, string? unit = null)
+    public Fee AddFee(string name, FeeMethod method, decimal unitPrice, string? unit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (_fees.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
@@ -104,7 +104,7 @@ public sealed class Area
             throw new InvoiceException(InvoiceException.DuplicateFee);
         }
 
-        var item = new Fee(Guid.CreateVersion7(), name, method, unitPriceVnd, unit);
+        var item = new Fee(Guid.CreateVersion7(), name, method, unitPrice, unit);
         _fees.Add(item);
         return item;
     }
