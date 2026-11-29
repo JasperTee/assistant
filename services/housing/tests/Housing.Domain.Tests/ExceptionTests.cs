@@ -42,4 +42,20 @@ public class ExceptionTests
         Assert.Contains("needs a reading", error.Error.Explanation, StringComparison.Ordinal);
         Assert.Equal(meterId, Assert.Single(error.MeterIds));
     }
+
+    [Fact]
+    public void Message_NotGiven_IsTheRulesExplanation()
+    {
+        var error = new RoomException(RoomException.RoomAlreadyLet);
+
+        Assert.Equal(RoomException.RoomAlreadyLet.Explanation, error.Message);
+    }
+
+    [Fact]
+    public void Message_Given_AddsTheFacts()
+    {
+        var error = new InvoiceException(InvoiceException.ReadingLowerThanLast, "1010 is lower than the last reading 1042.");
+
+        Assert.Equal("1010 is lower than the last reading 1042.", error.Message);
+    }
 }

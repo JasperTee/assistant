@@ -67,7 +67,7 @@ public sealed class Room
     {
         if (CurrentLease is not null)
         {
-            throw new RoomException(RoomException.RoomAlreadyLet, $"{Name} already has a lease in force.");
+            throw new RoomException(RoomException.RoomAlreadyLet);
         }
 
         if (_leases.Count > 0 && startOn < _leases[^1].EndedOn)
@@ -84,7 +84,7 @@ public sealed class Room
     /// <param name="endedOn">The last day of the lease.</param>
     public void EndLease(DateOnly endedOn)
     {
-        var lease = CurrentLease ?? throw new RoomException(RoomException.NoLeaseInForce, $"{Name} has no lease in force.");
+        var lease = CurrentLease ?? throw new RoomException(RoomException.NoLeaseInForce);
         lease.End(endedOn);
     }
 
@@ -107,7 +107,7 @@ public sealed class Room
     {
         if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
         {
-            throw new RoomException(RoomException.ResidentNotFound, $"That person does not live in {Name}.");
+            throw new RoomException(RoomException.ResidentNotFound);
         }
     }
 
@@ -118,12 +118,12 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(meter);
         if (!_area.Meters.Contains(meter))
         {
-            throw new InvoiceException(InvoiceException.MeterNotFound, $"That meter is not in {_area.Name}.", [meter.Id]);
+            throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meter.Id]);
         }
 
         if (!meter.IsInUse)
         {
-            throw new InvoiceException(InvoiceException.MeterRetired, $"A retired meter cannot be attached to {Name}.", [meter.Id]);
+            throw new InvoiceException(InvoiceException.MeterRetired, meterIds: [meter.Id]);
         }
 
         if (CurrentMeter(meter.ChargeItemId) == meter)
@@ -190,7 +190,7 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(lease);
         if (!_leases.Contains(lease))
         {
-            throw new InvoiceException(InvoiceException.LeaseNotForRoom, $"That lease is not for {Name}.");
+            throw new InvoiceException(InvoiceException.LeaseNotForRoom);
         }
 
         var target = new DateOnly(year, month, 1);

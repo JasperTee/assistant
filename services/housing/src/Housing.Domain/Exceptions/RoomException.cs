@@ -2,8 +2,8 @@ namespace Housing.Domain.Exceptions;
 
 /// <summary>A rule about a room, its residents or its leases was broken: 10x rooms, 11x leases (ADR-15).</summary>
 /// <param name="error">Which rule, one of the fields below.</param>
-/// <param name="message">What happened, in plain English.</param>
-public sealed class RoomException(HousingError error, string message) : HousingException(error, message, 100)
+/// <param name="message">Facts the caller may not know; null to use the rule's explanation.</param>
+public sealed class RoomException(HousingError error, string? message = null) : HousingException(error, message, 100)
 {
     public static readonly HousingError DuplicateRoomName = new(101, "A room name must be unique within its area.");
     public static readonly HousingError RoomAlreadyLet = new(102, "A room can have only one lease in force at a time.");
