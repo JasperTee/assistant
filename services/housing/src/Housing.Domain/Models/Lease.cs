@@ -1,57 +1,78 @@
 namespace Housing.Domain.Models;
 
-/// <summary>A rental contract between the owner and one tenant for one room.</summary>
+/// <summary>A rental contract for one room. The holder signs it and may not live there; a renewal is a new lease (ADR-12).</summary>
 public sealed class Lease
 {
-    internal Lease(Guid id, Tenant tenant, DateOnly startOn, decimal monthlyRentVnd, decimal depositVnd, Guid? contractDocumentId)
+    internal Lease(
+        Guid id,
+        Tenant holder,
+        DateOnly startOn,
+        DateOnly contractEndOn,
+        decimal monthlyRentVnd,
+        decimal depositVnd,
+        Guid? contractDocumentId)
     {
-        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentNullException.ThrowIfNull(holder);
+        if (holder.Phone is null)
+        {
+            throw new ArgumentException($"{holder.Name} needs a phone number to hold a lease.", nameof(holder));
+        }
+
+        if (contractEndOn <= startOn)
+        {
+            throw new ArgumentOutOfRangeException(nameof(contractEndOn), contractEndOn, "The contract must end after it starts.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegative(monthlyRentVnd);
         ArgumentOutOfRangeException.ThrowIfNegative(depositVnd);
         Id = id;
-        Tenant = tenant;
+        Holder = holder;
         StartOn = startOn;
+        ContractEndOn = contractEndOn;
         MonthlyRentVnd = monthlyRentVnd;
         DepositVnd = depositVnd;
         ContractDocumentId = contractDocumentId;
     }
 
-    /// <summary>The lease's id.</summary>
+    /// <summary>The lease's id; never shown to users.</summary>
     public Guid Id { get; }
 
-    /// <summary>The tenant who rents the room.</summary>
-    public Tenant Tenant { get; }
+    /// <summary>The person named on the contract.</summary>
+    public Tenant Holder { get; }
 
-    /// <summary>The day the tenant moved in.</summary>
+    /// <summary>The first day of the lease.</summary>
     public DateOnly StartOn { get; }
 
-    /// <summary>The day the tenant moved out, or null while they still live there.</summary>
-    public DateOnly? EndOn { get; private set; }
+    /// <summary>The end date written in the contract.</summary>
+    public DateOnly ContractEndOn { get; }
+
+    /// <summary>The day the lease actually ended (moved out or renewed), or null while it runs.</summary>
+    public DateOnly? EndedOn { get; private set; }
 
     /// <summary>The monthly rent in VND.</summary>
     public decimal MonthlyRentVnd { get; }
 
-    /// <summary>The deposit the tenant paid, in VND.</summary>
+    /// <summary>The deposit paid, in VND.</summary>
     public decimal DepositVnd { get; }
 
-    /// <summary>The signed contract PDF, stored in its own table; null if not uploaded yet (ADR-10).</summary>
+    /// <summary>The signed contract PDF, stored in its own table; null if not uploaded yet.</summary>
     public Guid? ContractDocumentId { get; }
 
-    /// <summary>True while the tenant still lives there.</summary>
-    public bool IsActive => EndOn is null;
+    /// <summary>True until the lease ends.</summary>
+    public bool IsActive => EndedOn is null;
 
-    internal void End(DateOnly endOn)
+    internal void End(DateOnly endedOn)
     {
-        if (EndOn is not null)
+        if (!IsActive)
         {
             throw new InvalidOperationException("The lease has already ended.");
         }
 
-        if (endOn < StartOn)
+        if (endedOn < StartOn)
         {
-            throw new ArgumentOutOfRangeException(nameof(endOn), endOn, "A lease cannot end before it starts.");
+            throw new ArgumentOutOfRangeException(nameof(endedOn), endedOn, "A lease cannot end before it starts.");
         }
 
-        EndOn = endOn;
+        EndedOn = endedOn;
     }
 }
