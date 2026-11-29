@@ -18,6 +18,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents | 2026-11-29 |
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
+| [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -178,7 +179,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Meters:** a meter is its own object with its readings. Rooms point to it; a shared meter splits usage equally or by residents. Replacing a meter retires the old one with its final reading, creates a new one and points every room to it; usage across a replacement is the sum of both meters on one line.
   - **Draft is a status:** `CreateInvoice` makes a draft (a new draft for the same lease and month replaces the old one). The bot sends the drafts as an Excel file and a list in chat; `Issue` runs only after the owner confirms. Issued invoices never change; `Void` needs a reason, and a new draft replaces a voided invoice.
   - **What an invoice holds:** rent and monthly charges for every month up to the rent month that is not fully billed (so a part month on the next-period rule rolls in); metered usage from the last issued reading, or the move-in reading (usage while empty is the owner's), to the latest reading; extras not yet on an issued invoice. Amounts are exact (ADR-14).
-  - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with `MissingMeterReadingException`, listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
+  - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with a `MeterException` (code `MissingReading`) listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
   - **Move-out in a month paid in advance:** the final invoice refunds the days not lived for rent and prorated charges, at the price on the issued line; whole-month charges are not refunded.
 - **Later (outer rings):** the invoice number (`2026-11-001`) is counted in the database; the Excel file and the chat list are made by the bot.
 
@@ -188,3 +189,18 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:**
   - **Ids:** plain `Guid` (v7, time-ordered), not a typed `Id<T>`. Ids travel between services, not between hand-written calls, so a mixed-up id is unlikely. Replaces the typed ids of ADR-13.
   - **Amounts:** charged exactly as they come out (115 kWh × 3,500 = 402,500 VND). Rounding to 1,000 VND (ADR-09) is dropped. Only a division (part months, shared meters, exemptions) is rounded to the whole đồng, because VND has no smaller unit.
+
+## ADR-15 — One exception system per service
+
+- **Context:** the domain is the last check of every business rule, and the bot must tell the owner what went wrong.
+- **Chosen:** every service defines its own exceptions in its domain, in one `Exceptions/` folder, with no library shared between services (ADR-02):
+
+  ```text
+  <Service>Exception (abstract)  + <Service>ErrorCode Code
+   └─ one sealed exception per concept
+  ```
+
+  - Housing: `HousingException` → `AreaException`, `RoomException`, `LeaseException`, `PersonException`, `ChargeException`, `MeterException`, `InvoiceException`; every rule has a `HousingErrorCode`.
+  - Two tiers only. A new class is added only when a caller must handle that error differently; until then an error code is enough. `MeterException` also lists the meters involved (the meters missing a reading).
+  - Mistakes in the calling code (null, empty name, negative price) stay .NET `ArgumentException`s: they are bugs, not broken rules.
+  - Messages are plain English and name the room, person or meter; the bot's LLM explains them to the owner in Vietnamese.
