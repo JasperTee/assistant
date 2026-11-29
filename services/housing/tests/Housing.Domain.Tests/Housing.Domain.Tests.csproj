@@ -16,7 +16,6 @@
     <Using Include="Xunit" />
     <Using Include="Housing.Domain.Areas" />
     <Using Include="Housing.Domain.Charges" />
-    <Using Include="Housing.Domain.Common" />
     <Using Include="Housing.Domain.Invoices" />
     <Using Include="Housing.Domain.Meters" />
     <Using Include="Housing.Domain.People" />

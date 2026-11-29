@@ -80,7 +80,7 @@ public class InvoiceTests
         Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).AmountVnd);
         var electricity = ChargeLine(invoice, setup.Electricity);
         Assert.Equal(115m, electricity.Quantity);       // usage starts at the move-in reading, not the install reading
-        Assert.Equal(402_000m, electricity.AmountVnd);  // 402,500 halfway: goes to even
+        Assert.Equal(402_500m, electricity.AmountVnd);  // exact, no rounding
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class InvoiceTests
 
         var refund = RentLine(final, 12);
         Assert.Equal(-21, refund.Days);                 // lived 10 of 31 days
-        Assert.Equal(-2_032_000m, refund.AmountVnd);    // 3,000,000 × 21/31 = 2,032,258, rounded
+        Assert.Equal(-2_032_258m, refund.AmountVnd);    // 3,000,000 × 21/31 = 2,032,258.06, to the whole đồng
         Assert.True(ChargeLine(final, setup.Water).AmountVnd < 0);
         Assert.DoesNotContain(final.Lines, line => line.ChargeItemId == setup.Internet.Id); // whole-month item: no refund
         Assert.Equal(30m, ChargeLine(final, setup.Electricity).Quantity);

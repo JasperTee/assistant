@@ -6,18 +6,6 @@ public class ExtraChargeTests
     private static Area NewArea() =>
         new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
 
-    [Theory]
-    [InlineData(402_500, 402_000)] // halfway: goes to the even thousand
-    [InlineData(1_500, 2_000)]
-    [InlineData(2_500, 2_000)]
-    [InlineData(3_400, 3_000)]
-    [InlineData(3_600, 4_000)]
-    [InlineData(-2_500, -2_000)] // refunds round the same way
-    public void Round_NearestThousandHalfToEven(int amount, int expected)
-    {
-        Assert.Equal(expected, Vnd.Round(amount));
-    }
-
     [Fact]
     public void AddExtraCharge_CodeMultipliesQuantityByPrice()
     {
