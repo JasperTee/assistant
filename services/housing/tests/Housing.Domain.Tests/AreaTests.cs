@@ -140,7 +140,7 @@ public class AreaTests
         room.SignLease(Holder("Manager"), Jan1, Dec31, 3_000_000m, 3_000_000m);
         var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
 
-        area.MoveIn(room, worker);
+        room.MoveIn(worker);
 
         Assert.Same(worker, Assert.Single(room.Residents));
     }
@@ -152,9 +152,9 @@ public class AreaTests
         var room1 = area.AddRoom("Room 1");
         var room2 = area.AddRoom("Room 2");
         var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
-        area.MoveIn(room1, worker);
+        room1.MoveIn(worker);
 
-        Assert.Throws<InvalidOperationException>(() => area.MoveIn(room2, worker));
+        Assert.Throws<InvalidOperationException>(() => room2.MoveIn(worker));
     }
 
     [Fact]
@@ -164,29 +164,31 @@ public class AreaTests
         var room1 = area.AddRoom("Room 1");
         var room2 = area.AddRoom("Room 2");
         var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
-        area.MoveIn(room1, worker);
+        room1.MoveIn(worker);
 
-        room1.RemoveResident(worker.Id);
-        area.MoveIn(room2, worker);
+        room1.MoveOut(worker.Id);
+        room2.MoveIn(worker);
 
         Assert.Empty(room1.Residents);
-        Assert.Same(room2, area.RoomOfResident(worker.Id));
+        Assert.Same(worker, Assert.Single(room2.Residents));
     }
 
     [Fact]
-    public void MoveIn_RoomOfAnotherArea_Throws()
+    public void MoveIn_SamePersonTwiceInOneRoom_Throws()
     {
-        var otherRoom = NewArea().AddRoom("Room 1");
+        var room = NewArea().AddRoom("Room 1");
+        var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
+        room.MoveIn(worker);
 
-        Assert.Throws<ArgumentException>(() => NewArea().MoveIn(otherRoom, Holder()));
+        Assert.Throws<InvalidOperationException>(() => room.MoveIn(worker));
     }
 
     [Fact]
-    public void RemoveResident_NotLivingThere_Throws()
+    public void MoveOut_NotLivingThere_Throws()
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Assert.Throws<InvalidOperationException>(() => room.RemoveResident(Id<Tenant>.New()));
+        Assert.Throws<InvalidOperationException>(() => room.MoveOut(Id<Tenant>.New()));
     }
 
     [Fact]
