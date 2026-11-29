@@ -7,9 +7,9 @@ public class InvoiceTests
 
     private sealed class Setup
     {
-        public Setup(RentTiming rentTiming = RentTiming.InAdvance, FirstInvoice firstInvoice = FirstInvoice.IssueAtOnce)
+        public Setup(FirstInvoice firstInvoice = FirstInvoice.IssueAtOnce)
         {
-            Area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, rentTiming, 5, firstInvoice);
+            Area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, firstInvoice);
             Electricity = Area.AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
             Water = Area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m, prorateByDays: true);
             Internet = Area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
@@ -49,7 +49,7 @@ public class InvoiceTests
         Assert.Single(invoice.Lines, line => line.ChargeItemId == item.Id);
 
     [Fact]
-    public void CreateInvoice_InAdvanceMidMonthMoveIn_ProratedRentAndNoMeterNeeded()
+    public void CreateInvoice_MidMonthMoveIn_ProratedRentAndNoMeterNeeded()
     {
         var setup = new Setup();
         setup.Meter.Record(new DateOnly(2026, 11, 16), 1_030);
@@ -66,7 +66,7 @@ public class InvoiceTests
     }
 
     [Fact]
-    public void CreateInvoice_InAdvanceSecondMonth_FullMonthPlusLastMonthsMeter()
+    public void CreateInvoice_SecondMonth_FullMonthPlusLastMonthsMeter()
     {
         var setup = new Setup();
         setup.Meter.Record(new DateOnly(2026, 11, 16), 1_030);
@@ -86,14 +86,14 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_LetRoomMeterHasNoNewReading_Throws()
     {
-        var setup = new Setup(RentTiming.InArrears);
+        var setup = new Setup();
         var lease = setup.SignLease(new DateOnly(2026, 11, 1));
+        setup.Room.CreateInvoice(lease, 2026, 11).Issue("2026-11-001", new DateOnly(2026, 11, 5));
 
-        var error = Assert.Throws<InvoiceException>(() => setup.Room.CreateInvoice(lease, 2026, 11));
+        var error = Expect.Rule<InvoiceException>(InvoiceException.MissingReading, () => setup.Room.CreateInvoice(lease, 2026, 12));
 
-        Assert.Equal(InvoiceException.MissingReading, error.Error);
         Assert.Equal(setup.Meter.Id, Assert.Single(error.MeterIds));
-        Assert.Empty(setup.Room.Invoices);
+        Assert.Single(setup.Room.Invoices); // no December draft
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_SharedMeterByResidents_SplitsUsage()
     {
-        var setup = new Setup(RentTiming.InArrears);
+        var setup = new Setup();
         var room2 = setup.Area.AddRoom("Room 2");
         var shared = setup.Area.AddMeter(setup.Electricity.Id, new DateOnly(2026, 11, 1), 0, SplitMode.ByResidents);
         setup.Room.AttachMeter(shared);
@@ -152,7 +152,7 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_MeterReplacedMidMonth_AddsBothMeters()
     {
-        var setup = new Setup(RentTiming.InArrears);
+        var setup = new Setup();
         var lease = setup.SignLease(new DateOnly(2026, 11, 1));
         var replacement = setup.Area.ReplaceMeter(setup.Meter.Id, new DateOnly(2026, 11, 15), 1_040, 0);
         replacement.Record(new DateOnly(2026, 11, 30), 60);

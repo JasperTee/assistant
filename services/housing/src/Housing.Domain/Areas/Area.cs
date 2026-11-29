@@ -13,7 +13,6 @@ public sealed class Area
     /// <param name="name">The name, unique among the owner's areas, such as "An Tây 1".</param>
     /// <param name="address">The street address; stored, not printed on invoices.</param>
     /// <param name="collectionDay">The day of the month rent is collected, 1 to 28.</param>
-    /// <param name="rentTiming">Rent collected in advance or in arrears.</param>
     /// <param name="dueDays">Days after the invoice is issued before it is late.</param>
     /// <param name="firstInvoice">What happens to the first part-month; a lease can override it.</param>
     public Area(
@@ -22,7 +21,6 @@ public sealed class Area
         string name,
         string address,
         int collectionDay,
-        RentTiming rentTiming,
         int dueDays,
         FirstInvoice firstInvoice)
     {
@@ -32,7 +30,6 @@ public sealed class Area
         ArgumentOutOfRangeException.ThrowIfGreaterThan(collectionDay, 28);
         ArgumentOutOfRangeException.ThrowIfNegative(dueDays);
         CollectionDay = collectionDay;
-        RentTiming = rentTiming;
         DueDays = dueDays;
         FirstInvoice = firstInvoice;
         Id = id;
@@ -53,11 +50,8 @@ public sealed class Area
     /// <summary>The street address.</summary>
     public string Address { get; }
 
-    /// <summary>The day of the month rent is collected, 1 to 28 (ADR-11).</summary>
+    /// <summary>The day of the month rent is collected, 1 to 28. Rent is always collected at the start of the month for that month; meters cover the month before (ADR-16).</summary>
     public int CollectionDay { get; }
-
-    /// <summary>Rent collected at the start of the month (in advance) or after it (in arrears).</summary>
-    public RentTiming RentTiming { get; }
 
     /// <summary>Days after the invoice is issued before it is late.</summary>
     public int DueDays { get; }

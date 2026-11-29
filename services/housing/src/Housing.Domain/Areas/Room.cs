@@ -215,7 +215,7 @@ public sealed class Room
         }
 
         // the first in-advance invoice is made at move-in, before any usage can be read
-        var meterRequired = !(_area.RentTiming == RentTiming.InAdvance && target == startMonth && billed.Count == 0);
+        var meterRequired = !(target == startMonth && billed.Count == 0);
         lines.AddRange(MeteredLines(lease, billed, meterRequired));
 
         var issuedExtraIds = issued.SelectMany(invoice => invoice.Lines).Select(line => line.ExtraChargeId).ToHashSet();
