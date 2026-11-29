@@ -95,9 +95,8 @@ public sealed class Area
     /// <param name="method">Metered, per person or per room.</param>
     /// <param name="unitPriceVnd">The price per unit, per person or per room, in VND.</param>
     /// <param name="unit">The unit for a metered item, such as "kWh"; null for the others.</param>
-    /// <param name="prorateByDays">For per-person and per-room items: charge only the days lived in a part month.</param>
     /// <returns>The new charge item.</returns>
-    public ChargeItem AddChargeItem(string name, ChargeMethod method, decimal unitPriceVnd, string? unit = null, bool prorateByDays = false)
+    public ChargeItem AddChargeItem(string name, ChargeMethod method, decimal unitPriceVnd, string? unit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (_chargeItems.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
@@ -105,7 +104,7 @@ public sealed class Area
             throw new InvoiceException(InvoiceException.DuplicateChargeItem, $"{Name} already has a charge named {name.Trim()}.");
         }
 
-        var item = new ChargeItem(Guid.CreateVersion7(), name, method, unitPriceVnd, unit, prorateByDays);
+        var item = new ChargeItem(Guid.CreateVersion7(), name, method, unitPriceVnd, unit);
         _chargeItems.Add(item);
         return item;
     }

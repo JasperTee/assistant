@@ -11,7 +11,6 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError DuplicateChargeItem = new(311, "A charge name must be unique within its area.");
     public static readonly HousingError ChargeItemNotFound = new(312, "The charge item does not belong to this area.");
     public static readonly HousingError MeteredChargeNeedsUnit = new(313, "A metered charge needs a unit, such as kWh or m³.");
-    public static readonly HousingError MeteredChargeCannotProrate = new(314, "A metered charge follows its readings, so it cannot be prorated by days.");
     public static readonly HousingError ChargeNotMetered = new(315, "Only a metered charge can have a meter.");
 
     public static readonly HousingError MeterNotFound = new(321, "The meter does not belong to this area.");
