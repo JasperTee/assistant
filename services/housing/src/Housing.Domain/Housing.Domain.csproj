@@ -1,0 +1,3 @@
+﻿<!-- Housing.Domain: models and rules only; references nothing (ADR-05). Shared settings: /Directory.Build.props -->
+<Project Sdk="Microsoft.NET.Sdk">
+</Project>
