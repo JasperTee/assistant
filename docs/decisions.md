@@ -213,7 +213,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, such as `RoomException.RoomAlreadyLet = new(102, "A room can have only one lease in force at a time.")`: the number and the rule in plain English sit together, with no separate enum. Codes are numbered in ranges like HTTP status codes, so the hundreds digit tells the kind; each exception refuses a rule outside its range, and a test checks every rule has an explanation and a unique code.
   - No more classes: within a kind, the rule's code tells them apart. A new class is added only when a caller must handle an error differently.
   - Mistakes in the calling code (null, empty name, negative price) stay .NET `ArgumentException`s: they are bugs, not broken rules.
-  - Messages are plain English and name the room, person or meter; the bot's LLM explains them to the owner in Vietnamese.
+  - The message is optional: it is passed only when it adds facts the caller may not know (the last reading, the other room, a date, how many meters); otherwise the message is the rule's explanation. Both are plain English; the bot's LLM explains them to the owner in Vietnamese.
 
 ## ADR-16 — Rent always at the start of the month
 
