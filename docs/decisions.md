@@ -16,6 +16,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
 | [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
 | [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents | 2026-11-29 |
+| [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -120,7 +121,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - Every resident must register for temporary residence (tạm trú): registration date, expiry date and document photos are stored. There are no automatic reminders; the owner tracks dates in Excel (see the export in ADR-12).
   - ID-card (CCCD) numbers and photos and registration documents are stored encrypted, visible only to that area's owner, and never sent to an LLM or to Telegram.
 - **Charges (bills):** each area has its own list of charge items (electricity, water, internet, trash, …), and each item has its own method:
-  - metered: (new reading − old reading) × price. A meter serves one room or is shared by several, and each shared meter chooses how its usage is split: equally or by residents. An item uses one unit price or tiers set by the owner, and each item chooses how tiers apply: progressively (like EVN) or the whole amount at the reached tier;
+  - metered: (new reading − old reading) × price. A meter serves one room or is shared by several, and each shared meter chooses how its usage is split: equally or by residents. One unit price per item; no tiered prices;
   - per person: number of residents on the invoice date × price;
   - fixed per room.
   - One price per item for the whole area. A room can be exempted from an item fully or by a percentage. A price change applies from the next invoice; an issued invoice keeps the prices it used.
@@ -155,3 +156,27 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - Rules that span several areas (one room per resident, unique area names per owner) are checked in the Application ring, which can query every area; the domain checks what one area can see.
   - The CCCD number is not a field on `Tenant`: it is stored encrypted elsewhere and `Tenant` keeps only a reference.
 - **Later:** export the whole database to Excel, one sheet per table.
+
+## ADR-13 — Charges, meters and invoices
+
+- **Context:** part 2 of the build order in ADR-11. The owner asked for objects with a few natural verbs, no separate workflow classes, and every change recorded in the audit log.
+- **Chosen:**
+
+  | Object | Verbs |
+  | --- | --- |
+  | `Area` | `AddRoom`, `AddChargeItem`, `AddMeter`, `ReplaceMeter` |
+  | `Room` | `SignLease`, `EndLease`, `MoveIn`, `MoveOut`, `AttachMeter`, `Exempt`, `AddExtraCharge`, `CreateInvoice` |
+  | `Meter` | `Record`, `Retire` |
+  | `ChargeItem` | `ChangePrice`, `Cost` |
+  | `Invoice` | `Issue`, `Void` |
+  | `Tenant` | `Register` |
+
+  - **Typed ids:** every id is an `Id<T>` over a Guid v7, so an `Id<Lease>` passed where an `Id<Tenant>` is expected fails the build.
+  - **Area settings:** collection day (1–28), rent in advance or in arrears, due days, and the first-invoice rule (invoice at move-in, or on the next period); a lease can override the first-invoice rule.
+  - **Charge items:** metered (one unit price, a unit such as kWh), per person or per room; per-person and per-room items choose to prorate by days or charge the whole month. No tiered prices.
+  - **Meters:** a meter is its own object with its readings. Rooms point to it; a shared meter splits usage equally or by residents. Replacing a meter retires the old one with its final reading, creates a new one and points every room to it; usage across a replacement is the sum of both meters on one line.
+  - **Draft is a status:** `CreateInvoice` makes a draft (a new draft for the same lease and month replaces the old one). The bot sends the drafts as an Excel file and a list in chat; `Issue` runs only after the owner confirms. Issued invoices never change; `Void` needs a reason, and a new draft replaces a voided invoice.
+  - **What an invoice holds:** rent and monthly charges for every month up to the rent month that is not fully billed (so a part month on the next-period rule rolls in); metered usage from the last issued reading, or the move-in reading (usage while empty is the owner's), to the latest reading; extras not yet on an issued invoice. Each line rounds to 1,000 VND, halfway to even.
+  - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with `MissingMeterReadingException`, listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
+  - **Move-out in a month paid in advance:** the final invoice refunds the days not lived for rent and prorated charges, at the price on the issued line; whole-month charges are not refunded.
+- **Later (outer rings):** the invoice number (`2026-11-001`) is counted in the database; the Excel file and the chat list are made by the bot.
