@@ -69,12 +69,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Period:** monthly; the owner records every room's reading once a month.
   - **Moving in or out mid-month:** a room's usage for the month is split between its tenants by the days each one lived there.
   - **Readings:** the owner types them ("P1 12345, P2 23456") or sends a photo of the meter. The LLM only reads the numbers; the bot repeats them back and the owner confirms before anything is calculated. All arithmetic is done in code, never by the LLM.
-  - **Rounding:** each room's charge is rounded to the nearest 1,000 VND, only at the last step.
+  - **Rounding:** each room's charge is rounded to the nearest 1,000 VND, only at the last step. An amount exactly halfway (…500) goes to the even thousand (banker's rounding, `MidpointRounding.ToEven`, the C# default).
   - **Output:** a table for the owner: room, previous and current reading, kWh, charge.
 - **Checks:** a reading lower than last month's (meter replaced or a typo) stops the calculation and the bot asks the owner; it never guesses.
 - **Example** (fake numbers, price 3,500 VND/kWh):
 
   | Room | Last month | This month | kWh | Charge |
   | --- | --- | --- | --- | --- |
-  | P1 | 1,200 | 1,315 | 115 | 403,000 VND (402,500 rounded) |
+  | P1 | 1,200 | 1,315 | 115 | 402,000 VND (402,500 halfway, to even) |
   | P2 | 980 | 1,042 | 62 | 217,000 VND |
