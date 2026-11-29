@@ -10,7 +10,8 @@ public sealed class Lease
         DateOnly contractEndOn,
         decimal monthlyRentVnd,
         decimal depositVnd,
-        Guid? contractDocumentId)
+        Guid? contractDocumentId,
+        FirstInvoice? firstInvoice)
     {
         ArgumentNullException.ThrowIfNull(holder);
         if (holder.Phone is null)
@@ -32,6 +33,7 @@ public sealed class Lease
         MonthlyRentVnd = monthlyRentVnd;
         DepositVnd = depositVnd;
         ContractDocumentId = contractDocumentId;
+        FirstInvoice = firstInvoice;
     }
 
     /// <summary>The lease's id; never shown to users.</summary>
@@ -57,6 +59,9 @@ public sealed class Lease
 
     /// <summary>The signed contract PDF, stored in its own table; null if not uploaded yet.</summary>
     public Guid? ContractDocumentId { get; }
+
+    /// <summary>How the first part-month is invoiced for this lease, or null to follow the area (ADR-13).</summary>
+    public FirstInvoice? FirstInvoice { get; }
 
     /// <summary>True until the lease ends.</summary>
     public bool IsActive => EndedOn is null;
