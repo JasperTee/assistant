@@ -197,10 +197,18 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
   ```text
   <Service>Exception (abstract)  + <Service>ErrorCode Code
-   └─ one sealed exception per concept
+   └─ a few sealed exceptions, one per kind of rule, each owning a range of codes
   ```
 
-  - Housing: `HousingException` → `AreaException`, `RoomException`, `LeaseException`, `PersonException`, `ChargeException`, `MeterException`, `InvoiceException`; every rule has a `HousingErrorCode`.
-  - Two tiers only. A new class is added only when a caller must handle that error differently; until then an error code is enough. `MeterException` also lists the meters involved (the meters missing a reading).
+  - Housing has three kinds, grouped by what the owner is doing:
+
+    | Exception | Codes | Covers |
+    | --- | --- | --- |
+    | `RoomException` | 1xx (10x rooms, 11x leases) | rooms, residents, leases |
+    | `PersonException` | 2xx | owners, tenants, residence registration |
+    | `InvoiceException` | 3xx (30x invoices, 31x charge items, 32x meters) | everything that makes an invoice; lists the meters involved, such as those missing a reading |
+
+  - Error codes are numbered in ranges like HTTP status codes, so the hundreds digit tells the kind; each exception refuses a code outside its range.
+  - No more classes: within a kind, the error code tells the rules apart. A new class is added only when a caller must handle an error differently.
   - Mistakes in the calling code (null, empty name, negative price) stay .NET `ArgumentException`s: they are bugs, not broken rules.
   - Messages are plain English and name the room, person or meter; the bot's LLM explains them to the owner in Vietnamese.
