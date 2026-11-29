@@ -15,6 +15,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [09](#adr-09--electricity-billing-rules) | Electricity billing rules (partly superseded by ADR-11) | 2026-11-29 |
 | [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
 | [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
+| [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -115,18 +116,42 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Scope:** the MVP becomes a monthly invoice per lease: rent plus bills. Only the owner uses it, but every record belongs to one owner, so other landlords can be added later; each landlord sees only their own data.
 - **Places:** `Owner → Area → Room`. An area has a name and an address (address stored, not printed) and one owner. Areas and rooms have a Guid v7 id that is never shown, and a name unique within their parent; the bot finds them by name.
 - **People:**
-  - Every rented room has one named leaseholder (phone required); a person holds at most one room at a time. Co-residents are recorded too (phone optional).
-  - Every resident must register for temporary residence (tạm trú): registration date, expiry date and document photos are stored. New residents have one month to register; after that the owner is warned. Expiry is reminded 30 days ahead.
+  - Every rented room has one named leaseholder (phone required), who may not live there. Residents are recorded too (phone optional). A person may hold several leases but lives in only one room.
+  - Every resident must register for temporary residence (tạm trú): registration date, expiry date and document photos are stored. There are no automatic reminders; the owner tracks dates in Excel (see the export in ADR-12).
   - ID-card (CCCD) numbers and photos and registration documents are stored encrypted, visible only to that area's owner, and never sent to an LLM or to Telegram.
 - **Charges (bills):** each area has its own list of charge items (electricity, water, internet, trash, …), and each item has its own method:
-  - metered: (new reading − old reading) × price, with either one unit price or tiered prices;
+  - metered: (new reading − old reading) × price. A meter serves one room or is shared by several, and each shared meter chooses how its usage is split: equally or by residents. An item uses one unit price or tiers set by the owner, and each item chooses how tiers apply: progressively (like EVN) or the whole amount at the reached tier;
   - per person: number of residents on the invoice date × price;
-  - fixed per room;
-  - per quantity: quantity × price (such as vehicles).
+  - fixed per room.
   - One price per item for the whole area. A room can be exempted from an item fully or by a percentage. A price change applies from the next invoice; an issued invoice keeps the prices it used.
+  - Anything else (a late penalty, a repair, parking) is a one-off extra line the owner asks for in chat ("P1 late 3 days, 100k a day"); code multiplies quantity × price, never the LLM.
 - **Rent:** each area sets the collection day and whether rent is collected in advance (start of month) or in arrears (end of month). Moving in or out mid-month is charged by the days lived there. When rent is in advance, the invoice carries the previous month's metered charges.
 - **Invoices:** stored when issued and never changed or reprinted. A wrong invoice is voided (kept, marked void) and a new one issued. Payments are tracked per invoice; partial payments are allowed and leave a balance owed.
-- **Late payment:** flexible per area: a reminder, a penalty, or both.
+- **Due date:** the collection day plus N days, set per area. A late penalty is an extra line the owner adds; there is no penalty formula.
 - **Moving out:** the deposit covers the final metered charges, unpaid rent and bills, and damages entered by the owner; the bot reports the refund, or what is still owed.
-- **Leases:** have a contract end date; the owner is reminded 30 days before.
+- **Leases:** have a contract end date. A renewal is a new lease.
 - **Rounding:** every amount to the nearest 1,000 VND, halfway to even (ADR-09).
+
+## ADR-12 — Areas, rooms, leases and residents
+
+- **Context:** part 1 of the build order in ADR-11. The owner chose the simplest model that their rules need.
+- **Chosen:**
+
+  ```text
+  abstract Person ── Owner   (phone required)
+                  └─ Tenant  (phone optional; leaseholders need one) ── ResidenceRegistration?
+
+  Area: owner, name, address
+   └─ Room: name (unique in the area)
+       ├─ Leases: holder, start, contract end, ended on, monthly rent, deposit, contract PDF
+       └─ Residents: the tenants living there now
+  ```
+
+  - `Room.Residents` holds only the people living there now. Moving out removes them; no rule needs past residents, because issued invoices are stored and never recalculated.
+  - History lives in an **audit log table** in the database (who changed what, when), backed up with the data. Log files are for debugging only.
+  - A tenant's residence registration (registered on, expires on, document photos) is a small record on `Tenant`; a new registration replaces the old one.
+  - A person may hold several leases but lives in only one room. A room has at most one active lease. A renewal ends the old lease and signs a new one.
+  - Ids are Guid v7 (time-ordered, so PostgreSQL indexes stay fast); they are never shown. The bot finds areas and rooms by name.
+  - Rules that span several areas (one room per resident, unique area names per owner) are checked in the Application ring, which can query every area; the domain checks what one area can see.
+  - The CCCD number is not a field on `Tenant`: it is stored encrypted elsewhere and `Tenant` keeps only a reference.
+- **Later:** export the whole database to Excel, one sheet per table.
