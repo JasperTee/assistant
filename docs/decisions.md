@@ -22,6 +22,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
 | [17](#adr-17--monthly-charges-are-whole-months) | Monthly charges are whole months | 2026-11-29 |
 | [18](#adr-18--the-room-tab-payments-and-the-deposit) | The room tab, payments and the deposit | 2026-11-29 |
+| [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -63,6 +64,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:** (a). One container per service plus PostgreSQL; the same Compose file runs on the laptop and on the home server.
 
 ## ADR-08 — MVP: electricity bills in Housing
+
+> Superseded by ADR-11: the MVP is monthly invoices (rent and every fee), not electricity alone.
 
 - **Context:** Secretary, Life, Housing, Finance and Market are all wanted, but building them all before anything works is too much at once.
 - **Chosen:** the first working version is **electricity billing in Housing**: work out each room's share of the electricity bill. Only the owner uses it.
@@ -164,6 +167,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-13 — Charges, meters and invoices
 
+> Partly superseded: plain Guid ids and exact amounts (ADR-14, ADR-19), rent always in advance (ADR-16), fees always whole months (ADR-17), `Fee`, `ChargeItem` and the room tab instead of charge items and extras (ADR-18).
+
 - **Context:** part 2 of the build order in ADR-11. The owner asked for objects with a few natural verbs, no separate workflow classes, and every change recorded in the audit log.
 - **Chosen:**
 
@@ -187,6 +192,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Later (outer rings):** the invoice number (`2026-11-001`) is counted in the database; the Excel file and the chat list are made by the bot.
 
 ## ADR-14 — Plain Guid ids and exact amounts
+
+> Rounding to the whole đồng is superseded by ADR-19: services never round.
 
 - **Context:** after part 2 the owner reviewed two helpers and dropped both.
 - **Chosen:**
@@ -236,3 +243,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Payments:** `Invoice.Pay(amount, paidOn, fromDeposit)` records money against one issued invoice, never more than its balance. The invoice keeps its payments, paid amount and balance; `Room.OwedVnd` adds up the balances.
   - **Left to the app:** paying the oldest invoice first; asking the owner about an overpayment and then adding a negative "Overpayment" item; using the deposit to pay what is still owed (`Pay` with `fromDeposit`); working out the refund.
   - **Deposit:** `Lease.ReturnDeposit(amount, returnedOn)` records what was given back, once, after the lease has ended. What the tenant still owes is the balance of their invoices.
+
+## ADR-19 — Currency-neutral services
+
+- **Context:** the housing service had VND in its names (`AmountVnd`) and rounded divisions to the whole đồng. The owner: the currency does not matter, it is only a service.
+- **Chosen:** services do not know the currency. Money properties have no currency suffix (`Amount`, `MonthlyRent`, `UnitPrice`, `Deposit`, `Balance`), and services never round: a part month or a shared meter keeps its exact `decimal`. The app rounds when it shows or prints an amount, in the owner's currency. Replaces the rounding rule of ADR-14.
