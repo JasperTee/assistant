@@ -7,6 +7,8 @@ public sealed class Room
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
     private readonly List<Meter> _meterHistory = [];
+    private readonly Dictionary<Id<ChargeItem>, decimal> _exemptions = [];
+    private readonly List<ExtraCharge> _extraCharges = [];
 
     internal Room(Area area, Id<Room> id, string name)
     {
@@ -31,6 +33,12 @@ public sealed class Room
     /// <summary>The meters in use for this room, one per metered item.</summary>
     public IReadOnlyList<Meter> Meters =>
         _meterHistory.GroupBy(meter => meter.ChargeItemId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
+
+    /// <summary>Exemptions by charge item, in percent: 100 means the room does not pay that item.</summary>
+    public IReadOnlyDictionary<Id<ChargeItem>, decimal> Exemptions => _exemptions.AsReadOnly();
+
+    /// <summary>Every one-off extra added to this room, oldest first.</summary>
+    public IReadOnlyList<ExtraCharge> ExtraCharges => _extraCharges.AsReadOnly();
 
     /// <summary>The lease in force, or null if the room is not let.</summary>
     public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
@@ -127,4 +135,39 @@ public sealed class Room
     // every meter this room has used for the item, oldest first, retired ones included
     internal IEnumerable<Meter> MeterHistory(Id<ChargeItem> chargeItemId) =>
         _meterHistory.Where(meter => meter.ChargeItemId == chargeItemId).Distinct();
+
+    /// <summary>Exempt this room from a charge item, fully (100) or partly; 0 removes the exemption.</summary>
+    /// <param name="chargeItemId">The charge item.</param>
+    /// <param name="percent">0 to 100.</param>
+    public void Exempt(Id<ChargeItem> chargeItemId, decimal percent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100m);
+        _area.GetChargeItem(chargeItemId);
+        if (percent == 0m)
+        {
+            _exemptions.Remove(chargeItemId);
+            return;
+        }
+
+        _exemptions[chargeItemId] = percent;
+    }
+
+    /// <summary>Add a one-off charge (a late penalty, a repair); it goes onto the room's next invoice. Code multiplies, never the LLM.</summary>
+    /// <param name="description">What it is for, printed on the invoice.</param>
+    /// <param name="quantity">How many (days, items); more than 0.</param>
+    /// <param name="unitPriceVnd">The price of one, in VND.</param>
+    /// <param name="addedOn">The day it was added.</param>
+    /// <returns>The new extra.</returns>
+    public ExtraCharge AddExtraCharge(string description, decimal quantity, decimal unitPriceVnd, DateOnly addedOn)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+        ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
+        var extra = new ExtraCharge(Id<ExtraCharge>.New(), description.Trim(), quantity, unitPriceVnd, addedOn);
+        _extraCharges.Add(extra);
+        return extra;
+    }
+
+    internal decimal ExemptionPercent(Id<ChargeItem> chargeItemId) => _exemptions.GetValueOrDefault(chargeItemId);
 }
