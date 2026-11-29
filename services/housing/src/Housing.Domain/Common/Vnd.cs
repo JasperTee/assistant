@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Common;
 
 /// <summary>Money rules for VND (ADR-09).</summary>
 public static class Vnd

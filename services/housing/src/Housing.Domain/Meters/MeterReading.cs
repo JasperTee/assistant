@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Meters;
 
 /// <summary>One reading of a meter.</summary>
 /// <param name="ReadOn">The day it was read.</param>

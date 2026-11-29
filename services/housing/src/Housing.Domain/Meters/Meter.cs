@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Meters;
 
 /// <summary>A physical meter for one metered charge item. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
 public sealed class Meter

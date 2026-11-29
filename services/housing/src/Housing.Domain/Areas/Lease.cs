@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Areas;
 
 /// <summary>A rental contract for one room. The holder signs it and may not live there; a renewal is a new lease (ADR-12).</summary>
 public sealed class Lease

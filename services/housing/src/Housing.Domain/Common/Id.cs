@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Common;
 
 /// <summary>A typed id: an <c>Id&lt;Lease&gt;</c> cannot be passed where an <c>Id&lt;Tenant&gt;</c> is expected, so a mixed-up id fails the build (ADR-13).</summary>
 /// <typeparam name="T">The kind of object the id belongs to.</typeparam>

@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Invoices;
 
 /// <summary>A monthly invoice for one lease of one room: rent plus bills plus extras (ADR-11). Made as a draft; issued after the owner confirms; never changed after that.</summary>
 public sealed class Invoice

@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Charges;
 
 /// <summary>A one-off charge the owner adds in chat ("late 3 days, 100k a day"). It waits for the room's next invoice; code does the multiplication, never the LLM (ADR-11).</summary>
 /// <param name="Id">The extra's id.</param>

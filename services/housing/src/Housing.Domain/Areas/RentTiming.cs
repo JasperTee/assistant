@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Areas;
 
 /// <summary>When an area collects rent.</summary>
 public enum RentTiming

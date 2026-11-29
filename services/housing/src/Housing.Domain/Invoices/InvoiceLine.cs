@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Invoices;
 
 /// <summary>One line of an invoice. Names are left empty for rent; the presenter prints them in the owner's language.</summary>
 /// <param name="Kind">Rent, a charge item or an extra.</param>

@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Invoices;
 
 /// <summary>What an invoice line is for.</summary>
 public enum LineKind

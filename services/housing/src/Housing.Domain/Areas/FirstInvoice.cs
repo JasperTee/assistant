@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Areas;
 
 /// <summary>What happens to the first part-month when a tenant moves in mid-month.</summary>
 public enum FirstInvoice
