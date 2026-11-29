@@ -17,6 +17,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
 | [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents | 2026-11-29 |
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
+| [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -131,7 +132,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Due date:** the collection day plus N days, set per area. A late penalty is an extra line the owner adds; there is no penalty formula.
 - **Moving out:** the deposit covers the final metered charges, unpaid rent and bills, and damages entered by the owner; the bot reports the refund, or what is still owed.
 - **Leases:** have a contract end date. A renewal is a new lease.
-- **Rounding:** every amount to the nearest 1,000 VND, halfway to even (ADR-09).
+- **Rounding:** none; see ADR-14.
 
 ## ADR-12 — Areas, rooms, leases and residents
 
@@ -171,12 +172,19 @@ One entry per architecture decision, newest last. The owner makes each decision;
   | `Invoice` | `Issue`, `Void` |
   | `Tenant` | `Register` |
 
-  - **Typed ids:** every id is an `Id<T>` over a Guid v7, so an `Id<Lease>` passed where an `Id<Tenant>` is expected fails the build.
+  - **Ids:** Guid v7 (ADR-14).
   - **Area settings:** collection day (1–28), rent in advance or in arrears, due days, and the first-invoice rule (invoice at move-in, or on the next period); a lease can override the first-invoice rule.
   - **Charge items:** metered (one unit price, a unit such as kWh), per person or per room; per-person and per-room items choose to prorate by days or charge the whole month. No tiered prices.
   - **Meters:** a meter is its own object with its readings. Rooms point to it; a shared meter splits usage equally or by residents. Replacing a meter retires the old one with its final reading, creates a new one and points every room to it; usage across a replacement is the sum of both meters on one line.
   - **Draft is a status:** `CreateInvoice` makes a draft (a new draft for the same lease and month replaces the old one). The bot sends the drafts as an Excel file and a list in chat; `Issue` runs only after the owner confirms. Issued invoices never change; `Void` needs a reason, and a new draft replaces a voided invoice.
-  - **What an invoice holds:** rent and monthly charges for every month up to the rent month that is not fully billed (so a part month on the next-period rule rolls in); metered usage from the last issued reading, or the move-in reading (usage while empty is the owner's), to the latest reading; extras not yet on an issued invoice. Each line rounds to 1,000 VND, halfway to even.
+  - **What an invoice holds:** rent and monthly charges for every month up to the rent month that is not fully billed (so a part month on the next-period rule rolls in); metered usage from the last issued reading, or the move-in reading (usage while empty is the owner's), to the latest reading; extras not yet on an issued invoice. Amounts are exact (ADR-14).
   - **Missing readings:** for a let room, a meter with no reading since the last invoice stops `CreateInvoice` with `MissingMeterReadingException`, listing the meters, so the bot can ask for them. The first in-advance invoice at move-in needs none.
   - **Move-out in a month paid in advance:** the final invoice refunds the days not lived for rent and prorated charges, at the price on the issued line; whole-month charges are not refunded.
 - **Later (outer rings):** the invoice number (`2026-11-001`) is counted in the database; the Excel file and the chat list are made by the bot.
+
+## ADR-14 — Plain Guid ids and exact amounts
+
+- **Context:** after part 2 the owner reviewed two helpers and dropped both.
+- **Chosen:**
+  - **Ids:** plain `Guid` (v7, time-ordered), not a typed `Id<T>`. Ids travel between services, not between hand-written calls, so a mixed-up id is unlikely. Replaces the typed ids of ADR-13.
+  - **Amounts:** charged exactly as they come out (115 kWh × 3,500 = 402,500 VND). Rounding to 1,000 VND (ADR-09) is dropped. Only a division (part months, shared meters, exemptions) is rounded to the whole đồng, because VND has no smaller unit.
