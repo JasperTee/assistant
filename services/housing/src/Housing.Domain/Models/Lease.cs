@@ -4,7 +4,7 @@ namespace Housing.Domain.Models;
 public sealed class Lease
 {
     internal Lease(
-        Guid id,
+        Id<Lease> id,
         Tenant holder,
         DateOnly startOn,
         DateOnly contractEndOn,
@@ -35,7 +35,7 @@ public sealed class Lease
     }
 
     /// <summary>The lease's id; never shown to users.</summary>
-    public Guid Id { get; }
+    public Id<Lease> Id { get; }
 
     /// <summary>The person named on the contract.</summary>
     public Tenant Holder { get; }

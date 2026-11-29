@@ -6,11 +6,11 @@ public sealed class Area
     private readonly List<Room> _rooms = [];
 
     /// <summary>Create an area with no rooms yet.</summary>
-    /// <param name="id">The area's id (Guid v7).</param>
+    /// <param name="id">The area's id.</param>
     /// <param name="ownerId">The owner it belongs to.</param>
     /// <param name="name">The name, unique among the owner's areas, such as "An Tây 1".</param>
     /// <param name="address">The street address; stored, not printed on invoices.</param>
-    public Area(Guid id, Guid ownerId, string name, string address)
+    public Area(Id<Area> id, Id<Owner> ownerId, string name, string address)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
@@ -21,10 +21,10 @@ public sealed class Area
     }
 
     /// <summary>The area's id; never shown to users.</summary>
-    public Guid Id { get; }
+    public Id<Area> Id { get; }
 
     /// <summary>The owner this area belongs to.</summary>
-    public Guid OwnerId { get; }
+    public Id<Owner> OwnerId { get; }
 
     /// <summary>The area's name, such as "An Tây 1".</summary>
     public string Name { get; }
@@ -46,7 +46,7 @@ public sealed class Area
             throw new InvalidOperationException($"{Name} already has a room named {name.Trim()}.");
         }
 
-        var room = new Room(Guid.CreateVersion7(), name);
+        var room = new Room(Id<Room>.New(), name);
         _rooms.Add(room);
         return room;
     }
@@ -60,7 +60,7 @@ public sealed class Area
     /// <summary>The room this person lives in, if any; a person lives in only one room (ADR-12).</summary>
     /// <param name="tenantId">The person's id.</param>
     /// <returns>The room, or null.</returns>
-    public Room? RoomOfResident(Guid tenantId) => _rooms.Find(room => room.HasResident(tenantId));
+    public Room? RoomOfResident(Id<Tenant> tenantId) => _rooms.Find(room => room.HasResident(tenantId));
 
     /// <summary>Move a person into a room; they must not live in another room of this area.</summary>
     /// <param name="room">The room, which must belong to this area.</param>
