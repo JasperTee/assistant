@@ -20,6 +20,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
 | [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
 | [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
+| [17](#adr-17--monthly-charges-are-whole-months) | Monthly charges are whole months | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -218,3 +219,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 - **Context:** ADR-11 let each area choose rent in advance or in arrears. The owner always collects at the start of the month.
 - **Chosen:** no setting. An invoice is for the month it is issued in: rent and monthly charges for that month, and meter usage for the month before (from the last issued reading to the latest one). The first invoice at move-in needs no reading. Replaces the in-advance/in-arrears choice of ADR-11 and ADR-13.
+
+## ADR-17 — Monthly charges are whole months
+
+- **Context:** ADR-13 let each per-person or per-room charge choose to follow the days lived in a part month. The owner found the option confusing.
+- **Chosen:** per-person and per-room charges always cost the whole month, even when a tenant moves in or out mid-month, and they are not refunded on a move-out. Only rent follows the days lived (ADR-11). Replaces the prorate option of ADR-13.
