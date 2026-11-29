@@ -3,21 +3,49 @@ namespace Housing.Domain.People;
 /// <summary>A landlord. Every area belongs to one owner, and each owner sees only their own data (ADR-11).</summary>
 public sealed class Owner : Person
 {
-    /// <summary>Create an owner; the phone number is required.</summary>
+    /// <summary>Create an owner; their contact detail needs a phone number.</summary>
     /// <param name="id">The owner's id.</param>
     /// <param name="name">The owner's full name.</param>
-    /// <param name="phone">The owner's phone number.</param>
-    public Owner(Guid id, string name, string phone)
-        : base(name, phone)
+    /// <param name="contact">The owner's contact detail, with a phone number.</param>
+    public Owner(Guid id, string name, ContactDetail contact)
+        : base(id, name)
     {
-        if (string.IsNullOrWhiteSpace(phone))
+        ArgumentNullException.ThrowIfNull(contact);
+        if (contact.Phone is null)
         {
             throw new PersonException(PersonException.OwnerNeedsPhone);
         }
 
-        Id = id;
+        AddDocument(contact);
     }
 
-    /// <summary>The owner's id; never shown to users.</summary>
-    public Guid Id { get; }
+    /// <summary>
+    /// Sign a lease for a room with one or more tenants (ADR-20). The lease is kept by this owner and by every tenant on it. The room must
+    /// have no lease in force, and a new lease cannot start before the room's last lease ended.
+    /// </summary>
+    /// <param name="room">The room let.</param>
+    /// <param name="tenants">The people renting it; each needs a phone number. They may not live there.</param>
+    /// <param name="lease">The contract, copied from the paper.</param>
+    public void SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        ArgumentNullException.ThrowIfNull(tenants);
+        ArgumentNullException.ThrowIfNull(lease);
+        if (tenants.Count == 0)
+        {
+            throw new ArgumentException("A lease needs at least one tenant.", nameof(tenants));
+        }
+
+        if (tenants.Any(tenant => tenant.ContactDetail?.Phone is null))
+        {
+            throw new RoomException(RoomException.HolderNeedsPhone);
+        }
+
+        room.AddLease(lease);
+        AddDocument(lease);
+        foreach (var tenant in tenants)
+        {
+            tenant.AddDocument(lease);
+        }
+    }
 }

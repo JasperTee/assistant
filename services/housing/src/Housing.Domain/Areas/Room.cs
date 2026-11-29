@@ -1,6 +1,6 @@
 namespace Housing.Domain.Areas;
 
-/// <summary>A room for rent. It owns its leases and its list of current residents; both change only through its methods (ADR-12).</summary>
+/// <summary>A room for rent with its leases, its current residents, its meters, its tab and its invoices (ADR-12, ADR-20).</summary>
 public sealed class Room
 {
     private readonly Area _area;
@@ -38,7 +38,7 @@ public sealed class Room
     /// <summary>Exemptions by fee, in percent: 100 means the room does not pay that item.</summary>
     public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
-    /// <summary>The room's tab: the owner's items waiting for an invoice (a penalty, a repair, a credit), oldest first (ADR-18).</summary>
+    /// <summary>The room's tab: the owner's items not issued yet (a penalty, a repair, a credit), on the tab or on a draft, oldest first (ADR-18, ADR-21).</summary>
     public IReadOnlyList<ChargeItem> Tab => _tab.AsReadOnly();
 
     /// <summary>What the room still owes on its issued invoices.</summary>
@@ -50,69 +50,26 @@ public sealed class Room
     /// <summary>The lease in force, or null if the room is not let.</summary>
     public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
 
-    /// <summary>Sign a lease for this room; it must not have one in force.</summary>
-    /// <param name="holder">The person named on the contract; needs a phone number.</param>
-    /// <param name="startOn">The first day.</param>
-    /// <param name="contractEndOn">The end date in the contract.</param>
-    /// <param name="monthlyRent">The monthly rent.</param>
-    /// <param name="deposit">The deposit.</param>
-    /// <param name="contractDocumentId">The signed contract PDF, if uploaded.</param>
-    /// <param name="firstInvoice">Overrides the area's first-invoice setting for this lease, if given.</param>
-    /// <returns>The new lease.</returns>
-    public Lease SignLease(
-        Tenant holder,
-        DateOnly startOn,
-        DateOnly contractEndOn,
-        decimal monthlyRent,
-        decimal deposit,
-        Guid? contractDocumentId = null,
-        FirstInvoice? firstInvoice = null)
+    internal void AddLease(Lease lease)
     {
+        ArgumentNullException.ThrowIfNull(lease);
         if (CurrentLease is not null)
         {
             throw new RoomException(RoomException.RoomAlreadyLet);
         }
 
-        if (_leases.Count > 0 && startOn < _leases[^1].EndedOn)
+        if (_leases.Count > 0 && lease.MovedInOn < _leases[^1].EndedOn)
         {
             throw new RoomException(RoomException.LeaseStartsBeforeLastEnded, $"{Name}: a new lease cannot start before the last one ended on {_leases[^1].EndedOn}.");
         }
 
-        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRent, deposit, contractDocumentId, firstInvoice);
+        lease.LetRoom(Id);
         _leases.Add(lease);
-        return lease;
     }
 
-    /// <summary>End the lease in force, for a move-out or before a renewal.</summary>
-    /// <param name="endedOn">The last day of the lease.</param>
-    public void EndLease(DateOnly endedOn)
-    {
-        var lease = CurrentLease ?? throw new RoomException(RoomException.NoLeaseInForce);
-        lease.End(endedOn);
-    }
+    internal void AddResident(Tenant tenant) => _residents.Add(tenant);
 
-    /// <summary>A person starts living here; they must not live in another room of this area (ADR-12).</summary>
-    /// <param name="tenant">The new resident.</param>
-    public void MoveIn(Tenant tenant)
-    {
-        ArgumentNullException.ThrowIfNull(tenant);
-        if (_area.Rooms.FirstOrDefault(room => room._residents.Exists(resident => resident.Id == tenant.Id)) is { } current)
-        {
-            throw new RoomException(RoomException.ResidentLivesElsewhere, $"{tenant.Name} already lives in {current.Name}.");
-        }
-
-        _residents.Add(tenant);
-    }
-
-    /// <summary>A person stops living here.</summary>
-    /// <param name="tenantId">The resident's id.</param>
-    public void MoveOut(Guid tenantId)
-    {
-        if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
-        {
-            throw new RoomException(RoomException.ResidentNotFound);
-        }
-    }
+    internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
 
     /// <summary>Point this room to a meter for its item; it replaces the room's earlier meter for that item. A shared meter is attached to each of its rooms.</summary>
     /// <param name="meter">A meter in use in this room's area.</param>
@@ -180,6 +137,22 @@ public sealed class Room
         return item;
     }
 
+    /// <summary>Cancel one of the owner's items that is not issued yet; if it is on a draft, it leaves the draft (ADR-21).</summary>
+    /// <param name="itemId">The item on the tab.</param>
+    /// <param name="reason">Why it is cancelled; required.</param>
+    public void CancelCharge(Guid itemId, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var item = _tab.Find(item => item.Id == itemId) ?? throw new InvoiceException(InvoiceException.ChargeNotOnTab);
+        if (item.InvoiceId is { } draftId)
+        {
+            _invoices.Find(invoice => invoice.Id == draftId)?.RemoveItem(item);
+        }
+
+        item.Cancel(reason.Trim());
+        _tab.Remove(item);
+    }
+
     internal decimal ExemptionPercent(Guid feeId) => _exemptions.GetValueOrDefault(feeId);
 
     internal void TakeOffTab(IEnumerable<ChargeItem> items)
@@ -188,13 +161,11 @@ public sealed class Room
         _tab.RemoveAll(item => ids.Contains(item.Id));
     }
 
-    internal void PutBackOnTab(IEnumerable<ChargeItem> items) => _tab.AddRange(items);
-
     /// <summary>
     /// Make a draft invoice for a lease and a month (ADR-11, ADR-13, ADR-18): rent and monthly fees for every month up to this one
     /// that is not fully billed yet (a refund item after a move-out in a month already billed), metered usage since the last issued
     /// invoice, and the tab's items for this month or earlier (all of them on the final invoice of an ended lease).
-    /// A new draft for the same lease and month replaces the old draft.
+    /// A new draft for the same lease and month replaces the old draft; the owner's items on it go back to the tab first.
     /// </summary>
     /// <param name="lease">A lease of this room.</param>
     /// <param name="year">The year of the invoice month.</param>
@@ -210,15 +181,23 @@ public sealed class Room
         }
 
         var target = new DateOnly(year, month, 1);
-        var startMonth = FirstOfMonth(lease.StartOn);
+        var startMonth = FirstOfMonth(lease.MovedInOn);
         if (target < startMonth)
         {
-            throw new InvoiceException(InvoiceException.MonthOutsideLease, $"The lease of {lease.Holder.Name} starts after {month}/{year}.");
+            throw new InvoiceException(InvoiceException.MonthOutsideLease, $"The lease of {lease.Renter.Name} starts after {month}/{year}.");
         }
 
         if (lease.EndedOn is { } endedOn && target > FirstOfMonth(endedOn))
         {
-            throw new InvoiceException(InvoiceException.MonthOutsideLease, $"The lease of {lease.Holder.Name} ended before {month}/{year}.");
+            throw new InvoiceException(InvoiceException.MonthOutsideLease, $"The lease of {lease.Renter.Name} ended before {month}/{year}.");
+        }
+
+        var oldDraft = _invoices.Find(invoice =>
+            invoice.Status == InvoiceStatus.Draft && invoice.LeaseId == lease.Id && invoice.Year == year && invoice.Month == month);
+        if (oldDraft is not null)
+        {
+            oldDraft.Discard();
+            _invoices.Remove(oldDraft);
         }
 
         var billed = _invoices
@@ -235,10 +214,8 @@ public sealed class Room
         // the first invoice is made at move-in, before any usage can be read
         var meterRequired = !(target == startMonth && billed.Count == 0);
         items.AddRange(MeteredItems(lease, target, billed, meterRequired));
-        items.AddRange(_tab.Where(item => !lease.IsActive || item.Period <= target));
+        items.AddRange(_tab.Where(item => item.Status == ChargeItemStatus.OnTab && (!lease.IsActive || item.Period <= target)));
 
-        _invoices.RemoveAll(invoice =>
-            invoice.Status == InvoiceStatus.Draft && invoice.LeaseId == lease.Id && invoice.Year == year && invoice.Month == month);
         var draft = new Invoice(this, Guid.CreateVersion7(), lease.Id, year, month, _area.DueDays, items);
         _invoices.Add(draft);
         return draft;
@@ -289,7 +266,7 @@ public sealed class Room
 
             return new ChargeItem(
                 Guid.CreateVersion7(), fee?.Name, quantity * monthlyPrice * payable, period,
-                FeeId: feeId, CoversMonth: month, Quantity: quantity, UnitPrice: monthlyPrice);
+                feeId: feeId, coversMonth: month, quantity: quantity, unitPrice: monthlyPrice);
         }
 
         var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
@@ -299,7 +276,7 @@ public sealed class Room
             var amount = quantity * monthlyPrice * unbilledDays / daysInMonth * payable;
             return new ChargeItem(
                 Guid.CreateVersion7(), fee?.Name, amount, period,
-                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: quantity, UnitPrice: monthlyPrice);
+                feeId: feeId, coversMonth: month, days: unbilledDays, quantity: quantity, unitPrice: monthlyPrice);
         }
 
         if (unbilledDays < 0)
@@ -308,7 +285,7 @@ public sealed class Room
             var refund = -(basis.Amount * -unbilledDays / basis.Days!.Value);
             return new ChargeItem(
                 Guid.CreateVersion7(), fee?.Name, refund, period,
-                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: basis.Quantity, UnitPrice: basis.UnitPrice);
+                feeId: feeId, coversMonth: month, days: unbilledDays, quantity: basis.Quantity, unitPrice: basis.UnitPrice);
         }
 
         return null;
@@ -353,7 +330,7 @@ public sealed class Room
             var amount = item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m;
             items.Add(new ChargeItem(
                 Guid.CreateVersion7(), item.Name, amount, period,
-                FeeId: item.Id, Quantity: usage, Unit: item.Unit, UnitPrice: item.UnitPrice, MeterSegments: segments));
+                feeId: item.Id, quantity: usage, unit: item.Unit, unitPrice: item.UnitPrice, meterSegments: segments));
         }
 
         if (missing.Count > 0)
@@ -374,12 +351,12 @@ public sealed class Room
             return lastBilled.To;
         }
 
-        if (meter.RetiredOn < lease.StartOn)
+        if (meter.RetiredOn < lease.MovedInOn)
         {
             return null;
         }
 
-        return meter.Readings.LastOrDefault(reading => reading.ReadOn <= lease.StartOn) ?? meter.Readings[0];
+        return meter.Readings.LastOrDefault(reading => reading.ReadOn <= lease.MovedInOn) ?? meter.Readings[0];
     }
 
     private decimal ShareOf(Meter meter)
@@ -397,7 +374,7 @@ public sealed class Room
     private static int DaysLived(Lease lease, DateOnly month)
     {
         var monthEnd = month.AddMonths(1).AddDays(-1);
-        var from = lease.StartOn > month ? lease.StartOn : month;
+        var from = lease.MovedInOn > month ? lease.MovedInOn : month;
         var to = lease.EndedOn is { } ended && ended < monthEnd ? ended : monthEnd;
         return to < from ? 0 : to.DayNumber - from.DayNumber + 1;
     }

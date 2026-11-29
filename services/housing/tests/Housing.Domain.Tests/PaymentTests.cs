@@ -7,9 +7,8 @@ public class PaymentTests
 
     private static (Room Room, Lease Lease) LetRoom()
     {
-        var area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
-        var room = area.AddRoom("Room 1");
-        var lease = room.SignLease(new Tenant(Guid.CreateVersion7(), "Tenant A", "0900000000"), new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), Rent, Rent);
+        var room = Fake.Area().AddRoom("Room 1");
+        var lease = Fake.Sign(room, new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), Rent);
         return (room, lease);
     }
 
@@ -84,7 +83,7 @@ public class PaymentTests
         var (room, lease) = LetRoom();
         var november = Issued(room, lease, 11);
         november.Pay(2_000_000m, new DateOnly(2026, 11, 8));
-        room.EndLease(new DateOnly(2026, 11, 30));
+        lease.End(new DateOnly(2026, 11, 30), "The tenant moved out");
 
         // the app pays the 1,000,000 still owed from the deposit, then gives back the rest
         november.Pay(november.Balance, new DateOnly(2026, 11, 30), fromDeposit: true);
@@ -106,8 +105,8 @@ public class PaymentTests
     [Fact]
     public void ReturnDeposit_Twice_Throws()
     {
-        var (room, lease) = LetRoom();
-        room.EndLease(new DateOnly(2026, 11, 30));
+        var (_, lease) = LetRoom();
+        lease.End(new DateOnly(2026, 11, 30), "The tenant moved out");
         lease.ReturnDeposit(Rent, new DateOnly(2026, 11, 30));
 
         Expect.Rule<RoomException>(RoomException.DepositAlreadyReturned, () => lease.ReturnDeposit(0m, new DateOnly(2026, 12, 1)));
