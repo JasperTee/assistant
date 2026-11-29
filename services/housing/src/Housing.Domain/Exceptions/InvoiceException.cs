@@ -21,9 +21,9 @@ public sealed class InvoiceException : HousingException
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>
-    /// <param name="message">What happened, in plain English.</param>
+    /// <param name="message">Facts the caller may not know; null to use the rule's explanation.</param>
     /// <param name="meterIds">The meters involved, such as those missing a reading; empty if none.</param>
-    public InvoiceException(HousingError error, string message, IReadOnlyList<Guid>? meterIds = null)
+    public InvoiceException(HousingError error, string? message = null, IReadOnlyList<Guid>? meterIds = null)
         : base(error, message, 300)
     {
         MeterIds = meterIds ?? [];

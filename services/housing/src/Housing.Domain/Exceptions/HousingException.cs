@@ -9,10 +9,10 @@ public abstract class HousingException : Exception
 {
     /// <summary>Create the exception; the rule must belong to this kind (its hundreds digit).</summary>
     /// <param name="error">Which rule was broken.</param>
-    /// <param name="message">What happened this time, in plain English, naming the room, person or meter.</param>
+    /// <param name="message">Facts the caller may not know (the last reading, the other room, a date); null to use the rule's explanation.</param>
     /// <param name="firstCode">The first code of this kind, such as 100.</param>
-    protected HousingException(HousingError error, string message, int firstCode)
-        : base(message)
+    protected HousingException(HousingError error, string? message, int firstCode)
+        : base(message ?? error?.Explanation)
     {
         ArgumentNullException.ThrowIfNull(error);
         if (error.Code < firstCode || error.Code > firstCode + 99)
