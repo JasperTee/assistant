@@ -12,8 +12,9 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [06](#adr-06--several-llm-providers-behind-one-interface) | Several LLM providers behind one interface | 2026-11-29 |
 | [07](#adr-07--docker-compose) | Docker Compose | 2026-11-29 |
 | [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
-| [09](#adr-09--electricity-billing-rules) | Electricity billing rules | 2026-11-29 |
-| [10](#adr-10--housing-domain-model) | Housing domain model | 2026-11-29 |
+| [09](#adr-09--electricity-billing-rules) | Electricity billing rules (partly superseded by ADR-11) | 2026-11-29 |
+| [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
+| [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -62,6 +63,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-09 — Electricity billing rules
 
+> Partly superseded by ADR-11: price per area, more charge types, rent and invoices. Meters, move-out readings and rounding still hold.
+
 - **Context:** the MVP (ADR-08) works out each room's electricity charge. The owner set the rules below.
 - **Chosen:**
   - **Meters:** each room has its own sub-meter. A room's usage is its reading this month minus its reading last month, in kWh.
@@ -83,6 +86,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-10 — Housing domain model
 
+> Superseded by ADR-11: areas instead of one house, residents and residence registration, flexible charges.
+
 - **Context:** the owner wants an object-oriented model, from the biggest object down, with behaviour inside the objects that own the data.
 - **Chosen:** a rich domain model in `Housing.Domain`:
 
@@ -103,3 +108,25 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - `Person`, not `User`: tenants do not sign in, so they are people, not accounts.
 - **Input errors:** a reading lower than the previous one, or dated before it, is an input error. The bot checks it first and asks again. `Room` also refuses it with an exception, as the last guard of its invariants; in normal use that exception never fires.
 - **Contract PDF:** stored in PostgreSQL in its own table; a `Lease` keeps only a reference to it, so loading a house does not load every PDF. A contract holds personal data, so it is never sent to an LLM or to Telegram (see `docs/security.md`).
+
+## ADR-11 — Monthly invoices: rent and flexible bills
+
+- **Context:** the owner rents rooms in several areas, and each area charges different fees in different ways. Later the product will serve other landlords too.
+- **Scope:** the MVP becomes a monthly invoice per lease: rent plus bills. Only the owner uses it, but every record belongs to one owner, so other landlords can be added later; each landlord sees only their own data.
+- **Places:** `Owner → Area → Room`. An area has a name and an address (address stored, not printed) and one owner. Areas and rooms have a Guid v7 id that is never shown, and a name unique within their parent; the bot finds them by name.
+- **People:**
+  - Every rented room has one named leaseholder (phone required); a person holds at most one room at a time. Co-residents are recorded too (phone optional).
+  - Every resident must register for temporary residence (tạm trú): registration date, expiry date and document photos are stored. New residents have one month to register; after that the owner is warned. Expiry is reminded 30 days ahead.
+  - ID-card (CCCD) numbers and photos and registration documents are stored encrypted, visible only to that area's owner, and never sent to an LLM or to Telegram.
+- **Charges (bills):** each area has its own list of charge items (electricity, water, internet, trash, …), and each item has its own method:
+  - metered: (new reading − old reading) × price, with either one unit price or tiered prices;
+  - per person: number of residents on the invoice date × price;
+  - fixed per room;
+  - per quantity: quantity × price (such as vehicles).
+  - One price per item for the whole area. A room can be exempted from an item fully or by a percentage. A price change applies from the next invoice; an issued invoice keeps the prices it used.
+- **Rent:** each area sets the collection day and whether rent is collected in advance (start of month) or in arrears (end of month). Moving in or out mid-month is charged by the days lived there. When rent is in advance, the invoice carries the previous month's metered charges.
+- **Invoices:** stored when issued and never changed or reprinted. A wrong invoice is voided (kept, marked void) and a new one issued. Payments are tracked per invoice; partial payments are allowed and leave a balance owed.
+- **Late payment:** flexible per area: a reminder, a penalty, or both.
+- **Moving out:** the deposit covers the final metered charges, unpaid rent and bills, and damages entered by the owner; the bot reports the refund, or what is still owed.
+- **Leases:** have a contract end date; the owner is reminded 30 days before.
+- **Rounding:** every amount to the nearest 1,000 VND, halfway to even (ADR-09).
