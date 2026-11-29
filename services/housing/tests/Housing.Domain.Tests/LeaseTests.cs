@@ -33,6 +33,21 @@ public class LeaseTests
     }
 
     [Fact]
+    public void SignLease_TenantWithEmailOnly_ThrowsUntilAPhoneIsAdded()
+    {
+        var room = Fake.Area().AddRoom("Room 1");
+        var owner = Fake.Owner();
+        var tenant = Fake.Tenant(withPhone: false);
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "tenant@example.com"));
+
+        Expect.Rule<RoomException>(RoomException.HolderNeedsPhone, () => owner.SignLease(room, [tenant], Fake.Lease(Jan1)));
+
+        tenant.AddDocument(Fake.Contact());
+        owner.SignLease(room, [tenant], Fake.Lease(Jan1));
+        Assert.Equal(room.Id, tenant.Documents.OfType<Lease>().Single().RoomId);
+    }
+
+    [Fact]
     public void SignLease_LeaseAlreadyInForce_Throws()
     {
         var room = Fake.Area().AddRoom("Room 1");

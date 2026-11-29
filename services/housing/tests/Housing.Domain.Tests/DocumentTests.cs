@@ -25,22 +25,29 @@ public class DocumentTests
     }
 
     [Fact]
-    public void AddDocument_SecondContactDetail_Throws()
+    public void AddDocument_TwoPhonesAndTwoEmails_KeepsAll()
     {
         var tenant = Fake.Tenant();
 
-        Expect.Rule<PersonException>(PersonException.SecondContactDetail, () => tenant.AddDocument(Fake.Contact("0911111111")));
+        tenant.AddDocument(Fake.Contact("0911111111"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "home@example.com"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "work@example.com"));
+
+        var contacts = tenant.Documents.OfType<ContactDetail>().ToList();
+        Assert.Equal(4, contacts.Count);
+        Assert.Equal(2, contacts.Count(contact => contact.Email is not null));
+        Assert.All(contacts, contact => Assert.Equal([tenant.Id], contact.HolderIds));
     }
 
     [Fact]
     public void ContactDetail_Change_ReplacesPhoneAndEmail()
     {
-        var tenant = Fake.Tenant();
+        var contact = Fake.Contact();
 
-        tenant.ContactDetail!.Change("0922222222", "tenant@example.com");
+        contact.Change("0922222222", "tenant@example.com");
 
-        Assert.Equal("0922222222", tenant.ContactDetail.Phone);
-        Assert.Equal("tenant@example.com", tenant.ContactDetail.Email);
+        Assert.Equal("0922222222", contact.Phone);
+        Assert.Equal("tenant@example.com", contact.Email);
     }
 
     [Fact]

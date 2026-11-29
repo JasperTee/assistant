@@ -27,10 +27,7 @@ public abstract class Person
     /// <summary>Every document this person keeps, in the order they were added.</summary>
     public IReadOnlyList<Document> Documents => _documents.AsReadOnly();
 
-    /// <summary>How to reach this person, or null if not known.</summary>
-    public ContactDetail? ContactDetail => _documents.OfType<ContactDetail>().FirstOrDefault();
-
-    /// <summary>Keep a document. A lease can be kept by several people; every other kind by this person only, and a person has one contact detail.</summary>
+    /// <summary>Keep a document. A lease can be kept by several people; every other kind by this person only. A person may keep several contact details (two phones, two emails).</summary>
     /// <param name="document">The document.</param>
     public void AddDocument(Document document)
     {
@@ -38,11 +35,6 @@ public abstract class Person
         if (_documents.Contains(document))
         {
             return;
-        }
-
-        if (document is ContactDetail && ContactDetail is not null)
-        {
-            throw new PersonException(PersonException.SecondContactDetail);
         }
 
         document.AddHolder(Id);

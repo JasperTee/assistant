@@ -14,7 +14,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
 | [09](#adr-09--electricity-billing-rules) | Electricity billing rules (partly superseded by ADR-11) | 2026-11-29 |
 | [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
-| [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
+| [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills (ID card rule: changed by ADR-22) | 2026-11-29 |
 | [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents (partly superseded by ADR-20) | 2026-11-29 |
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
@@ -25,6 +25,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
 | [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document | 2026-11-30 |
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
+| [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -122,6 +123,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Contract PDF:** stored in PostgreSQL in its own table; a `Lease` keeps only a reference to it, so loading a house does not load every PDF. A contract holds personal data, so it is never sent to an LLM or to Telegram (see `docs/security.md`).
 
 ## ADR-11 — Monthly invoices: rent and flexible bills
+
+> The ID card rule is changed by ADR-22: the LLM reads the photo of an ID card.
 
 - **Context:** the owner rents rooms in several areas, and each area charges different fees in different ways. Later the product will serve other landlords too.
 - **Scope:** the MVP becomes a monthly invoice per lease: rent plus bills. Only the owner uses it, but every record belongs to one owner, so other landlords can be added later; each landlord sees only their own data.
@@ -269,11 +272,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
                              premises, start, contract end, monthly rent, deposit, payment day, most occupants, other terms
                              and after signing: room, real move-in day, ended on and why, deposit given back
 
-  abstract Person: id, name, Documents ── Owner (contact detail with a phone required)
+  abstract Person: id, name, Documents ── Owner (a contact detail with a phone required)
                                        └─ Tenant (RoomId: the room they live in now)
   ```
 
-  - **One field for every paper:** `Person.Documents`. A lease is kept by the owner and by every tenant on it; every other kind by one person only. A person has one contact detail, changed in place.
+  - **One field for every paper:** `Person.Documents`. A lease is kept by the owner and by every tenant on it; every other kind by one person only. A person may keep several contact details (two phones, two emails); the owner and every tenant on a lease need at least one with a phone.
   - **The lease holds what invoices need:** the rent, the deposit and the dates are read from the lease in force. The real move-in day (`MovedInOn`, the start day unless given) is where rent starts; `EndedOn` is the real last day. A renewal, also at a new price, is a new lease. `Room` no longer holds a holder.
   - **Methods sit on the thing that changes**, named by the event: `owner.SignLease(room, tenants, lease)` (the lease does not exist before), `lease.End(endedOn, reason)` (either side may end it; the reason is free text), `lease.ReturnDeposit(...)`, `tenant.MoveIn(room)` and `tenant.MoveOut(room)` (only the person changes), `meter.Record(...)`, `invoice.Issue(...)`, `invoice.Pay(...)`.
   - **One room per person, in any area:** `Tenant.RoomId` is checked by `MoveIn`; the bot loads only that tenant and that room.
@@ -289,3 +292,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - `room.CancelCharge(itemId, reason)` cancels an owner's item that is on the tab or on a draft; on a draft it leaves the draft and the total drops. An issued item cannot be cancelled alone: void its invoice.
   - `invoice.Void(reason)` cancels every item on the invoice, which keeps showing what was issued. Nothing goes back on the tab: the app asks the owner and adds again what is still owed with `AddCharge`.
   - A new draft for the same lease and month gives the owner's items of the old draft back to the tab, then takes them again.
+
+## ADR-22 — The LLM reads the ID card
+
+- **Context:** typing every field of an ID card (CCCD) by hand is slow. The owner decided the LLM reads the card from a photo, which changes the rule that ID card data never reaches an LLM (ADR-11).
+- **Chosen:**
+  - The owner sends a photo of the ID card to the bot; the LLM reads its fields; the bot reads them back and the owner confirms or corrects them before `IdentityCard` is saved, the same flow as meter readings.
+  - The photo and the fields are sent to the LLM only for that one reading; later requests never include them.
+  - Everything else stays as before: the card's fields and the photo are stored encrypted and seen only by the owner of that area.

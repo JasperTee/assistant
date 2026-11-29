@@ -1,6 +1,6 @@
 namespace Housing.Domain.Documents;
 
-/// <summary>How to reach a person: a phone number and an email, both stored encrypted (ADR-20). A person has one; change it rather than adding another.</summary>
+/// <summary>How to reach a person: a phone number and an email, both stored encrypted (ADR-20). A person may keep several, for example a second phone or a work email.</summary>
 public sealed class ContactDetail : Document
 {
     /// <summary>Create a contact detail; it needs a phone number or an email.</summary>
