@@ -4,7 +4,7 @@ A personal AI assistant on Telegram. This is a fresh start: the architecture is 
 
 ## Status
 
-MVP in progress: monthly invoices in Housing (ADR-11). Parts 1 and 2 of 3 are done: areas, rooms, leases, residents and residence registration (ADR-12); charge items, meters and monthly invoices (ADR-13). Next: payments and the deposit at move-out.
+MVP in progress: monthly invoices in Housing (ADR-11). The housing domain is done: areas, rooms, leases, residents and residence registration (ADR-12); fees, meters and monthly invoices (ADR-13); the room tab, payments and the deposit (ADR-18). Next: the database and the service API.
 
 ## Run the checks
 
