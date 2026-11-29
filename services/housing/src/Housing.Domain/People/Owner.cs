@@ -7,7 +7,7 @@ public sealed class Owner : Person
     /// <param name="id">The owner's id.</param>
     /// <param name="name">The owner's full name.</param>
     /// <param name="phone">The owner's phone number.</param>
-    public Owner(Id<Owner> id, string name, string phone)
+    public Owner(Guid id, string name, string phone)
         : base(name, phone)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(phone);
@@ -15,5 +15,5 @@ public sealed class Owner : Person
     }
 
     /// <summary>The owner's id; never shown to users.</summary>
-    public Id<Owner> Id { get; }
+    public Guid Id { get; }
 }

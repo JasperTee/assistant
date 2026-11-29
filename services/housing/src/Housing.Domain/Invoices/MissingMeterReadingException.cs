@@ -28,12 +28,12 @@ public sealed class MissingMeterReadingException : Exception
 
     /// <summary>Create the exception for the meters that need a reading.</summary>
     /// <param name="meterIds">The meters with no new reading.</param>
-    public MissingMeterReadingException(IReadOnlyList<Id<Meter>> meterIds)
+    public MissingMeterReadingException(IReadOnlyList<Guid> meterIds)
         : base($"{meterIds.Count} meter(s) need a new reading before the invoice can be made.")
     {
         MeterIds = meterIds;
     }
 
     /// <summary>The meters with no new reading.</summary>
-    public IReadOnlyList<Id<Meter>> MeterIds { get; }
+    public IReadOnlyList<Guid> MeterIds { get; }
 }

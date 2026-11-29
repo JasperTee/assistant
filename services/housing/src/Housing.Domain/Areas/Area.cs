@@ -17,8 +17,8 @@ public sealed class Area
     /// <param name="dueDays">Days after the invoice is issued before it is late.</param>
     /// <param name="firstInvoice">What happens to the first part-month; a lease can override it.</param>
     public Area(
-        Id<Area> id,
-        Id<Owner> ownerId,
+        Guid id,
+        Guid ownerId,
         string name,
         string address,
         int collectionDay,
@@ -42,10 +42,10 @@ public sealed class Area
     }
 
     /// <summary>The area's id; never shown to users.</summary>
-    public Id<Area> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The owner this area belongs to.</summary>
-    public Id<Owner> OwnerId { get; }
+    public Guid OwnerId { get; }
 
     /// <summary>The area's name, such as "An Tây 1".</summary>
     public string Name { get; }
@@ -85,7 +85,7 @@ public sealed class Area
             throw new InvalidOperationException($"{Name} already has a room named {name.Trim()}.");
         }
 
-        var room = new Room(this, Id<Room>.New(), name);
+        var room = new Room(this, Guid.CreateVersion7(), name);
         _rooms.Add(room);
         return room;
     }
@@ -111,7 +111,7 @@ public sealed class Area
             throw new InvalidOperationException($"{Name} already has a charge named {name.Trim()}.");
         }
 
-        var item = new ChargeItem(Id<ChargeItem>.New(), name, method, unitPriceVnd, unit, prorateByDays);
+        var item = new ChargeItem(Guid.CreateVersion7(), name, method, unitPriceVnd, unit, prorateByDays);
         _chargeItems.Add(item);
         return item;
     }
@@ -122,7 +122,7 @@ public sealed class Area
     /// <param name="startValue">The number on the meter when installed.</param>
     /// <param name="splitMode">How usage is split if several rooms share it.</param>
     /// <returns>The new meter.</returns>
-    public Meter AddMeter(Id<ChargeItem> chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
+    public Meter AddMeter(Guid chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
     {
         var item = GetChargeItem(chargeItemId);
         if (item.Method != ChargeMethod.Metered)
@@ -130,7 +130,7 @@ public sealed class Area
             throw new InvalidOperationException($"{item.Name} is not metered.");
         }
 
-        var meter = new Meter(Id<Meter>.New(), chargeItemId, installedOn, startValue, splitMode);
+        var meter = new Meter(Guid.CreateVersion7(), chargeItemId, installedOn, startValue, splitMode);
         _meters.Add(meter);
         return meter;
     }
@@ -141,7 +141,7 @@ public sealed class Area
     /// <param name="oldFinalValue">The last number on the old meter.</param>
     /// <param name="newStartValue">The first number on the new meter.</param>
     /// <returns>The new meter.</returns>
-    public Meter ReplaceMeter(Id<Meter> oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
+    public Meter ReplaceMeter(Guid oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
     {
         var oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
             ?? throw new KeyNotFoundException("That meter is not in this area.");
@@ -155,6 +155,6 @@ public sealed class Area
         return newMeter;
     }
 
-    internal ChargeItem GetChargeItem(Id<ChargeItem> chargeItemId) =>
+    internal ChargeItem GetChargeItem(Guid chargeItemId) =>
         _chargeItems.Find(item => item.Id == chargeItemId) ?? throw new KeyNotFoundException("That charge item is not in this area.");
 }

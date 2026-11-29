@@ -5,7 +5,7 @@ public sealed class Invoice
 {
     private readonly int _dueDays;
 
-    internal Invoice(Id<Invoice> id, Id<Room> roomId, Id<Lease> leaseId, int year, int month, int dueDays, IReadOnlyList<InvoiceLine> lines)
+    internal Invoice(Guid id, Guid roomId, Guid leaseId, int year, int month, int dueDays, IReadOnlyList<InvoiceLine> lines)
     {
         Id = id;
         RoomId = roomId;
@@ -17,13 +17,13 @@ public sealed class Invoice
     }
 
     /// <summary>The invoice's id; never shown to users.</summary>
-    public Id<Invoice> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The room it bills.</summary>
-    public Id<Room> RoomId { get; }
+    public Guid RoomId { get; }
 
     /// <summary>The lease it bills.</summary>
-    public Id<Lease> LeaseId { get; }
+    public Guid LeaseId { get; }
 
     /// <summary>The year of the rent month.</summary>
     public int Year { get; }

@@ -8,7 +8,7 @@ public sealed class Tenant : Person
     /// <param name="name">The tenant's full name.</param>
     /// <param name="phone">A phone number, or null if not known.</param>
     /// <param name="identityDocumentId">The encrypted ID card record (CCCD), if stored; the number itself is never kept on this object.</param>
-    public Tenant(Id<Tenant> id, string name, string? phone = null, Guid? identityDocumentId = null)
+    public Tenant(Guid id, string name, string? phone = null, Guid? identityDocumentId = null)
         : base(name, phone)
     {
         Id = id;
@@ -16,7 +16,7 @@ public sealed class Tenant : Person
     }
 
     /// <summary>The tenant's id; never shown to users.</summary>
-    public Id<Tenant> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The encrypted ID card record (CCCD), or null if not stored.</summary>
     public Guid? IdentityDocumentId { get; }

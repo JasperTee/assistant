@@ -7,11 +7,11 @@ public sealed class Room
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
     private readonly List<Meter> _meterHistory = [];
-    private readonly Dictionary<Id<ChargeItem>, decimal> _exemptions = [];
+    private readonly Dictionary<Guid, decimal> _exemptions = [];
     private readonly List<ExtraCharge> _extraCharges = [];
     private readonly List<Invoice> _invoices = [];
 
-    internal Room(Area area, Id<Room> id, string name)
+    internal Room(Area area, Guid id, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _area = area;
@@ -20,7 +20,7 @@ public sealed class Room
     }
 
     /// <summary>The room's id; never shown to users.</summary>
-    public Id<Room> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The room's name, printed on invoices; unique within its area.</summary>
     public string Name { get; }
@@ -36,7 +36,7 @@ public sealed class Room
         _meterHistory.GroupBy(meter => meter.ChargeItemId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
 
     /// <summary>Exemptions by charge item, in percent: 100 means the room does not pay that item.</summary>
-    public IReadOnlyDictionary<Id<ChargeItem>, decimal> Exemptions => _exemptions.AsReadOnly();
+    public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
     /// <summary>Every one-off extra added to this room, oldest first.</summary>
     public IReadOnlyList<ExtraCharge> ExtraCharges => _extraCharges.AsReadOnly();
@@ -75,7 +75,7 @@ public sealed class Room
             throw new ArgumentOutOfRangeException(nameof(startOn), startOn, $"{Name}: a new lease cannot start before the last one ended.");
         }
 
-        var lease = new Lease(Id<Lease>.New(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId, firstInvoice);
+        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId, firstInvoice);
         _leases.Add(lease);
         return lease;
     }
@@ -103,7 +103,7 @@ public sealed class Room
 
     /// <summary>A person stops living here.</summary>
     /// <param name="tenantId">The resident's id.</param>
-    public void MoveOut(Id<Tenant> tenantId)
+    public void MoveOut(Guid tenantId)
     {
         if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
         {
@@ -134,16 +134,16 @@ public sealed class Room
         _meterHistory.Add(meter);
     }
 
-    internal Meter? CurrentMeter(Id<ChargeItem> chargeItemId) => _meterHistory.LastOrDefault(meter => meter.ChargeItemId == chargeItemId);
+    internal Meter? CurrentMeter(Guid chargeItemId) => _meterHistory.LastOrDefault(meter => meter.ChargeItemId == chargeItemId);
 
     // every meter this room has used for the item, oldest first, retired ones included
-    internal IEnumerable<Meter> MeterHistory(Id<ChargeItem> chargeItemId) =>
+    internal IEnumerable<Meter> MeterHistory(Guid chargeItemId) =>
         _meterHistory.Where(meter => meter.ChargeItemId == chargeItemId).Distinct();
 
     /// <summary>Exempt this room from a charge item, fully (100) or partly; 0 removes the exemption.</summary>
     /// <param name="chargeItemId">The charge item.</param>
     /// <param name="percent">0 to 100.</param>
-    public void Exempt(Id<ChargeItem> chargeItemId, decimal percent)
+    public void Exempt(Guid chargeItemId, decimal percent)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(percent);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100m);
@@ -168,12 +168,12 @@ public sealed class Room
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
-        var extra = new ExtraCharge(Id<ExtraCharge>.New(), description.Trim(), quantity, unitPriceVnd, addedOn);
+        var extra = new ExtraCharge(Guid.CreateVersion7(), description.Trim(), quantity, unitPriceVnd, addedOn);
         _extraCharges.Add(extra);
         return extra;
     }
 
-    internal decimal ExemptionPercent(Id<ChargeItem> chargeItemId) => _exemptions.GetValueOrDefault(chargeItemId);
+    internal decimal ExemptionPercent(Guid chargeItemId) => _exemptions.GetValueOrDefault(chargeItemId);
 
     /// <summary>
     /// Make a draft invoice for a lease and a rent month (ADR-11, ADR-13): rent and monthly charges for every month up to this one
@@ -226,7 +226,7 @@ public sealed class Room
 
         _invoices.RemoveAll(invoice =>
             invoice.Status == InvoiceStatus.Draft && invoice.LeaseId == lease.Id && invoice.Year == year && invoice.Month == month);
-        var draft = new Invoice(Id<Invoice>.New(), Id, lease.Id, year, month, _area.DueDays, lines);
+        var draft = new Invoice(Guid.CreateVersion7(), Id, lease.Id, year, month, _area.DueDays, lines);
         _invoices.Add(draft);
         return draft;
     }
@@ -298,7 +298,7 @@ public sealed class Room
 
     private List<InvoiceLine> MeteredLines(Lease lease, List<InvoiceLine> billed, bool meterRequired)
     {
-        var missing = new List<Id<Meter>>();
+        var missing = new List<Guid>();
         var lines = new List<InvoiceLine>();
         foreach (var item in _area.ChargeItems.Where(item => item.Method == ChargeMethod.Metered))
         {

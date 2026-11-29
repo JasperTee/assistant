@@ -7,9 +7,9 @@ public class AreaTests
     private static readonly DateOnly Dec31 = new(2026, 12, 31);
 
     private static Area NewArea() =>
-        new(Id<Area>.New(), Id<Owner>.New(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
 
-    private static Tenant Holder(string name = "Tenant A") => new(Id<Tenant>.New(), name, "0900000000");
+    private static Tenant Holder(string name = "Tenant A") => new(Guid.CreateVersion7(), name, "0900000000");
 
     [Fact]
     public void AddRoom_NewName_AddsRoomWithVersion7Id()
@@ -19,7 +19,7 @@ public class AreaTests
         var room = area.AddRoom("Room 1");
 
         Assert.Same(room, Assert.Single(area.Rooms));
-        Assert.Equal(7, room.Id.Value.Version);
+        Assert.Equal(7, room.Id.Version);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class AreaTests
     [Fact]
     public void Owner_WithoutPhone_Throws()
     {
-        Assert.Throws<ArgumentException>(() => new Owner(Id<Owner>.New(), "Owner", " "));
+        Assert.Throws<ArgumentException>(() => new Owner(Guid.CreateVersion7(), "Owner", " "));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class AreaTests
     public void SignLease_HolderWithoutPhone_Throws()
     {
         var room = NewArea().AddRoom("Room 1");
-        var noPhone = new Tenant(Id<Tenant>.New(), "Tenant B");
+        var noPhone = new Tenant(Guid.CreateVersion7(), "Tenant B");
 
         Assert.Throws<ArgumentException>(() => room.SignLease(noPhone, Jan1, Dec31, 3_000_000m, 3_000_000m));
     }
@@ -137,7 +137,7 @@ public class AreaTests
         var area = NewArea();
         var room = area.AddRoom("Room 1");
         room.SignLease(Holder("Manager"), Jan1, Dec31, 3_000_000m, 3_000_000m);
-        var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
+        var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
 
         room.MoveIn(worker);
 
@@ -150,7 +150,7 @@ public class AreaTests
         var area = NewArea();
         var room1 = area.AddRoom("Room 1");
         var room2 = area.AddRoom("Room 2");
-        var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
+        var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
         room1.MoveIn(worker);
 
         Assert.Throws<InvalidOperationException>(() => room2.MoveIn(worker));
@@ -162,7 +162,7 @@ public class AreaTests
         var area = NewArea();
         var room1 = area.AddRoom("Room 1");
         var room2 = area.AddRoom("Room 2");
-        var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
+        var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
         room1.MoveIn(worker);
 
         room1.MoveOut(worker.Id);
@@ -176,7 +176,7 @@ public class AreaTests
     public void MoveIn_SamePersonTwiceInOneRoom_Throws()
     {
         var room = NewArea().AddRoom("Room 1");
-        var worker = new Tenant(Id<Tenant>.New(), "Worker 1");
+        var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
         room.MoveIn(worker);
 
         Assert.Throws<InvalidOperationException>(() => room.MoveIn(worker));
@@ -187,7 +187,7 @@ public class AreaTests
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Assert.Throws<InvalidOperationException>(() => room.MoveOut(Id<Tenant>.New()));
+        Assert.Throws<InvalidOperationException>(() => room.MoveOut(Guid.CreateVersion7()));
     }
 
     [Fact]
