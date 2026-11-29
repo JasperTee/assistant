@@ -3,12 +3,14 @@ namespace Housing.Domain.Models;
 /// <summary>A room for rent. It owns its leases and its list of current residents; both change only through its methods (ADR-12).</summary>
 public sealed class Room
 {
+    private readonly Area _area;
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
 
-    internal Room(Id<Room> id, string name)
+    internal Room(Area area, Id<Room> id, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _area = area;
         Id = id;
         Name = name.Trim();
     }
@@ -67,13 +69,14 @@ public sealed class Room
         lease.End(endedOn);
     }
 
-    // only through Area.MoveIn, which checks the person does not live in another room
-    internal void AddResident(Tenant tenant)
+    /// <summary>A person starts living here; they must not live in another room of this area (ADR-12).</summary>
+    /// <param name="tenant">The new resident.</param>
+    public void MoveIn(Tenant tenant)
     {
         ArgumentNullException.ThrowIfNull(tenant);
-        if (_residents.Exists(resident => resident.Id == tenant.Id))
+        if (_area.Rooms.FirstOrDefault(room => room._residents.Exists(resident => resident.Id == tenant.Id)) is { } current)
         {
-            throw new InvalidOperationException($"{tenant.Name} already lives in {Name}.");
+            throw new InvalidOperationException($"{tenant.Name} already lives in {current.Name}.");
         }
 
         _residents.Add(tenant);
@@ -81,16 +84,11 @@ public sealed class Room
 
     /// <summary>A person stops living here.</summary>
     /// <param name="tenantId">The resident's id.</param>
-    public void RemoveResident(Id<Tenant> tenantId)
+    public void MoveOut(Id<Tenant> tenantId)
     {
         if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
         {
             throw new InvalidOperationException($"That person does not live in {Name}.");
         }
     }
-
-    /// <summary>True if this person lives here now.</summary>
-    /// <param name="tenantId">The person's id.</param>
-    /// <returns>Whether they are a current resident.</returns>
-    public bool HasResident(Id<Tenant> tenantId) => _residents.Exists(resident => resident.Id == tenantId);
 }

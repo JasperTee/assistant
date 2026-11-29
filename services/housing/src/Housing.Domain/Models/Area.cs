@@ -46,7 +46,7 @@ public sealed class Area
             throw new InvalidOperationException($"{Name} already has a room named {name.Trim()}.");
         }
 
-        var room = new Room(Id<Room>.New(), name);
+        var room = new Room(this, Id<Room>.New(), name);
         _rooms.Add(room);
         return room;
     }
@@ -56,29 +56,4 @@ public sealed class Area
     /// <returns>The room, or null if there is none with that name.</returns>
     public Room? FindRoom(string name) =>
         _rooms.Find(room => string.Equals(room.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>The room this person lives in, if any; a person lives in only one room (ADR-12).</summary>
-    /// <param name="tenantId">The person's id.</param>
-    /// <returns>The room, or null.</returns>
-    public Room? RoomOfResident(Id<Tenant> tenantId) => _rooms.Find(room => room.HasResident(tenantId));
-
-    /// <summary>Move a person into a room; they must not live in another room of this area.</summary>
-    /// <param name="room">The room, which must belong to this area.</param>
-    /// <param name="tenant">The person moving in.</param>
-    public void MoveIn(Room room, Tenant tenant)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        ArgumentNullException.ThrowIfNull(tenant);
-        if (!_rooms.Contains(room))
-        {
-            throw new ArgumentException($"{room.Name} is not in {Name}.", nameof(room));
-        }
-
-        if (RoomOfResident(tenant.Id) is { } current)
-        {
-            throw new InvalidOperationException($"{tenant.Name} already lives in {current.Name}.");
-        }
-
-        room.AddResident(tenant);
-    }
 }
