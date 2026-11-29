@@ -65,30 +65,22 @@ public sealed class Area
     /// <summary>Every meter of this area, in use or retired, in the order they were added.</summary>
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
-    /// <summary>The rooms, in the order they were added.</summary>
+    /// <summary>The rooms a command loaded (not always all of them), in the order they were added.</summary>
     public IReadOnlyList<Room> Rooms => _rooms.AsReadOnly();
 
-    /// <summary>Add a room; its name must be new in this area (case does not matter).</summary>
+    /// <summary>
+    /// Add a room. Its name must be new in this area (case does not matter); the area holds only the rooms a command loaded, so the
+    /// Application ring checks the name in the database (<see cref="RoomException.DuplicateRoomName"/>).
+    /// </summary>
     /// <param name="name">The room's name, such as "Phòng 1".</param>
     /// <returns>The new room.</returns>
     public Room AddRoom(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (FindRoom(name) is not null)
-        {
-            throw new RoomException(RoomException.DuplicateRoomName);
-        }
-
         var room = new Room(this, Guid.CreateVersion7(), name);
         _rooms.Add(room);
         return room;
     }
-
-    /// <summary>Find a room by name (case does not matter).</summary>
-    /// <param name="name">The room's name.</param>
-    /// <returns>The room, or null if there is none with that name.</returns>
-    public Room? FindRoom(string name) =>
-        _rooms.Find(room => string.Equals(room.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Add a fee this area charges; its name must be new in this area (case does not matter).</summary>
     /// <param name="name">The name printed on invoices, such as "Điện".</param>
@@ -128,7 +120,10 @@ public sealed class Area
         return meter;
     }
 
-    /// <summary>Replace a meter: retire the old one with its final reading, install a new one, and point every room that used the old one to it (ADR-13).</summary>
+    /// <summary>
+    /// Replace a meter: retire the old one with its final reading, install a new one, and point every room that used the old one to it
+    /// (ADR-13). The Application ring loads those rooms first, since the area holds only the rooms a command loaded.
+    /// </summary>
     /// <param name="oldMeterId">The meter being taken out.</param>
     /// <param name="replacedOn">The day of the swap.</param>
     /// <param name="oldFinalValue">The last number on the old meter.</param>

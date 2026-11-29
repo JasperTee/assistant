@@ -1,0 +1,32 @@
+<!-- Housing.Infrastructure: the PostgreSQL database and field encryption (ADR-04, ADR-05). Shared settings: /Directory.Build.props -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <!-- compact binary formats for values nobody reads in SQL (meter segments, exemptions) -->
+  <ItemGroup>
+    <Protobuf Include="Database\stored_values.proto" GrpcServices="None" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Housing.Application\Housing.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.EntityFrameworkCore" />
+    <Using Include="Housing.Application" />
+    <Using Include="Housing.Domain.Areas" />
+    <Using Include="Housing.Domain.Documents" />
+    <Using Include="Housing.Domain.Fees" />
+    <Using Include="Housing.Domain.Exceptions" />
+    <Using Include="Housing.Domain.Invoices" />
+    <Using Include="Housing.Domain.Meters" />
+    <Using Include="Housing.Domain.People" />
+  </ItemGroup>
+
+</Project>

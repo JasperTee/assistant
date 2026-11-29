@@ -6,19 +6,15 @@ namespace Housing.Domain.Invoices;
 /// </summary>
 public sealed class Invoice
 {
-    private readonly Room _room;
-    private readonly int _dueDays;
     private readonly List<Payment> _payments = [];
-    private readonly List<ChargeItem> _items;
+    private readonly List<ChargeItem> _items = [];
+    private readonly int _dueDays;
+    private Room _room;
 
     internal Invoice(Room room, Guid id, Guid leaseId, int year, int month, int dueDays, List<ChargeItem> items)
+        : this(id, room.Id, leaseId, year, month, dueDays)
     {
         _room = room;
-        Id = id;
-        LeaseId = leaseId;
-        Year = year;
-        Month = month;
-        _dueDays = dueDays;
         _items = items;
         foreach (var item in items)
         {
@@ -26,11 +22,23 @@ public sealed class Invoice
         }
     }
 
+    // for EF Core, which sets the room, the items and the payments
+    private Invoice(Guid id, Guid roomId, Guid leaseId, int year, int month, int dueDays)
+    {
+        Id = id;
+        RoomId = roomId;
+        LeaseId = leaseId;
+        Year = year;
+        Month = month;
+        _dueDays = dueDays;
+        _room = null!;
+    }
+
     /// <summary>The invoice's id; never shown to users.</summary>
     public Guid Id { get; }
 
     /// <summary>The room it bills.</summary>
-    public Guid RoomId => _room.Id;
+    public Guid RoomId { get; }
 
     /// <summary>The lease it bills.</summary>
     public Guid LeaseId { get; }
@@ -93,8 +101,6 @@ public sealed class Invoice
         {
             item.MarkIssued();
         }
-
-        _room.TakeOffTab(_items);
     }
 
     /// <summary>
@@ -149,14 +155,19 @@ public sealed class Invoice
         return payment;
     }
 
-    internal void RemoveItem(ChargeItem item) => _items.Remove(item);
+    internal void RemoveItem(ChargeItem item)
+    {
+        _items.Remove(item);
+        item.TakeOffDraft();
+    }
 
     // a replaced draft gives the owner's items back to the tab; its rent and fee items are dropped with it
     internal void Discard()
     {
-        foreach (var item in _items.Where(item => item.FeeId is null && item.CoversMonth is null))
+        foreach (var item in _items.Where(item => item.FeeId is null && item.CoversMonth is null).ToList())
         {
             item.TakeOffDraft();
+            _items.Remove(item);
         }
     }
 }

@@ -26,6 +26,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document | 2026-11-30 |
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
 | [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
+| [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -300,3 +301,15 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - The owner sends a photo of the ID card to the bot; the LLM reads its fields; the bot reads them back and the owner confirms or corrects them before `IdentityCard` is saved, the same flow as meter readings.
   - The photo and the fields are sent to the LLM only for that one reading; later requests never include them.
   - Everything else stays as before: the card's fields and the photo are stored encrypted and seen only by the owner of that area.
+
+## ADR-23 — The housing database
+
+- **Context:** the domain is one rich model (an area with its rooms, a room with its leases, tab and invoices). The owner wants each command to load only what it needs ("charging room 11 does not need every room"), and the personal fields encrypted.
+- **Chosen:**
+  - **Rings:** `HousingDb` in Application is an EF Core context without a database provider: one set per thing a command starts from. `PostgresHousingDb` in Infrastructure maps it to PostgreSQL. A command loads with LINQ, and EF Core links what it loads to the objects already loaded.
+  - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its leases, residents, open items and the lease's invoices, the area's fees and meters, and the rooms sharing its meters; `ReplaceMeter` loads the rooms using the old meter.
+  - **Tables:** `areas`, `rooms`, `fees`, `meters` + `meter_readings`, `people` (owners and tenants, `kind`), `documents` + one table per kind (`identity_cards`, `residence_registrations`, `contact_details`, `leases`) + `person_documents` + `document_files` + `file_locations`, `invoices` + `payments`, `charge_items`.
+  - **Charge items:** one table. The owner's items keep their room (`room_id`) whatever their status, and `Room.Tab` shows those on the tab or on a draft. Items on an invoice have `invoice_id`. A replaced draft is deleted with its rent and fee items, and its owner's items go back on the tab.
+  - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. A room's meters are a `uuid[]` in the order they were attached. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
+  - **Encryption:** personal fields are `bytea`, encrypted with AES-256-GCM and a new nonce per value; the key comes from secrets. Encrypted fields cannot be searched in SQL: the app loads the owner's people and compares in memory.
+  - **Schema:** tests create it from the model on a real PostgreSQL in Docker (Testcontainers); the first migration comes with the gRPC entry point.

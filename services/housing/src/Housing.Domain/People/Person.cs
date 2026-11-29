@@ -37,7 +37,7 @@ public abstract class Person
             return;
         }
 
-        document.AddHolder(Id);
+        document.AddHolder(this);
         _documents.Add(document);
     }
 }

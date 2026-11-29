@@ -3,20 +3,27 @@ namespace Housing.Domain.Areas;
 /// <summary>A room for rent with its leases, its current residents, its meters, its tab and its invoices (ADR-12, ADR-20).</summary>
 public sealed class Room
 {
-    private readonly Area _area;
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
-    private readonly List<Meter> _meterHistory = [];
+    private readonly List<Guid> _meterIds = [];
     private readonly Dictionary<Guid, decimal> _exemptions = [];
-    private readonly List<ChargeItem> _tab = [];
+    private readonly List<ChargeItem> _charges = [];
     private readonly List<Invoice> _invoices = [];
+    private Area _area;
 
     internal Room(Area area, Guid id, string name)
+        : this(id, name)
+    {
+        _area = area;
+    }
+
+    // for EF Core, which sets the area
+    private Room(Guid id, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _area = area;
         Id = id;
         Name = name.Trim();
+        _area = null!;
     }
 
     /// <summary>The room's id; never shown to users.</summary>
@@ -33,13 +40,14 @@ public sealed class Room
 
     /// <summary>The meters in use for this room, one per metered item.</summary>
     public IReadOnlyList<Meter> Meters =>
-        _meterHistory.GroupBy(meter => meter.FeeId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
+        MeterHistory().GroupBy(meter => meter.FeeId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
 
     /// <summary>Exemptions by fee, in percent: 100 means the room does not pay that item.</summary>
     public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
     /// <summary>The room's tab: the owner's items not issued yet (a penalty, a repair, a credit), on the tab or on a draft, oldest first (ADR-18, ADR-21).</summary>
-    public IReadOnlyList<ChargeItem> Tab => _tab.AsReadOnly();
+    public IReadOnlyList<ChargeItem> Tab =>
+        _charges.Where(item => item.Status is ChargeItemStatus.OnTab or ChargeItemStatus.Draft).ToList();
 
     /// <summary>What the room still owes on its issued invoices.</summary>
     public decimal Owed => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.Balance);
@@ -91,14 +99,16 @@ public sealed class Room
             return;
         }
 
-        _meterHistory.Add(meter);
+        _meterIds.Add(meter.Id);
     }
 
-    internal Meter? CurrentMeter(Guid feeId) => _meterHistory.LastOrDefault(meter => meter.FeeId == feeId);
+    internal Meter? CurrentMeter(Guid feeId) => MeterHistory().LastOrDefault(meter => meter.FeeId == feeId);
 
     // every meter this room has used for the item, oldest first, retired ones included
-    internal IEnumerable<Meter> MeterHistory(Guid feeId) =>
-        _meterHistory.Where(meter => meter.FeeId == feeId).Distinct();
+    internal IEnumerable<Meter> MeterHistory(Guid feeId) => MeterHistory().Where(meter => meter.FeeId == feeId).Distinct();
+
+    // every meter this room has used, in the order they were attached; the area's meters are looked up by id
+    private IEnumerable<Meter> MeterHistory() => _meterIds.Select(id => _area.Meters.First(meter => meter.Id == id));
 
     /// <summary>Exempt this room from a fee, fully (100) or partly; 0 removes the exemption.</summary>
     /// <param name="feeId">The fee.</param>
@@ -133,7 +143,7 @@ public sealed class Room
 
         var item = new ChargeItem(
             Guid.CreateVersion7(), name.Trim(), amount, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
-        _tab.Add(item);
+        _charges.Add(item);
         return item;
     }
 
@@ -143,23 +153,17 @@ public sealed class Room
     public void CancelCharge(Guid itemId, string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        var item = _tab.Find(item => item.Id == itemId) ?? throw new InvoiceException(InvoiceException.ChargeNotOnTab);
+        var item = _charges.Find(item => item.Id == itemId && item.Status is ChargeItemStatus.OnTab or ChargeItemStatus.Draft)
+            ?? throw new InvoiceException(InvoiceException.ChargeNotOnTab);
         if (item.InvoiceId is { } draftId)
         {
             _invoices.Find(invoice => invoice.Id == draftId)?.RemoveItem(item);
         }
 
         item.Cancel(reason.Trim());
-        _tab.Remove(item);
     }
 
     internal decimal ExemptionPercent(Guid feeId) => _exemptions.GetValueOrDefault(feeId);
-
-    internal void TakeOffTab(IEnumerable<ChargeItem> items)
-    {
-        var ids = items.Select(item => item.Id).ToHashSet();
-        _tab.RemoveAll(item => ids.Contains(item.Id));
-    }
 
     /// <summary>
     /// Make a draft invoice for a lease and a month (ADR-11, ADR-13, ADR-18): rent and monthly fees for every month up to this one
@@ -214,7 +218,7 @@ public sealed class Room
         // the first invoice is made at move-in, before any usage can be read
         var meterRequired = !(target == startMonth && billed.Count == 0);
         items.AddRange(MeteredItems(lease, target, billed, meterRequired));
-        items.AddRange(_tab.Where(item => item.Status == ChargeItemStatus.OnTab && (!lease.IsActive || item.Period <= target)));
+        items.AddRange(_charges.Where(item => item.Status == ChargeItemStatus.OnTab && (!lease.IsActive || item.Period <= target)));
 
         var draft = new Invoice(this, Guid.CreateVersion7(), lease.Id, year, month, _area.DueDays, items);
         _invoices.Add(draft);

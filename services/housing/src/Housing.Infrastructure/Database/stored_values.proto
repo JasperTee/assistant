@@ -1,0 +1,30 @@
+// compact binary values stored in bytea columns: nobody reads them in SQL, and they load faster than JSON
+syntax = "proto3";
+
+package housing.stored;
+
+option csharp_namespace = "Housing.Infrastructure.Database";
+
+// charge_items.meter_segments: the readings an invoice item was worked out from
+message MeterSegmentRows {
+  repeated MeterSegmentRow segments = 1;
+}
+
+message MeterSegmentRow {
+  bytes meter_id = 1;
+  int32 from_read_on = 2; // DateOnly.DayNumber
+  int32 from_value = 3;
+  int32 to_read_on = 4;
+  int32 to_value = 5;
+  string share = 6; // exact decimal, invariant culture
+}
+
+// rooms.exemptions: percent by fee
+message ExemptionRows {
+  repeated ExemptionRow exemptions = 1;
+}
+
+message ExemptionRow {
+  bytes fee_id = 1;
+  string percent = 2; // exact decimal, invariant culture
+}
