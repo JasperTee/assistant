@@ -6,6 +6,7 @@ public sealed class Room
     private readonly Area _area;
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
+    private readonly List<Meter> _meterHistory = [];
 
     internal Room(Area area, Id<Room> id, string name)
     {
@@ -26,6 +27,10 @@ public sealed class Room
 
     /// <summary>The people living here now.</summary>
     public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
+
+    /// <summary>The meters in use for this room, one per metered item.</summary>
+    public IReadOnlyList<Meter> Meters =>
+        _meterHistory.GroupBy(meter => meter.ChargeItemId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
 
     /// <summary>The lease in force, or null if the room is not let.</summary>
     public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
@@ -93,4 +98,33 @@ public sealed class Room
             throw new InvalidOperationException($"That person does not live in {Name}.");
         }
     }
+
+    /// <summary>Point this room to a meter for its item; it replaces the room's earlier meter for that item. A shared meter is attached to each of its rooms.</summary>
+    /// <param name="meter">A meter in use in this room's area.</param>
+    public void AttachMeter(Meter meter)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        if (!_area.Meters.Contains(meter))
+        {
+            throw new ArgumentException($"That meter is not in {_area.Name}.", nameof(meter));
+        }
+
+        if (!meter.IsInUse)
+        {
+            throw new InvalidOperationException("A retired meter cannot be attached.");
+        }
+
+        if (CurrentMeter(meter.ChargeItemId) == meter)
+        {
+            return;
+        }
+
+        _meterHistory.Add(meter);
+    }
+
+    internal Meter? CurrentMeter(Id<ChargeItem> chargeItemId) => _meterHistory.LastOrDefault(meter => meter.ChargeItemId == chargeItemId);
+
+    // every meter this room has used for the item, oldest first, retired ones included
+    internal IEnumerable<Meter> MeterHistory(Id<ChargeItem> chargeItemId) =>
+        _meterHistory.Where(meter => meter.ChargeItemId == chargeItemId).Distinct();
 }
