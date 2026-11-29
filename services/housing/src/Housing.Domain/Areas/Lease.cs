@@ -8,8 +8,8 @@ public sealed class Lease
         Tenant holder,
         DateOnly startOn,
         DateOnly contractEndOn,
-        decimal monthlyRentVnd,
-        decimal depositVnd,
+        decimal monthlyRent,
+        decimal deposit,
         Guid? contractDocumentId,
         FirstInvoice? firstInvoice)
     {
@@ -24,14 +24,14 @@ public sealed class Lease
             throw new RoomException(RoomException.LeaseEndsBeforeStart);
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(monthlyRentVnd);
-        ArgumentOutOfRangeException.ThrowIfNegative(depositVnd);
+        ArgumentOutOfRangeException.ThrowIfNegative(monthlyRent);
+        ArgumentOutOfRangeException.ThrowIfNegative(deposit);
         Id = id;
         Holder = holder;
         StartOn = startOn;
         ContractEndOn = contractEndOn;
-        MonthlyRentVnd = monthlyRentVnd;
-        DepositVnd = depositVnd;
+        MonthlyRent = monthlyRent;
+        Deposit = deposit;
         ContractDocumentId = contractDocumentId;
         FirstInvoice = firstInvoice;
     }
@@ -51,11 +51,11 @@ public sealed class Lease
     /// <summary>The day the lease actually ended (moved out or renewed), or null while it runs.</summary>
     public DateOnly? EndedOn { get; private set; }
 
-    /// <summary>The monthly rent in VND.</summary>
-    public decimal MonthlyRentVnd { get; }
+    /// <summary>The monthly rent.</summary>
+    public decimal MonthlyRent { get; }
 
-    /// <summary>The deposit paid, in VND.</summary>
-    public decimal DepositVnd { get; }
+    /// <summary>The deposit paid.</summary>
+    public decimal Deposit { get; }
 
     /// <summary>The signed contract PDF, stored in its own table; null if not uploaded yet.</summary>
     public Guid? ContractDocumentId { get; }
@@ -88,12 +88,12 @@ public sealed class Lease
     /// Record what was given back from the deposit after the lease ended. Paying unpaid invoices from the deposit is done first with
     /// <see cref="Invoice.Pay"/> (fromDeposit); working out the amount is the app's job (ADR-18).
     /// </summary>
-    /// <param name="amountVnd">The amount given back, 0 to the deposit.</param>
+    /// <param name="amount">The amount given back, 0 to the deposit.</param>
     /// <param name="returnedOn">The day it was given back.</param>
-    public void ReturnDeposit(decimal amountVnd, DateOnly returnedOn)
+    public void ReturnDeposit(decimal amount, DateOnly returnedOn)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(amountVnd);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(amountVnd, DepositVnd);
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, Deposit);
         if (IsActive)
         {
             throw new RoomException(RoomException.LeaseNotEnded);
@@ -101,9 +101,9 @@ public sealed class Lease
 
         if (DepositReturn is not null)
         {
-            throw new RoomException(RoomException.DepositAlreadyReturned, $"{DepositReturn.AmountVnd} VND was given back on {DepositReturn.ReturnedOn}.");
+            throw new RoomException(RoomException.DepositAlreadyReturned, $"{DepositReturn.Amount} was given back on {DepositReturn.ReturnedOn}.");
         }
 
-        DepositReturn = new DepositReturn(amountVnd, returnedOn);
+        DepositReturn = new DepositReturn(amount, returnedOn);
     }
 }

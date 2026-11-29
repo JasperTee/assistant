@@ -43,19 +43,19 @@ public sealed class Invoice
     public IReadOnlyList<ChargeItem> Items { get; }
 
     /// <summary>The sum of the items.</summary>
-    public decimal TotalVnd => Items.Sum(item => item.AmountVnd);
+    public decimal Total => Items.Sum(item => item.Amount);
 
     /// <summary>Every payment, oldest first.</summary>
     public IReadOnlyList<Payment> Payments => _payments.AsReadOnly();
 
     /// <summary>What has been paid.</summary>
-    public decimal PaidVnd => _payments.Sum(payment => payment.AmountVnd);
+    public decimal Paid => _payments.Sum(payment => payment.Amount);
 
     /// <summary>What is still owed.</summary>
-    public decimal BalanceVnd => TotalVnd - PaidVnd;
+    public decimal Balance => Total - Paid;
 
     /// <summary>True once an issued invoice is fully paid.</summary>
-    public bool IsPaid => Status == InvoiceStatus.Issued && BalanceVnd == 0;
+    public bool IsPaid => Status == InvoiceStatus.Issued && Balance == 0;
 
     /// <summary>The printed number, such as "2026-11-001", set when issued.</summary>
     public string? Number { get; private set; }
@@ -99,7 +99,7 @@ public sealed class Invoice
 
         if (_payments.Count > 0)
         {
-            throw new InvoiceException(InvoiceException.InvoiceHasPayments, $"Invoice {Number} has {PaidVnd} VND paid.");
+            throw new InvoiceException(InvoiceException.InvoiceHasPayments, $"Invoice {Number} has {Paid} paid.");
         }
 
         VoidReason = reason.Trim();
@@ -111,24 +111,24 @@ public sealed class Invoice
     /// Record money paid against this issued invoice. It cannot exceed the balance: choosing which invoice to pay, and what to do
     /// with an overpayment, is the app's job (ADR-18).
     /// </summary>
-    /// <param name="amountVnd">The amount; more than 0 and at most the balance.</param>
+    /// <param name="amount">The amount; more than 0 and at most the balance.</param>
     /// <param name="paidOn">The day it was paid.</param>
     /// <param name="fromDeposit">True when the deposit pays it at move-out.</param>
     /// <returns>The payment.</returns>
-    public Payment Pay(decimal amountVnd, DateOnly paidOn, bool fromDeposit = false)
+    public Payment Pay(decimal amount, DateOnly paidOn, bool fromDeposit = false)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amountVnd);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
         if (Status != InvoiceStatus.Issued)
         {
             throw new InvoiceException(InvoiceException.InvoiceNotIssued);
         }
 
-        if (amountVnd > BalanceVnd)
+        if (amount > Balance)
         {
-            throw new InvoiceException(InvoiceException.PaymentOverBalance, $"Invoice {Number}: {amountVnd} VND is more than the {BalanceVnd} VND still owed.");
+            throw new InvoiceException(InvoiceException.PaymentOverBalance, $"Invoice {Number}: {amount} is more than the {Balance} still owed.");
         }
 
-        var payment = new Payment(Guid.CreateVersion7(), amountVnd, paidOn, fromDeposit);
+        var payment = new Payment(Guid.CreateVersion7(), amount, paidOn, fromDeposit);
         _payments.Add(payment);
         return payment;
     }

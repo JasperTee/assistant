@@ -7,7 +7,7 @@ namespace Housing.Domain.Invoices;
 /// </summary>
 /// <param name="Id">The item's id.</param>
 /// <param name="Name">The fee's name or the owner's label ("Late payment"); null for rent, which the presenter names.</param>
-/// <param name="AmountVnd">The amount in VND; negative for a refund or a credit.</param>
+/// <param name="Amount">The amount; negative for a refund or a credit.</param>
 /// <param name="Period">The month whose invoice it goes on (first day of that month).</param>
 /// <param name="Note">A note printed on the invoice, such as "3 days late".</param>
 /// <param name="FeeId">The area's fee, for fee items.</param>
@@ -15,12 +15,12 @@ namespace Housing.Domain.Invoices;
 /// <param name="Days">Rent days charged in that month; negative for a refund after a move-out.</param>
 /// <param name="Quantity">Units, people or rooms, for fee items.</param>
 /// <param name="Unit">The unit of a metered fee, such as "kWh".</param>
-/// <param name="UnitPriceVnd">The price used, kept even if the fee's price changes later.</param>
+/// <param name="UnitPrice">The price used, kept even if the fee's price changes later.</param>
 /// <param name="MeterSegments">The readings behind a metered item.</param>
 public sealed record ChargeItem(
     Guid Id,
     string? Name,
-    decimal AmountVnd,
+    decimal Amount,
     DateOnly Period,
     string? Note = null,
     Guid? FeeId = null,
@@ -28,5 +28,5 @@ public sealed record ChargeItem(
     int? Days = null,
     decimal? Quantity = null,
     string? Unit = null,
-    decimal? UnitPriceVnd = null,
+    decimal? UnitPrice = null,
     IReadOnlyList<MeterSegment>? MeterSegments = null);

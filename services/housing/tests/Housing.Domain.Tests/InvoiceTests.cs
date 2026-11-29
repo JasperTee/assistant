@@ -58,11 +58,11 @@ public class InvoiceTests
         var invoice = setup.Room.CreateInvoice(lease, 2026, 11);
 
         Assert.Equal(InvoiceStatus.Draft, invoice.Status);
-        Assert.Equal(1_500_000m, RentLine(invoice, 11).AmountVnd);       // 15 of 30 days
-        Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).AmountVnd); // 2 people × 100k, whole month
-        Assert.Equal(100_000m, ChargeLine(invoice, setup.Internet).AmountVnd); // whole month
+        Assert.Equal(1_500_000m, RentLine(invoice, 11).Amount);       // 15 of 30 days
+        Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).Amount); // 2 people × 100k, whole month
+        Assert.Equal(100_000m, ChargeLine(invoice, setup.Internet).Amount); // whole month
         Assert.DoesNotContain(invoice.Items, line => line.FeeId == setup.Electricity.Id);
-        Assert.Equal(1_800_000m, invoice.TotalVnd);
+        Assert.Equal(1_800_000m, invoice.Total);
     }
 
     [Fact]
@@ -76,11 +76,11 @@ public class InvoiceTests
 
         var invoice = setup.Room.CreateInvoice(lease, 2026, 12);
 
-        Assert.Equal(Rent, RentLine(invoice, 12).AmountVnd);
-        Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).AmountVnd);
+        Assert.Equal(Rent, RentLine(invoice, 12).Amount);
+        Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).Amount);
         var electricity = ChargeLine(invoice, setup.Electricity);
         Assert.Equal(115m, electricity.Quantity);       // usage starts at the move-in reading, not the install reading
-        Assert.Equal(402_500m, electricity.AmountVnd);  // exact, no rounding
+        Assert.Equal(402_500m, electricity.Amount);  // exact, no rounding
     }
 
     [Fact]
@@ -105,8 +105,8 @@ public class InvoiceTests
 
         var invoice = setup.Room.CreateInvoice(lease, 2026, 12);
 
-        Assert.Equal(1_500_000m, RentLine(invoice, 11).AmountVnd);
-        Assert.Equal(Rent, RentLine(invoice, 12).AmountVnd);
+        Assert.Equal(1_500_000m, RentLine(invoice, 11).Amount);
+        Assert.Equal(Rent, RentLine(invoice, 12).Amount);
     }
 
     [Fact]
@@ -124,8 +124,8 @@ public class InvoiceTests
 
         var refund = RentLine(final, 12);
         Assert.Equal(-21, refund.Days);                 // lived 10 of 31 days
-        Assert.Equal(-2_032_258m, refund.AmountVnd);    // 3,000,000 × 21/31 = 2,032,258.06, to the whole đồng
-        Assert.DoesNotContain(final.Items, line => line.FeeId is not null && line.AmountVnd < 0); // charges are whole months: no refund
+        Assert.Equal(-3_000_000m * 21 / 31, refund.Amount); // exact: the app rounds for display
+        Assert.DoesNotContain(final.Items, line => line.FeeId is not null && line.Amount < 0); // charges are whole months: no refund
         Assert.Equal(30m, ChargeLine(final, setup.Electricity).Quantity);
     }
 
@@ -145,7 +145,7 @@ public class InvoiceTests
 
         var electricity = ChargeLine(invoice, setup.Electricity);
         Assert.Equal(300m, electricity.Quantity);       // 3 of 4 residents
-        Assert.Equal(1_050_000m, electricity.AmountVnd);
+        Assert.Equal(1_050_000m, electricity.Amount);
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public class InvoiceTests
 
         var invoice = setup.Room.CreateInvoice(lease, 2026, 11);
 
-        Assert.Equal(50_000m, ChargeLine(invoice, setup.Internet).AmountVnd);
+        Assert.Equal(50_000m, ChargeLine(invoice, setup.Internet).Amount);
     }
 
     [Fact]
