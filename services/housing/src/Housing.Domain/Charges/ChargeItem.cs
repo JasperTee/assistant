@@ -9,12 +9,12 @@ public sealed class ChargeItem
         ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
         if (method == ChargeMethod.Metered && string.IsNullOrWhiteSpace(unit))
         {
-            throw new InvoiceException(HousingErrorCode.MeteredChargeNeedsUnit, $"{name.Trim()} is metered, so it needs a unit such as kWh or m³.");
+            throw new InvoiceException(InvoiceException.MeteredChargeNeedsUnit, $"{name.Trim()} is metered, so it needs a unit such as kWh or m³.");
         }
 
         if (method == ChargeMethod.Metered && prorateByDays)
         {
-            throw new InvoiceException(HousingErrorCode.MeteredChargeCannotProrate, $"{name.Trim()} is metered, so it follows its readings, not the days lived.");
+            throw new InvoiceException(InvoiceException.MeteredChargeCannotProrate, $"{name.Trim()} is metered, so it follows its readings, not the days lived.");
         }
 
         Id = id;
