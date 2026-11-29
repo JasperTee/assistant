@@ -67,12 +67,12 @@ public sealed class Room
     {
         if (CurrentLease is not null)
         {
-            throw new InvalidOperationException($"{Name} already has a lease in force.");
+            throw new RoomException(HousingErrorCode.RoomAlreadyLet, $"{Name} already has a lease in force.");
         }
 
         if (_leases.Count > 0 && startOn < _leases[^1].EndedOn)
         {
-            throw new ArgumentOutOfRangeException(nameof(startOn), startOn, $"{Name}: a new lease cannot start before the last one ended.");
+            throw new RoomException(HousingErrorCode.LeaseStartsBeforeLastEnded, $"{Name}: a new lease cannot start before the last one ended on {_leases[^1].EndedOn}.");
         }
 
         var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId, firstInvoice);
@@ -84,7 +84,7 @@ public sealed class Room
     /// <param name="endedOn">The last day of the lease.</param>
     public void EndLease(DateOnly endedOn)
     {
-        var lease = CurrentLease ?? throw new InvalidOperationException($"{Name} has no lease in force.");
+        var lease = CurrentLease ?? throw new RoomException(HousingErrorCode.NoLeaseInForce, $"{Name} has no lease in force.");
         lease.End(endedOn);
     }
 
@@ -95,7 +95,7 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(tenant);
         if (_area.Rooms.FirstOrDefault(room => room._residents.Exists(resident => resident.Id == tenant.Id)) is { } current)
         {
-            throw new InvalidOperationException($"{tenant.Name} already lives in {current.Name}.");
+            throw new RoomException(HousingErrorCode.ResidentLivesElsewhere, $"{tenant.Name} already lives in {current.Name}.");
         }
 
         _residents.Add(tenant);
@@ -107,7 +107,7 @@ public sealed class Room
     {
         if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
         {
-            throw new InvalidOperationException($"That person does not live in {Name}.");
+            throw new RoomException(HousingErrorCode.ResidentNotFound, $"That person does not live in {Name}.");
         }
     }
 
@@ -118,12 +118,12 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(meter);
         if (!_area.Meters.Contains(meter))
         {
-            throw new ArgumentException($"That meter is not in {_area.Name}.", nameof(meter));
+            throw new MeterException(HousingErrorCode.MeterNotFound, $"That meter is not in {_area.Name}.", [meter.Id]);
         }
 
         if (!meter.IsInUse)
         {
-            throw new InvalidOperationException("A retired meter cannot be attached.");
+            throw new MeterException(HousingErrorCode.MeterRetired, $"A retired meter cannot be attached to {Name}.", [meter.Id]);
         }
 
         if (CurrentMeter(meter.ChargeItemId) == meter)
@@ -184,25 +184,25 @@ public sealed class Room
     /// <param name="year">The year of the rent month.</param>
     /// <param name="month">The rent month, 1 to 12.</param>
     /// <returns>The draft invoice.</returns>
-    /// <exception cref="MissingMeterReadingException">A meter of this room has no reading since the last invoice.</exception>
+    /// <exception cref="MeterException">A meter of this room has no reading since the last invoice (<see cref="HousingErrorCode.MissingReading"/>).</exception>
     public Invoice CreateInvoice(Lease lease, int year, int month)
     {
         ArgumentNullException.ThrowIfNull(lease);
         if (!_leases.Contains(lease))
         {
-            throw new ArgumentException($"That lease is not for {Name}.", nameof(lease));
+            throw new InvoiceException(HousingErrorCode.LeaseNotForRoom, $"That lease is not for {Name}.");
         }
 
         var target = new DateOnly(year, month, 1);
         var startMonth = FirstOfMonth(lease.StartOn);
         if (target < startMonth)
         {
-            throw new ArgumentOutOfRangeException(nameof(month), month, "The lease starts after that month.");
+            throw new InvoiceException(HousingErrorCode.MonthOutsideLease, $"The lease of {lease.Holder.Name} starts after {month}/{year}.");
         }
 
         if (lease.EndedOn is { } endedOn && target > FirstOfMonth(endedOn))
         {
-            throw new ArgumentOutOfRangeException(nameof(month), month, "The lease ended before that month.");
+            throw new InvoiceException(HousingErrorCode.MonthOutsideLease, $"The lease of {lease.Holder.Name} ended before {month}/{year}.");
         }
 
         var issued = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).ToList();
@@ -338,7 +338,8 @@ public sealed class Room
 
         if (missing.Count > 0)
         {
-            throw new MissingMeterReadingException(missing);
+            throw new MeterException(
+                HousingErrorCode.MissingReading, $"{Name}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
         }
 
         return lines;

@@ -10,7 +10,11 @@ public sealed class Owner : Person
     public Owner(Guid id, string name, string phone)
         : base(name, phone)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(phone);
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            throw new PersonException(HousingErrorCode.OwnerNeedsPhone, $"{Name} is an owner, so a phone number is required.");
+        }
+
         Id = id;
     }
 

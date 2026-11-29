@@ -16,12 +16,12 @@ public sealed class Lease
         ArgumentNullException.ThrowIfNull(holder);
         if (holder.Phone is null)
         {
-            throw new ArgumentException($"{holder.Name} needs a phone number to hold a lease.", nameof(holder));
+            throw new LeaseException(HousingErrorCode.HolderNeedsPhone, $"{holder.Name} needs a phone number to hold a lease.");
         }
 
         if (contractEndOn <= startOn)
         {
-            throw new ArgumentOutOfRangeException(nameof(contractEndOn), contractEndOn, "The contract must end after it starts.");
+            throw new LeaseException(HousingErrorCode.LeaseEndsBeforeStart, $"The contract must end after it starts on {startOn}.");
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(monthlyRentVnd);
@@ -70,12 +70,12 @@ public sealed class Lease
     {
         if (!IsActive)
         {
-            throw new InvalidOperationException("The lease has already ended.");
+            throw new LeaseException(HousingErrorCode.LeaseAlreadyEnded, $"The lease of {Holder.Name} has already ended.");
         }
 
         if (endedOn < StartOn)
         {
-            throw new ArgumentOutOfRangeException(nameof(endedOn), endedOn, "A lease cannot end before it starts.");
+            throw new LeaseException(HousingErrorCode.LeaseEndsBeforeStart, $"A lease cannot end before it starts on {StartOn}.");
         }
 
         EndedOn = endedOn;

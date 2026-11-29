@@ -53,6 +53,6 @@ public class ExtraChargeTests
     {
         var otherItem = NewArea().AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
 
-        Assert.Throws<KeyNotFoundException>(() => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
+        Expect.Rule<ChargeException>(HousingErrorCode.ChargeItemNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
     }
 }
