@@ -37,6 +37,7 @@ public sealed class Room
     /// <param name="monthlyRentVnd">The monthly rent in VND.</param>
     /// <param name="depositVnd">The deposit in VND.</param>
     /// <param name="contractDocumentId">The signed contract PDF, if uploaded.</param>
+    /// <param name="firstInvoice">Overrides the area's first-invoice setting for this lease, if given.</param>
     /// <returns>The new lease.</returns>
     public Lease SignLease(
         Tenant holder,
@@ -44,7 +45,8 @@ public sealed class Room
         DateOnly contractEndOn,
         decimal monthlyRentVnd,
         decimal depositVnd,
-        Guid? contractDocumentId = null)
+        Guid? contractDocumentId = null,
+        FirstInvoice? firstInvoice = null)
     {
         if (CurrentLease is not null)
         {
@@ -56,7 +58,7 @@ public sealed class Room
             throw new ArgumentOutOfRangeException(nameof(startOn), startOn, $"{Name}: a new lease cannot start before the last one ended.");
         }
 
-        var lease = new Lease(Id<Lease>.New(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId);
+        var lease = new Lease(Id<Lease>.New(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId, firstInvoice);
         _leases.Add(lease);
         return lease;
     }

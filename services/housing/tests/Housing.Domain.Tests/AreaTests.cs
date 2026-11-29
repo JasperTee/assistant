@@ -8,7 +8,8 @@ public class AreaTests
     private static readonly DateOnly Jan1 = new(2026, 1, 1);
     private static readonly DateOnly Dec31 = new(2026, 12, 31);
 
-    private static Area NewArea() => new(Id<Area>.New(), Id<Owner>.New(), "Test Area 1", "1 Test Street");
+    private static Area NewArea() =>
+        new(Id<Area>.New(), Id<Owner>.New(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
 
     private static Tenant Holder(string name = "Tenant A") => new(Id<Tenant>.New(), name, "0900000000");
 
