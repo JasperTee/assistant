@@ -10,7 +10,7 @@ namespace Housing.Domain.Invoices;
 /// <param name="Quantity">Units, people, rooms or extras.</param>
 /// <param name="Unit">The unit for metered lines, such as "kWh".</param>
 /// <param name="UnitPriceVnd">The price used, kept even if the price changes later.</param>
-/// <param name="AmountVnd">The line's amount, rounded to 1,000 VND; negative for a refund.</param>
+/// <param name="AmountVnd">The line's amount in whole đồng; negative for a refund.</param>
 /// <param name="MeterSegments">The readings behind a metered line; empty for the others.</param>
 public sealed record InvoiceLine(
     LineKind Kind,

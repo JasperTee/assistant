@@ -8,6 +8,6 @@ namespace Housing.Domain.Charges;
 /// <param name="AddedOn">The day the owner added it.</param>
 public sealed record ExtraCharge(Guid Id, string Description, decimal Quantity, decimal UnitPriceVnd, DateOnly AddedOn)
 {
-    /// <summary>Quantity × unit price, rounded to 1,000 VND.</summary>
-    public decimal AmountVnd => Vnd.Round(Quantity * UnitPriceVnd);
+    /// <summary>Quantity × unit price, to the whole đồng.</summary>
+    public decimal AmountVnd => Math.Round(Quantity * UnitPriceVnd, MidpointRounding.AwayFromZero);
 }

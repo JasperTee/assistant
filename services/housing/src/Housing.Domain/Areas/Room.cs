@@ -275,21 +275,21 @@ public sealed class Room
             }
 
             return new InvoiceLine(
-                kind, item?.Name, itemId, null, month, null, quantity, null, monthlyPriceVnd, Vnd.Round(quantity * monthlyPriceVnd * payable), []);
+                kind, item?.Name, itemId, null, month, null, quantity, null, monthlyPriceVnd, WholeDong(quantity * monthlyPriceVnd * payable), []);
         }
 
         var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
         var unbilledDays = livedDays - previous.Sum(line => line.Days ?? 0);
         if (unbilledDays > 0 && quantity > 0 && payable > 0)
         {
-            var amount = Vnd.Round(quantity * monthlyPriceVnd * unbilledDays / daysInMonth * payable);
+            var amount = WholeDong(quantity * monthlyPriceVnd * unbilledDays / daysInMonth * payable);
             return new InvoiceLine(kind, item?.Name, itemId, null, month, unbilledDays, quantity, null, monthlyPriceVnd, amount, []);
         }
 
         if (unbilledDays < 0)
         {
             var basis = previous.Last(line => line.Days > 0);
-            var refund = -Vnd.Round(basis.AmountVnd * -unbilledDays / basis.Days!.Value);
+            var refund = -WholeDong(basis.AmountVnd * -unbilledDays / basis.Days!.Value);
             return new InvoiceLine(kind, item?.Name, itemId, null, month, unbilledDays, basis.Quantity, null, basis.UnitPriceVnd, refund, []);
         }
 
@@ -332,7 +332,7 @@ public sealed class Room
             }
 
             var usage = segments.Sum(segment => segment.Usage);
-            var amount = Vnd.Round(item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m);
+            var amount = WholeDong(item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m);
             lines.Add(new InvoiceLine(LineKind.Charge, item.Name, item.Id, null, null, null, usage, item.Unit, item.UnitPriceVnd, amount, segments));
         }
 
@@ -382,4 +382,7 @@ public sealed class Room
     }
 
     private static DateOnly FirstOfMonth(DateOnly day) => new(day.Year, day.Month, 1);
+
+    // amounts are exact; only a division (part months, shared meters, exemptions) can leave a fraction of a đồng
+    private static decimal WholeDong(decimal amount) => Math.Round(amount, MidpointRounding.AwayFromZero);
 }
