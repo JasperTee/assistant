@@ -9,7 +9,7 @@ public class InvoiceTests
     {
         public Setup(RentTiming rentTiming = RentTiming.InAdvance, FirstInvoice firstInvoice = FirstInvoice.IssueAtOnce)
         {
-            Area = new Area(Id<Area>.New(), Id<Owner>.New(), "Test Area 1", "1 Test Street", 5, rentTiming, 5, firstInvoice);
+            Area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, rentTiming, 5, firstInvoice);
             Electricity = Area.AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
             Water = Area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m, prorateByDays: true);
             Internet = Area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
@@ -32,10 +32,10 @@ public class InvoiceTests
 
         public Lease SignLease(DateOnly startOn, int residents = 2)
         {
-            var lease = Room.SignLease(new Tenant(Id<Tenant>.New(), "Tenant A", "0900000000"), startOn, startOn.AddYears(1), Rent, Rent);
+            var lease = Room.SignLease(new Tenant(Guid.CreateVersion7(), "Tenant A", "0900000000"), startOn, startOn.AddYears(1), Rent, Rent);
             for (var number = 1; number <= residents; number++)
             {
-                Room.MoveIn(new Tenant(Id<Tenant>.New(), $"Resident {number}"));
+                Room.MoveIn(new Tenant(Guid.CreateVersion7(), $"Resident {number}"));
             }
 
             return lease;
@@ -138,7 +138,7 @@ public class InvoiceTests
         setup.Room.AttachMeter(shared);
         room2.AttachMeter(shared);
         var lease = setup.SignLease(new DateOnly(2026, 11, 1), residents: 3);
-        room2.MoveIn(new Tenant(Id<Tenant>.New(), "Resident 4"));
+        room2.MoveIn(new Tenant(Guid.CreateVersion7(), "Resident 4"));
         shared.Record(new DateOnly(2026, 11, 30), 400);
 
         var invoice = setup.Room.CreateInvoice(lease, 2026, 11);

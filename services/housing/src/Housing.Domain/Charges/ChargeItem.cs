@@ -3,7 +3,7 @@ namespace Housing.Domain.Charges;
 /// <summary>One fee an area charges, such as electricity, water, internet or trash (ADR-11). One unit price for the whole area.</summary>
 public sealed class ChargeItem
 {
-    internal ChargeItem(Id<ChargeItem> id, string name, ChargeMethod method, decimal unitPriceVnd, string? unit, bool prorateByDays)
+    internal ChargeItem(Guid id, string name, ChargeMethod method, decimal unitPriceVnd, string? unit, bool prorateByDays)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
@@ -26,7 +26,7 @@ public sealed class ChargeItem
     }
 
     /// <summary>The item's id; never shown to users.</summary>
-    public Id<ChargeItem> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The name printed on invoices, such as "Điện".</summary>
     public string Name { get; }

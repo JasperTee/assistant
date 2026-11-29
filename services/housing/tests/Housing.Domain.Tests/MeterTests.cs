@@ -6,7 +6,7 @@ public class MeterTests
     private static readonly DateOnly Nov1 = new(2026, 11, 1);
 
     private static Area NewArea() =>
-        new(Id<Area>.New(), Id<Owner>.New(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
 
     private static (Area Area, ChargeItem Electricity) AreaWithElectricity()
     {

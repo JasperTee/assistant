@@ -5,7 +5,7 @@ public sealed class Meter
 {
     private readonly List<MeterReading> _readings = [];
 
-    internal Meter(Id<Meter> id, Id<ChargeItem> chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode)
+    internal Meter(Guid id, Guid chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startValue);
         Id = id;
@@ -16,10 +16,10 @@ public sealed class Meter
     }
 
     /// <summary>The meter's id; never shown to users.</summary>
-    public Id<Meter> Id { get; }
+    public Guid Id { get; }
 
     /// <summary>The metered item it measures, such as electricity.</summary>
-    public Id<ChargeItem> ChargeItemId { get; }
+    public Guid ChargeItemId { get; }
 
     /// <summary>The day it was installed; its first reading is on this day.</summary>
     public DateOnly InstalledOn { get; }

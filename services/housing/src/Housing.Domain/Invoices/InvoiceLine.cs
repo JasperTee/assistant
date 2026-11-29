@@ -15,8 +15,8 @@ namespace Housing.Domain.Invoices;
 public sealed record InvoiceLine(
     LineKind Kind,
     string? Name,
-    Id<ChargeItem>? ChargeItemId,
-    Id<ExtraCharge>? ExtraChargeId,
+    Guid? ChargeItemId,
+    Guid? ExtraChargeId,
     DateOnly? Month,
     int? Days,
     decimal Quantity,

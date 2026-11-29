@@ -6,7 +6,7 @@ namespace Housing.Domain.Charges;
 /// <param name="Quantity">How many (days, items).</param>
 /// <param name="UnitPriceVnd">The price of one, in VND.</param>
 /// <param name="AddedOn">The day the owner added it.</param>
-public sealed record ExtraCharge(Id<ExtraCharge> Id, string Description, decimal Quantity, decimal UnitPriceVnd, DateOnly AddedOn)
+public sealed record ExtraCharge(Guid Id, string Description, decimal Quantity, decimal UnitPriceVnd, DateOnly AddedOn)
 {
     /// <summary>Quantity × unit price, rounded to 1,000 VND.</summary>
     public decimal AmountVnd => Vnd.Round(Quantity * UnitPriceVnd);
