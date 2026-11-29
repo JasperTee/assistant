@@ -1,21 +1,45 @@
+using System.Reflection;
+
 namespace Housing.Domain.Tests;
 
 public class ExceptionTests
 {
-    [Fact]
-    public void RoomException_CodeOutsideItsRange_Throws()
+    public static TheoryData<Type, int> Kinds => new()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new RoomException(HousingErrorCode.MissingReading, "Wrong kind"));
+        { typeof(RoomException), 100 },
+        { typeof(PersonException), 200 },
+        { typeof(InvoiceException), 300 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void EveryRule_HasAnExplanationAUniqueCodeAndStaysInItsRange(Type kind, int firstCode)
+    {
+        var rules = kind.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(field => (HousingError)field.GetValue(null)!)
+            .ToList();
+
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.InRange(rule.Code, firstCode, firstCode + 99));
+        Assert.All(rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.Explanation)));
+        Assert.Equal(rules.Count, rules.Select(rule => rule.Code).Distinct().Count());
     }
 
     [Fact]
-    public void InvoiceException_CodeInItsRange_KeepsCodeAndMeters()
+    public void RoomException_RuleOfAnotherKind_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RoomException(InvoiceException.MissingReading, "Wrong kind"));
+    }
+
+    [Fact]
+    public void InvoiceException_KeepsRuleAndMeters()
     {
         var meterId = Guid.CreateVersion7();
 
-        var error = new InvoiceException(HousingErrorCode.MissingReading, "Needs a reading", [meterId]);
+        var error = new InvoiceException(InvoiceException.MissingReading, "Room 1: 1 meter(s) need a new reading.", [meterId]);
 
-        Assert.Equal(325, (int)error.Code);
+        Assert.Equal(325, error.Error.Code);
+        Assert.Contains("needs a reading", error.Error.Explanation, StringComparison.Ordinal);
         Assert.Equal(meterId, Assert.Single(error.MeterIds));
     }
 }

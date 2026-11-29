@@ -1,22 +1,19 @@
 namespace Housing.Domain.Tests;
 
-// asserts that a business rule was refused with the right exception and error code
+// asserts that a business rule was refused with the right exception and rule
 internal static class Expect
 {
-    public static TException Rule<TException>(HousingErrorCode code, Action action)
-        where TException : HousingException
-    {
-        var error = Assert.Throws<TException>(action);
-        Assert.Equal(code, error.Code);
-        return error;
-    }
+    public static TException Rule<TException>(HousingError error, Action action)
+        where TException : HousingException => Check(error, Assert.Throws<TException>(action));
 
     // for calls that return a value, such as a constructor
-    public static TException Rule<TException>(HousingErrorCode code, Func<object?> action)
+    public static TException Rule<TException>(HousingError error, Func<object?> action)
+        where TException : HousingException => Check(error, Assert.Throws<TException>(action));
+
+    private static TException Check<TException>(HousingError error, TException thrown)
         where TException : HousingException
     {
-        var error = Assert.Throws<TException>(action);
-        Assert.Equal(code, error.Code);
-        return error;
+        Assert.Equal(error, thrown.Error);
+        return thrown;
     }
 }

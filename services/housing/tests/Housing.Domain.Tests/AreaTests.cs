@@ -28,7 +28,7 @@ public class AreaTests
         var area = NewArea();
         area.AddRoom("Room 1");
 
-        Expect.Rule<RoomException>(HousingErrorCode.DuplicateRoomName, () => area.AddRoom(" room 1 "));
+        Expect.Rule<RoomException>(RoomException.DuplicateRoomName, () => area.AddRoom(" room 1 "));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class AreaTests
     [Fact]
     public void Owner_WithoutPhone_Throws()
     {
-        Expect.Rule<PersonException>(HousingErrorCode.OwnerNeedsPhone, () => new Owner(Guid.CreateVersion7(), "Owner", " "));
+        Expect.Rule<PersonException>(PersonException.OwnerNeedsPhone, () => new Owner(Guid.CreateVersion7(), "Owner", " "));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class AreaTests
         var room = NewArea().AddRoom("Room 1");
         var noPhone = new Tenant(Guid.CreateVersion7(), "Tenant B");
 
-        Expect.Rule<RoomException>(HousingErrorCode.HolderNeedsPhone, () => room.SignLease(noPhone, Jan1, Dec31, 3_000_000m, 3_000_000m));
+        Expect.Rule<RoomException>(RoomException.HolderNeedsPhone, () => room.SignLease(noPhone, Jan1, Dec31, 3_000_000m, 3_000_000m));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class AreaTests
         var room = NewArea().AddRoom("Room 1");
         room.SignLease(Holder(), Jan1, Dec31, 3_000_000m, 3_000_000m);
 
-        Expect.Rule<RoomException>(HousingErrorCode.RoomAlreadyLet,
+        Expect.Rule<RoomException>(RoomException.RoomAlreadyLet,
             () => room.SignLease(Holder("Tenant B"), Jan1, Dec31, 3_000_000m, 3_000_000m));
     }
 
@@ -82,7 +82,7 @@ public class AreaTests
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Expect.Rule<RoomException>(HousingErrorCode.LeaseEndsBeforeStart, () => room.SignLease(Holder(), Dec31, Jan1, 3_000_000m, 3_000_000m));
+        Expect.Rule<RoomException>(RoomException.LeaseEndsBeforeStart, () => room.SignLease(Holder(), Dec31, Jan1, 3_000_000m, 3_000_000m));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class AreaTests
         room.SignLease(Holder(), Jan1, Dec31, 3_000_000m, 3_000_000m);
         room.EndLease(new DateOnly(2026, 6, 30));
 
-        Expect.Rule<RoomException>(HousingErrorCode.LeaseStartsBeforeLastEnded,
+        Expect.Rule<RoomException>(RoomException.LeaseStartsBeforeLastEnded,
             () => room.SignLease(Holder("Tenant B"), new DateOnly(2026, 6, 1), Dec31, 3_000_000m, 3_000_000m));
     }
 
@@ -128,7 +128,7 @@ public class AreaTests
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Expect.Rule<RoomException>(HousingErrorCode.NoLeaseInForce, () => room.EndLease(Jan1));
+        Expect.Rule<RoomException>(RoomException.NoLeaseInForce, () => room.EndLease(Jan1));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class AreaTests
         var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
         room1.MoveIn(worker);
 
-        Expect.Rule<RoomException>(HousingErrorCode.ResidentLivesElsewhere, () => room2.MoveIn(worker));
+        Expect.Rule<RoomException>(RoomException.ResidentLivesElsewhere, () => room2.MoveIn(worker));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class AreaTests
         var worker = new Tenant(Guid.CreateVersion7(), "Worker 1");
         room.MoveIn(worker);
 
-        Expect.Rule<RoomException>(HousingErrorCode.ResidentLivesElsewhere, () => room.MoveIn(worker));
+        Expect.Rule<RoomException>(RoomException.ResidentLivesElsewhere, () => room.MoveIn(worker));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class AreaTests
     {
         var room = NewArea().AddRoom("Room 1");
 
-        Expect.Rule<RoomException>(HousingErrorCode.ResidentNotFound, () => room.MoveOut(Guid.CreateVersion7()));
+        Expect.Rule<RoomException>(RoomException.ResidentNotFound, () => room.MoveOut(Guid.CreateVersion7()));
     }
 
     [Fact]
@@ -205,6 +205,6 @@ public class AreaTests
     [Fact]
     public void Register_ExpiresBeforeRegistered_Throws()
     {
-        Expect.Rule<PersonException>(HousingErrorCode.RegistrationExpiresBeforeStart, () => Holder().Register(Dec31, Jan1, []));
+        Expect.Rule<PersonException>(PersonException.RegistrationExpiresBeforeStart, () => Holder().Register(Dec31, Jan1, []));
     }
 }

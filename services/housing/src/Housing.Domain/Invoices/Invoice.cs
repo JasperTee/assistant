@@ -60,7 +60,7 @@ public sealed class Invoice
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
         if (Status != InvoiceStatus.Draft)
         {
-            throw new InvoiceException(HousingErrorCode.InvoiceNotDraft, "Only a draft can be issued.");
+            throw new InvoiceException(InvoiceException.InvoiceNotDraft, "Only a draft can be issued.");
         }
 
         Number = number.Trim();
@@ -76,7 +76,7 @@ public sealed class Invoice
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (Status != InvoiceStatus.Issued)
         {
-            throw new InvoiceException(HousingErrorCode.InvoiceNotIssued, "Only an issued invoice can be voided.");
+            throw new InvoiceException(InvoiceException.InvoiceNotIssued, "Only an issued invoice can be voided.");
         }
 
         VoidReason = reason.Trim();

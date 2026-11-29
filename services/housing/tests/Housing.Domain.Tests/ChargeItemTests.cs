@@ -32,19 +32,19 @@ public class ChargeItemTests
         var area = NewArea();
         area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(HousingErrorCode.DuplicateChargeItem, () => area.AddChargeItem("internet", ChargeMethod.PerRoom, 50_000m));
+        Expect.Rule<InvoiceException>(InvoiceException.DuplicateChargeItem, () => area.AddChargeItem("internet", ChargeMethod.PerRoom, 50_000m));
     }
 
     [Fact]
     public void AddChargeItem_MeteredWithoutUnit_Throws()
     {
-        Expect.Rule<InvoiceException>(HousingErrorCode.MeteredChargeNeedsUnit, () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m));
+        Expect.Rule<InvoiceException>(InvoiceException.MeteredChargeNeedsUnit, () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m));
     }
 
     [Fact]
     public void AddChargeItem_MeteredProratedByDays_Throws()
     {
-        Expect.Rule<InvoiceException>(HousingErrorCode.MeteredChargeCannotProrate,
+        Expect.Rule<InvoiceException>(InvoiceException.MeteredChargeCannotProrate,
             () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh", prorateByDays: true));
     }
 

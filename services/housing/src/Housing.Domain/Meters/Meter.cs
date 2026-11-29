@@ -43,18 +43,18 @@ public sealed class Meter
     {
         if (!IsInUse)
         {
-            throw new InvoiceException(HousingErrorCode.MeterRetired, $"This meter was retired on {RetiredOn}.", [Id]);
+            throw new InvoiceException(InvoiceException.MeterRetired, $"This meter was retired on {RetiredOn}.", [Id]);
         }
 
         var last = _readings[^1];
         if (readOn < last.ReadOn)
         {
-            throw new InvoiceException(HousingErrorCode.ReadingBeforeLast, $"A reading on {readOn} cannot be before the last one on {last.ReadOn}.", [Id]);
+            throw new InvoiceException(InvoiceException.ReadingBeforeLast, $"A reading on {readOn} cannot be before the last one on {last.ReadOn}.", [Id]);
         }
 
         if (value < last.Value)
         {
-            throw new InvoiceException(HousingErrorCode.ReadingLowerThanLast, $"{value} is lower than the last reading {last.Value}.", [Id]);
+            throw new InvoiceException(InvoiceException.ReadingLowerThanLast, $"{value} is lower than the last reading {last.Value}.", [Id]);
         }
 
         _readings.Add(new MeterReading(readOn, value));
