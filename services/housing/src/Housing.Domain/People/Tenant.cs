@@ -33,7 +33,7 @@ public sealed class Tenant : Person
         ArgumentNullException.ThrowIfNull(documentIds);
         if (expiresOn <= registeredOn)
         {
-            throw new PersonException(PersonException.RegistrationExpiresBeforeStart, $"{Name}: a registration must expire after the day it was made ({registeredOn}).");
+            throw new PersonException(PersonException.RegistrationExpiresBeforeStart);
         }
 
         Registration = new ResidenceRegistration(registeredOn, expiresOn, [.. documentIds]);

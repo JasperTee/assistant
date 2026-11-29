@@ -9,7 +9,7 @@ public sealed class ChargeItem
         ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
         if (method == ChargeMethod.Metered && string.IsNullOrWhiteSpace(unit))
         {
-            throw new InvoiceException(InvoiceException.MeteredChargeNeedsUnit, $"{name.Trim()} is metered, so it needs a unit such as kWh or m³.");
+            throw new InvoiceException(InvoiceException.MeteredChargeNeedsUnit);
         }
 
 

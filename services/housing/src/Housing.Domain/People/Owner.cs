@@ -12,7 +12,7 @@ public sealed class Owner : Person
     {
         if (string.IsNullOrWhiteSpace(phone))
         {
-            throw new PersonException(PersonException.OwnerNeedsPhone, $"{Name} is an owner, so a phone number is required.");
+            throw new PersonException(PersonException.OwnerNeedsPhone);
         }
 
         Id = id;
