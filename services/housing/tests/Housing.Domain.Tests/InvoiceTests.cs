@@ -11,7 +11,7 @@ public class InvoiceTests
         {
             Area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, firstInvoice);
             Electricity = Area.AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-            Water = Area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m, prorateByDays: true);
+            Water = Area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m);
             Internet = Area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
             Room = Area.AddRoom("Room 1");
             Meter = Area.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
@@ -59,10 +59,10 @@ public class InvoiceTests
 
         Assert.Equal(InvoiceStatus.Draft, invoice.Status);
         Assert.Equal(1_500_000m, RentLine(invoice, 11).AmountVnd);       // 15 of 30 days
-        Assert.Equal(100_000m, ChargeLine(invoice, setup.Water).AmountVnd); // 2 people × 100k × 15/30
-        Assert.Equal(100_000m, ChargeLine(invoice, setup.Internet).AmountVnd); // whole month, not prorated
+        Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).AmountVnd); // 2 people × 100k, whole month
+        Assert.Equal(100_000m, ChargeLine(invoice, setup.Internet).AmountVnd); // whole month
         Assert.DoesNotContain(invoice.Lines, line => line.ChargeItemId == setup.Electricity.Id);
-        Assert.Equal(1_700_000m, invoice.TotalVnd);
+        Assert.Equal(1_800_000m, invoice.TotalVnd);
     }
 
     [Fact]
@@ -125,8 +125,7 @@ public class InvoiceTests
         var refund = RentLine(final, 12);
         Assert.Equal(-21, refund.Days);                 // lived 10 of 31 days
         Assert.Equal(-2_032_258m, refund.AmountVnd);    // 3,000,000 × 21/31 = 2,032,258.06, to the whole đồng
-        Assert.True(ChargeLine(final, setup.Water).AmountVnd < 0);
-        Assert.DoesNotContain(final.Lines, line => line.ChargeItemId == setup.Internet.Id); // whole-month item: no refund
+        Assert.DoesNotContain(final.Lines, line => line.Kind == LineKind.Charge && line.AmountVnd < 0); // charges are whole months: no refund
         Assert.Equal(30m, ChargeLine(final, setup.Electricity).Quantity);
     }
 

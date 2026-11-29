@@ -244,7 +244,7 @@ public sealed class Room
         {
             var quantity = item.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
             var line = MonthlyLine(
-                LineKind.Charge, item, month, livedDays, quantity, item.UnitPriceVnd, item.ProrateByDays, ExemptionPercent(item.Id), billed);
+                LineKind.Charge, item, month, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
             if (line is not null)
             {
                 yield return line;

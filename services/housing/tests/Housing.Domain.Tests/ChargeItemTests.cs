@@ -20,10 +20,9 @@ public class ChargeItemTests
     {
         var area = NewArea();
 
-        var water = area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m, prorateByDays: true);
+        var water = area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m);
 
         Assert.Same(water, Assert.Single(area.ChargeItems));
-        Assert.True(water.ProrateByDays);
     }
 
     [Fact]
@@ -39,13 +38,6 @@ public class ChargeItemTests
     public void AddChargeItem_MeteredWithoutUnit_Throws()
     {
         Expect.Rule<InvoiceException>(InvoiceException.MeteredChargeNeedsUnit, () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m));
-    }
-
-    [Fact]
-    public void AddChargeItem_MeteredProratedByDays_Throws()
-    {
-        Expect.Rule<InvoiceException>(InvoiceException.MeteredChargeCannotProrate,
-            () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh", prorateByDays: true));
     }
 
     [Fact]
