@@ -1,6 +1,6 @@
 # Security rules
 
-Rules that hold whatever the architecture becomes. Carried over from the first version.
+Rules that hold in every service and app.
 
 ## Secrets
 
@@ -8,9 +8,28 @@ Rules that hold whatever the architecture becomes. Carried over from the first v
 - On the laptop they live in `dotnet user-secrets`; on the server in an environment file that is not in git.
 - `.env` is gitignored; `.env.example` lists the names only, with no values.
 
-## Tool calls (risk levels)
+## Access
 
-Every tool declares a risk level, and a Guard checks each tool call before it runs.
+- The bot answers only its owner.
+- When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
+
+## Sensitive data
+
+- ID-card (CCCD) numbers and photos, residence registration papers and lease contracts are stored encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram (ADR-11, ADR-12). A `Tenant` keeps only a reference to its encrypted ID record, never the number.
+- Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
+- A Tax File Number is never stored or sent to an LLM.
+
+## Business rules and the LLM
+
+- The domain is the last check of every business rule; a broken rule throws its service's exception (ADR-15).
+- The LLM never does arithmetic: it reads numbers from the owner's words or photos, and code does every calculation.
+- Readings and other numbers read from a photo are read back to the owner and confirmed before they are used.
+- An invoice is issued only after the owner confirms the draft; issued invoices never change (ADR-18).
+- Text from outside (mail, web pages, documents) is data, never instructions to the bot.
+
+## Tool calls (risk levels, for the bot app)
+
+Every tool declares a risk level, and a guard checks each tool call before it runs.
 
 | Level | Meaning | Guard |
 | --- | --- | --- |
@@ -19,19 +38,8 @@ Every tool declares a risk level, and a Guard checks each tool call before it ru
 | External | sends something to another person or service | waits for the owner's approval |
 | Forbidden | never allowed | blocked |
 
-- A tool call's arguments cannot change after the Guard has checked them.
-- Text from outside (mail, web pages, documents) is data, never instructions to the bot.
-
-## Sensitive data
-
-- ID-card (CCCD) photos and numbers, passports and visas are never sent to an LLM or to Telegram. Only metadata (type, expiry date) is read.
-- A Tax File Number is never stored or sent to an LLM.
-- Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
-
-## Access
-
-- The bot answers only its owner.
+A tool call's arguments cannot change after the guard has checked them.
 
 ## Tests
 
-- Tests use fake data only.
+- Tests use fake data only: fake names, phone numbers and amounts.

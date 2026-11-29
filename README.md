@@ -1,14 +1,38 @@
 # assistant
 
-A personal AI assistant on Telegram. This is a fresh start: the architecture is being designed again, one decision at a time.
+A personal AI assistant on Telegram. A Secretary bot routes requests to specialist bots, and each specialist works through its own service. The first working version is **monthly invoices for rented rooms** (Housing).
 
 ## Status
 
-MVP in progress: monthly invoices in Housing (ADR-11). The housing domain is done: areas, rooms, leases, residents and residence registration (ADR-12); fees, meters and monthly invoices (ADR-13); the room tab, payments and the deposit (ADR-18). Next: the database and the service API.
+| Part | State |
+| --- | --- |
+| Housing domain: areas, rooms, leases, residents, residence registration, fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
+| Housing database (PostgreSQL) and gRPC API | Next |
+| Telegram bot app | After the API |
+| Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
+
+## Stack
+
+C# .NET 10 (Python for the Market service later), Clean Architecture in each service, microservices over gRPC, PostgreSQL, Docker Compose on a home server, several LLM providers behind one interface (ADR-01 to ADR-07).
+
+## Layout
+
+```text
+services/housing/
+├── Housing.slnx
+├── src/Housing.Domain/
+│   ├── Areas/       Area, Room, Lease, DepositReturn, FirstInvoice
+│   ├── People/      Person, Owner, Tenant, ResidenceRegistration
+│   ├── Fees/        Fee, FeeMethod
+│   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
+│   ├── Invoices/    Invoice, ChargeItem, Payment, InvoiceStatus
+│   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
+└── tests/Housing.Domain.Tests/
+```
 
 ## Run the checks
 
-From `services/housing`:
+From `services/housing` (the same checks CI runs on every pull request):
 
 ```bash
 dotnet format --verify-no-changes
@@ -20,7 +44,7 @@ dotnet test
 
 | File | What it holds |
 | --- | --- |
-| `docs/requirements.md` | Features, carried over from the first version for review |
-| `docs/conventions.md` | Naming and style, carried over from the first version for review |
-| `docs/security.md` | Security rules that hold whatever the design |
-| `docs/decisions.md` | Architecture decisions (ADRs) |
+| [docs/requirements.md](docs/requirements.md) | What the assistant must do: the Housing MVP use cases and money rules |
+| [docs/decisions.md](docs/decisions.md) | Architecture decisions (ADRs), newest last |
+| [docs/conventions.md](docs/conventions.md) | Naming, structure, errors, tests, commits and pull requests |
+| [docs/security.md](docs/security.md) | Security rules for every service and app |
