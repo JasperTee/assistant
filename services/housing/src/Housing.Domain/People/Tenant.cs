@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.People;
 
 /// <summary>A person who rents a room or lives in one. A leaseholder needs a phone number; other residents do not (ADR-12).</summary>
 public sealed class Tenant : Person

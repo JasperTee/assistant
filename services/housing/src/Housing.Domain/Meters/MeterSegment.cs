@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Meters;
 
 /// <summary>The part of one meter's usage billed on an invoice line.</summary>
 /// <param name="MeterId">The meter.</param>

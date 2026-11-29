@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.People;
 
 /// <summary>A landlord. Every area belongs to one owner, and each owner sees only their own data (ADR-11).</summary>
 public sealed class Owner : Person

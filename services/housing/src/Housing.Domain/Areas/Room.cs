@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Areas;
 
 /// <summary>A room for rent. It owns its leases and its list of current residents; both change only through its methods (ADR-12).</summary>
 public sealed class Room

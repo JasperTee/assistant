@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.People;
 
 /// <summary>A person in the housing area: an owner or a tenant. Tenants do not sign in, so this is not a user account (ADR-12).</summary>
 public abstract class Person

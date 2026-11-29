@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Invoices;
 
 /// <summary>Where an invoice is in its life.</summary>
 public enum InvoiceStatus

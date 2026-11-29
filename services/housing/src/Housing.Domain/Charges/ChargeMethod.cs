@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Charges;
 
 /// <summary>How a charge item is worked out (ADR-11).</summary>
 public enum ChargeMethod

@@ -1,5 +1,3 @@
-using Housing.Domain.Models;
-
 namespace Housing.Domain.Tests;
 
 // fake people, places and numbers only

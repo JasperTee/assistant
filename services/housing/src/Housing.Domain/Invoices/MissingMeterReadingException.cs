@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Invoices;
 
 /// <summary>Thrown when an invoice is made for a let room whose meter has no new reading (ADR-13). The bot asks the owner for the readings.</summary>
 public sealed class MissingMeterReadingException : Exception

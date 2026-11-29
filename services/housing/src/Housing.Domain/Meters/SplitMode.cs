@@ -1,4 +1,4 @@
-namespace Housing.Domain.Models;
+namespace Housing.Domain.Meters;
 
 /// <summary>How a meter shared by several rooms splits its usage.</summary>
 public enum SplitMode

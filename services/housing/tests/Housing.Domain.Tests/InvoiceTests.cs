@@ -1,5 +1,3 @@
-using Housing.Domain.Models;
-
 namespace Housing.Domain.Tests;
 
 // fake people, places and prices only; November 2026 has 30 days, December 31
