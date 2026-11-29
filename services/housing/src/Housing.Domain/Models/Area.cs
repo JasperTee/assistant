@@ -5,6 +5,7 @@ public sealed class Area
 {
     private readonly List<Room> _rooms = [];
     private readonly List<ChargeItem> _chargeItems = [];
+    private readonly List<Meter> _meters = [];
 
     /// <summary>Create an area with no rooms yet.</summary>
     /// <param name="id">The area's id.</param>
@@ -67,6 +68,9 @@ public sealed class Area
     /// <summary>The fees this area charges, in the order they were added.</summary>
     public IReadOnlyList<ChargeItem> ChargeItems => _chargeItems.AsReadOnly();
 
+    /// <summary>Every meter of this area, in use or retired, in the order they were added.</summary>
+    public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
+
     /// <summary>The rooms, in the order they were added.</summary>
     public IReadOnlyList<Room> Rooms => _rooms.AsReadOnly();
 
@@ -111,4 +115,46 @@ public sealed class Area
         _chargeItems.Add(item);
         return item;
     }
+
+    /// <summary>Install a meter for a metered charge item; attach it to one room, or to several for a shared meter.</summary>
+    /// <param name="chargeItemId">The metered item it measures.</param>
+    /// <param name="installedOn">The day it was installed; its first reading.</param>
+    /// <param name="startValue">The number on the meter when installed.</param>
+    /// <param name="splitMode">How usage is split if several rooms share it.</param>
+    /// <returns>The new meter.</returns>
+    public Meter AddMeter(Id<ChargeItem> chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
+    {
+        var item = GetChargeItem(chargeItemId);
+        if (item.Method != ChargeMethod.Metered)
+        {
+            throw new InvalidOperationException($"{item.Name} is not metered.");
+        }
+
+        var meter = new Meter(Id<Meter>.New(), chargeItemId, installedOn, startValue, splitMode);
+        _meters.Add(meter);
+        return meter;
+    }
+
+    /// <summary>Replace a meter: retire the old one with its final reading, install a new one, and point every room that used the old one to it (ADR-13).</summary>
+    /// <param name="oldMeterId">The meter being taken out.</param>
+    /// <param name="replacedOn">The day of the swap.</param>
+    /// <param name="oldFinalValue">The last number on the old meter.</param>
+    /// <param name="newStartValue">The first number on the new meter.</param>
+    /// <returns>The new meter.</returns>
+    public Meter ReplaceMeter(Id<Meter> oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
+    {
+        var oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
+            ?? throw new KeyNotFoundException("That meter is not in this area.");
+        oldMeter.Retire(replacedOn, oldFinalValue);
+        var newMeter = AddMeter(oldMeter.ChargeItemId, replacedOn, newStartValue, oldMeter.SplitMode);
+        foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.ChargeItemId) == oldMeter))
+        {
+            room.AttachMeter(newMeter);
+        }
+
+        return newMeter;
+    }
+
+    internal ChargeItem GetChargeItem(Id<ChargeItem> chargeItemId) =>
+        _chargeItems.Find(item => item.Id == chargeItemId) ?? throw new KeyNotFoundException("That charge item is not in this area.");
 }
