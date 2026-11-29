@@ -89,7 +89,7 @@ public class InvoiceTests
         var setup = new Setup(RentTiming.InArrears);
         var lease = setup.SignLease(new DateOnly(2026, 11, 1));
 
-        var error = Assert.Throws<MeterException>(() => setup.Room.CreateInvoice(lease, 2026, 11));
+        var error = Assert.Throws<InvoiceException>(() => setup.Room.CreateInvoice(lease, 2026, 11));
 
         Assert.Equal(HousingErrorCode.MissingReading, error.Code);
         Assert.Equal(setup.Meter.Id, Assert.Single(error.MeterIds));

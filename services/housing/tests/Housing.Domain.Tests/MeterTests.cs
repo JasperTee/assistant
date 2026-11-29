@@ -30,7 +30,7 @@ public class MeterTests
         var area = NewArea();
         var internet = area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<ChargeException>(HousingErrorCode.ChargeNotMetered, () => area.AddMeter(internet.Id, Nov1, 0));
+        Expect.Rule<InvoiceException>(HousingErrorCode.ChargeNotMetered, () => area.AddMeter(internet.Id, Nov1, 0));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class MeterTests
         var (area, electricity) = AreaWithElectricity();
         var meter = area.AddMeter(electricity.Id, Nov1, 1_000);
 
-        Expect.Rule<MeterException>(HousingErrorCode.ReadingLowerThanLast, () => meter.Record(new DateOnly(2026, 11, 30), 999));
+        Expect.Rule<InvoiceException>(HousingErrorCode.ReadingLowerThanLast, () => meter.Record(new DateOnly(2026, 11, 30), 999));
         Assert.Single(meter.Readings);
     }
 
@@ -49,7 +49,7 @@ public class MeterTests
         var (area, electricity) = AreaWithElectricity();
         var meter = area.AddMeter(electricity.Id, Nov1, 1_000);
 
-        Expect.Rule<MeterException>(HousingErrorCode.ReadingBeforeLast, () => meter.Record(new DateOnly(2026, 10, 31), 1_100));
+        Expect.Rule<InvoiceException>(HousingErrorCode.ReadingBeforeLast, () => meter.Record(new DateOnly(2026, 10, 31), 1_100));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class MeterTests
         var old = area.AddMeter(electricity.Id, Nov1, 1_000);
         area.ReplaceMeter(old.Id, new DateOnly(2026, 11, 15), 1_040, 0);
 
-        Expect.Rule<MeterException>(HousingErrorCode.MeterRetired, () => old.Record(new DateOnly(2026, 11, 30), 1_050));
+        Expect.Rule<InvoiceException>(HousingErrorCode.MeterRetired, () => old.Record(new DateOnly(2026, 11, 30), 1_050));
     }
 
     [Fact]
@@ -103,6 +103,6 @@ public class MeterTests
         var otherMeter = otherArea.AddMeter(otherElectricity.Id, Nov1, 0);
         var room = NewArea().AddRoom("Room 1");
 
-        Expect.Rule<MeterException>(HousingErrorCode.MeterNotFound, () => room.AttachMeter(otherMeter));
+        Expect.Rule<InvoiceException>(HousingErrorCode.MeterNotFound, () => room.AttachMeter(otherMeter));
     }
 }
