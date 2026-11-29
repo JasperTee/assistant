@@ -1,29 +1,10 @@
 namespace Housing.Domain.Tests;
 
 // fake places and prices only
-public class ExtraChargeTests
+public class ExemptionTests
 {
     private static Area NewArea() =>
         new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
-
-    [Fact]
-    public void AddExtraCharge_CodeMultipliesQuantityByPrice()
-    {
-        var room = NewArea().AddRoom("Room 1");
-
-        var late = room.AddExtraCharge("Late 3 days", 3, 100_000m, new DateOnly(2026, 11, 8));
-
-        Assert.Equal(300_000m, late.AmountVnd);
-        Assert.Same(late, Assert.Single(room.ExtraCharges));
-    }
-
-    [Fact]
-    public void AddExtraCharge_ZeroQuantity_Throws()
-    {
-        var room = NewArea().AddRoom("Room 1");
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => room.AddExtraCharge("Repair", 0, 100_000m, new DateOnly(2026, 11, 8)));
-    }
 
     [Fact]
     public void Exempt_FullThenRemoved()

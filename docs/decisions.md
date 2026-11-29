@@ -21,6 +21,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
 | [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
 | [17](#adr-17--monthly-charges-are-whole-months) | Monthly charges are whole months | 2026-11-29 |
+| [18](#adr-18--the-room-tab-payments-and-the-deposit) | The room tab, payments and the deposit | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -224,3 +225,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 - **Context:** ADR-13 let each per-person or per-room charge choose to follow the days lived in a part month. The owner found the option confusing.
 - **Chosen:** per-person and per-room charges always cost the whole month, even when a tenant moves in or out mid-month, and they are not refunded on a move-out. Only rent follows the days lived (ADR-11). Replaces the prorate option of ADR-13.
+
+## ADR-18 — The room tab, payments and the deposit
+
+- **Context:** part 3 of ADR-11. The owner thinks of an invoice as a list of charge items, adds a penalty as an amount with a note ("+300k, 3 days late"), and wants the service to do only what it is told: "a brush does not paint by itself". Watching, reminding, choosing and multi-step flows belong to the app and its LLM.
+- **Chosen:**
+  - **Names:** an area's price list is `Fee` (electricity 3,500 per kWh, water 100k per person, internet 100k per room). An amount on a tab or an invoice is a `ChargeItem`: kind (rent, fee, manual), name, amount, optional note, and the period (month) it is billed in. `ExtraCharge` is removed.
+  - **Room tab:** `Room.AddCharge(name, amount, addedOn, note)` puts an owner's item (a penalty, a repair, damages, a credit) on the room's tab. It is billed in the month after it was added, or on the final invoice when the lease has ended. No quantity × price: the owner gives the amount.
+  - **Invoices:** `CreateInvoice` adds rent, fees and metered usage, plus the tab's items for that month. `Issue` takes those items off the tab; `Void` puts the owner's items back, and is refused when the invoice has payments.
+  - **Payments:** `Invoice.Pay(amount, paidOn, fromDeposit)` records money against one issued invoice, never more than its balance. The invoice keeps its payments, paid amount and balance; `Room.OwedVnd` adds up the balances.
+  - **Left to the app:** paying the oldest invoice first; asking the owner about an overpayment and then adding a negative "Overpayment" item; using the deposit to pay what is still owed (`Pay` with `fromDeposit`); working out the refund.
+  - **Deposit:** `Lease.ReturnDeposit(amount, returnedOn)` records what was given back, once, after the lease has ended. What the tenant still owes is the balance of their invoices.

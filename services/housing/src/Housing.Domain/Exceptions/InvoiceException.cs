@@ -6,7 +6,9 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError LeaseNotForRoom = new(301, "An invoice can only be made for a lease of the same room.");
     public static readonly HousingError MonthOutsideLease = new(302, "An invoice can only be made for a month inside the lease.");
     public static readonly HousingError InvoiceNotDraft = new(303, "Only a draft invoice can be issued; issued invoices never change.");
-    public static readonly HousingError InvoiceNotIssued = new(304, "Only an issued invoice can be voided.");
+    public static readonly HousingError InvoiceNotIssued = new(304, "Only an issued invoice can be paid or voided.");
+    public static readonly HousingError InvoiceHasPayments = new(305, "An invoice that has payments cannot be voided.");
+    public static readonly HousingError PaymentOverBalance = new(306, "A payment cannot be more than what the invoice still owes.");
 
     public static readonly HousingError DuplicateFee = new(311, "A charge name must be unique within its area.");
     public static readonly HousingError FeeNotFound = new(312, "The fee does not belong to this area.");

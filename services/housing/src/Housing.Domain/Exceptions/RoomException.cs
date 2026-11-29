@@ -15,4 +15,6 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError HolderNeedsPhone = new(111, "The person named on a lease must have a phone number.");
     public static readonly HousingError LeaseEndsBeforeStart = new(112, "A lease must end after the day it starts.");
     public static readonly HousingError LeaseAlreadyEnded = new(113, "The lease has already ended.");
+    public static readonly HousingError LeaseNotEnded = new(114, "A deposit can be given back only after the lease has ended.");
+    public static readonly HousingError DepositAlreadyReturned = new(115, "A lease's deposit can be given back only once.");
 }

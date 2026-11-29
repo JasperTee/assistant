@@ -8,7 +8,7 @@ public sealed class Room
     private readonly List<Tenant> _residents = [];
     private readonly List<Meter> _meterHistory = [];
     private readonly Dictionary<Guid, decimal> _exemptions = [];
-    private readonly List<ExtraCharge> _extraCharges = [];
+    private readonly List<ChargeItem> _tab = [];
     private readonly List<Invoice> _invoices = [];
 
     internal Room(Area area, Guid id, string name)
@@ -38,8 +38,11 @@ public sealed class Room
     /// <summary>Exemptions by fee, in percent: 100 means the room does not pay that item.</summary>
     public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
-    /// <summary>Every one-off extra added to this room, oldest first.</summary>
-    public IReadOnlyList<ExtraCharge> ExtraCharges => _extraCharges.AsReadOnly();
+    /// <summary>The room's tab: the owner's items waiting for an invoice (a penalty, a repair, a credit), oldest first (ADR-18).</summary>
+    public IReadOnlyList<ChargeItem> Tab => _tab.AsReadOnly();
+
+    /// <summary>What the room still owes on its issued invoices.</summary>
+    public decimal OwedVnd => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.BalanceVnd);
 
     /// <summary>Every invoice of this room: drafts, issued and voided, oldest first.</summary>
     public IReadOnlyList<Invoice> Invoices => _invoices.AsReadOnly();
@@ -157,32 +160,45 @@ public sealed class Room
         _exemptions[feeId] = percent;
     }
 
-    /// <summary>Add a one-off charge (a late penalty, a repair); it goes onto the room's next invoice. Code multiplies, never the LLM.</summary>
-    /// <param name="description">What it is for, printed on the invoice.</param>
-    /// <param name="quantity">How many (days, items); more than 0.</param>
-    /// <param name="unitPriceVnd">The price of one, in VND.</param>
-    /// <param name="addedOn">The day it was added.</param>
-    /// <returns>The new extra.</returns>
-    public ExtraCharge AddExtraCharge(string description, decimal quantity, decimal unitPriceVnd, DateOnly addedOn)
+    /// <summary>Put an amount on the room's tab (a late penalty, a repair, damages); it goes on the next month's invoice, or on the final invoice at move-out.</summary>
+    /// <param name="name">A short label, such as "Late payment".</param>
+    /// <param name="amountVnd">The amount; negative for a discount.</param>
+    /// <param name="addedOn">The day the owner added it; it is billed in the following month.</param>
+    /// <param name="note">A note printed on the invoice, such as "3 days late".</param>
+    /// <returns>The item on the tab.</returns>
+    public ChargeItem AddCharge(string name, decimal amountVnd, DateOnly addedOn, string? note = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(description);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
-        var extra = new ExtraCharge(Guid.CreateVersion7(), description.Trim(), quantity, unitPriceVnd, addedOn);
-        _extraCharges.Add(extra);
-        return extra;
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (amountVnd == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amountVnd), amountVnd, "An amount of 0 adds nothing.");
+        }
+
+        var item = new ChargeItem(
+            Guid.CreateVersion7(), ChargeKind.Manual, name.Trim(), amountVnd, FirstOfMonth(addedOn).AddMonths(1), string.IsNullOrWhiteSpace(note) ? null : note.Trim());
+        _tab.Add(item);
+        return item;
     }
 
     internal decimal ExemptionPercent(Guid feeId) => _exemptions.GetValueOrDefault(feeId);
 
+    internal void TakeOffTab(IEnumerable<ChargeItem> items)
+    {
+        var ids = items.Select(item => item.Id).ToHashSet();
+        _tab.RemoveAll(item => ids.Contains(item.Id));
+    }
+
+    internal void PutBackOnTab(IEnumerable<ChargeItem> items) => _tab.AddRange(items);
+
     /// <summary>
-    /// Make a draft invoice for a lease and a rent month (ADR-11, ADR-13): rent and monthly charges for every month up to this one
-    /// that is not fully billed yet (a refund line after a move-out in a month already billed), metered usage since the last
-    /// issued invoice, and extras not yet issued. A new draft for the same lease and month replaces the old draft.
+    /// Make a draft invoice for a lease and a month (ADR-11, ADR-13, ADR-18): rent and monthly fees for every month up to this one
+    /// that is not fully billed yet (a refund item after a move-out in a month already billed), metered usage since the last issued
+    /// invoice, and the tab's items for this month or earlier (all of them on the final invoice of an ended lease).
+    /// A new draft for the same lease and month replaces the old draft.
     /// </summary>
     /// <param name="lease">A lease of this room.</param>
-    /// <param name="year">The year of the rent month.</param>
-    /// <param name="month">The rent month, 1 to 12.</param>
+    /// <param name="year">The year of the invoice month.</param>
+    /// <param name="month">The invoice month, 1 to 12.</param>
     /// <returns>The draft invoice.</returns>
     /// <exception cref="InvoiceException">A meter of this room has no reading since the last invoice (<see cref="InvoiceException.MissingReading"/>).</exception>
     public Invoice CreateInvoice(Lease lease, int year, int month)
@@ -205,36 +221,33 @@ public sealed class Room
             throw new InvoiceException(InvoiceException.MonthOutsideLease, $"The lease of {lease.Holder.Name} ended before {month}/{year}.");
         }
 
-        var issued = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).ToList();
-        var billed = issued.Where(invoice => invoice.LeaseId == lease.Id).SelectMany(invoice => invoice.Lines).ToList();
+        var billed = _invoices
+            .Where(invoice => invoice.Status == InvoiceStatus.Issued && invoice.LeaseId == lease.Id)
+            .SelectMany(invoice => invoice.Items)
+            .ToList();
 
-        var lines = new List<InvoiceLine>();
+        var items = new List<ChargeItem>();
         for (var current = startMonth; current <= target; current = current.AddMonths(1))
         {
-            lines.AddRange(MonthlyLines(lease, current, billed));
+            items.AddRange(MonthlyItems(lease, current, target, billed));
         }
 
-        // the first in-advance invoice is made at move-in, before any usage can be read
+        // the first invoice is made at move-in, before any usage can be read
         var meterRequired = !(target == startMonth && billed.Count == 0);
-        lines.AddRange(MeteredLines(lease, billed, meterRequired));
-
-        var issuedExtraIds = issued.SelectMany(invoice => invoice.Lines).Select(line => line.ExtraChargeId).ToHashSet();
-        lines.AddRange(_extraCharges
-            .Where(extra => !issuedExtraIds.Contains(extra.Id))
-            .Select(extra => new InvoiceLine(
-                LineKind.Extra, extra.Description, null, extra.Id, null, null, extra.Quantity, null, extra.UnitPriceVnd, extra.AmountVnd, [])));
+        items.AddRange(MeteredItems(lease, target, billed, meterRequired));
+        items.AddRange(_tab.Where(item => !lease.IsActive || item.Period <= target));
 
         _invoices.RemoveAll(invoice =>
             invoice.Status == InvoiceStatus.Draft && invoice.LeaseId == lease.Id && invoice.Year == year && invoice.Month == month);
-        var draft = new Invoice(Guid.CreateVersion7(), Id, lease.Id, year, month, _area.DueDays, lines);
+        var draft = new Invoice(this, Guid.CreateVersion7(), lease.Id, year, month, _area.DueDays, items);
         _invoices.Add(draft);
         return draft;
     }
 
-    private IEnumerable<InvoiceLine> MonthlyLines(Lease lease, DateOnly month, List<InvoiceLine> billed)
+    private IEnumerable<ChargeItem> MonthlyItems(Lease lease, DateOnly month, DateOnly period, List<ChargeItem> billed)
     {
         var livedDays = DaysLived(lease, month);
-        var rent = MonthlyLine(LineKind.Rent, null, month, livedDays, 1, lease.MonthlyRentVnd, prorate: true, 0m, billed);
+        var rent = MonthlyItem(ChargeKind.Rent, null, month, period, livedDays, 1, lease.MonthlyRentVnd, prorate: true, 0m, billed);
         if (rent is not null)
         {
             yield return rent;
@@ -243,29 +256,30 @@ public sealed class Room
         foreach (var item in _area.Fees.Where(item => item.Method != FeeMethod.Metered))
         {
             var quantity = item.Method == FeeMethod.PerPerson ? _residents.Count : 1;
-            var line = MonthlyLine(
-                LineKind.Charge, item, month, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
-            if (line is not null)
+            var fee = MonthlyItem(
+                ChargeKind.Fee, item, month, period, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
+            if (fee is not null)
             {
-                yield return line;
+                yield return fee;
             }
         }
     }
 
     // bills the days lived but not yet billed; a negative difference (move-out in a month billed in advance) is a refund
-    private static InvoiceLine? MonthlyLine(
-        LineKind kind,
-        Fee? item,
+    private static ChargeItem? MonthlyItem(
+        ChargeKind kind,
+        Fee? fee,
         DateOnly month,
+        DateOnly period,
         int livedDays,
         decimal quantity,
         decimal monthlyPriceVnd,
         bool prorate,
         decimal exemptionPercent,
-        List<InvoiceLine> billed)
+        List<ChargeItem> billed)
     {
-        var itemId = item?.Id;
-        var previous = billed.Where(line => line.Kind == kind && line.FeeId == itemId && line.Month == month).ToList();
+        var feeId = fee?.Id;
+        var previous = billed.Where(item => item.Kind == kind && item.FeeId == feeId && item.CoversMonth == month).ToList();
         var payable = (100m - exemptionPercent) / 100m;
         if (!prorate)
         {
@@ -274,32 +288,37 @@ public sealed class Room
                 return null;
             }
 
-            return new InvoiceLine(
-                kind, item?.Name, itemId, null, month, null, quantity, null, monthlyPriceVnd, WholeDong(quantity * monthlyPriceVnd * payable), []);
+            return new ChargeItem(
+                Guid.CreateVersion7(), kind, fee?.Name, WholeDong(quantity * monthlyPriceVnd * payable), period,
+                FeeId: feeId, CoversMonth: month, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
         }
 
         var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
-        var unbilledDays = livedDays - previous.Sum(line => line.Days ?? 0);
+        var unbilledDays = livedDays - previous.Sum(item => item.Days ?? 0);
         if (unbilledDays > 0 && quantity > 0 && payable > 0)
         {
             var amount = WholeDong(quantity * monthlyPriceVnd * unbilledDays / daysInMonth * payable);
-            return new InvoiceLine(kind, item?.Name, itemId, null, month, unbilledDays, quantity, null, monthlyPriceVnd, amount, []);
+            return new ChargeItem(
+                Guid.CreateVersion7(), kind, fee?.Name, amount, period,
+                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: quantity, UnitPriceVnd: monthlyPriceVnd);
         }
 
         if (unbilledDays < 0)
         {
-            var basis = previous.Last(line => line.Days > 0);
+            var basis = previous.Last(item => item.Days > 0);
             var refund = -WholeDong(basis.AmountVnd * -unbilledDays / basis.Days!.Value);
-            return new InvoiceLine(kind, item?.Name, itemId, null, month, unbilledDays, basis.Quantity, null, basis.UnitPriceVnd, refund, []);
+            return new ChargeItem(
+                Guid.CreateVersion7(), kind, fee?.Name, refund, period,
+                FeeId: feeId, CoversMonth: month, Days: unbilledDays, Quantity: basis.Quantity, UnitPriceVnd: basis.UnitPriceVnd);
         }
 
         return null;
     }
 
-    private List<InvoiceLine> MeteredLines(Lease lease, List<InvoiceLine> billed, bool meterRequired)
+    private List<ChargeItem> MeteredItems(Lease lease, DateOnly period, List<ChargeItem> billed, bool meterRequired)
     {
         var missing = new List<Guid>();
-        var lines = new List<InvoiceLine>();
+        var items = new List<ChargeItem>();
         foreach (var item in _area.Fees.Where(item => item.Method == FeeMethod.Metered))
         {
             var segments = new List<MeterSegment>();
@@ -333,7 +352,9 @@ public sealed class Room
 
             var usage = segments.Sum(segment => segment.Usage);
             var amount = WholeDong(item.Cost(usage) * (100m - ExemptionPercent(item.Id)) / 100m);
-            lines.Add(new InvoiceLine(LineKind.Charge, item.Name, item.Id, null, null, null, usage, item.Unit, item.UnitPriceVnd, amount, segments));
+            items.Add(new ChargeItem(
+                Guid.CreateVersion7(), ChargeKind.Fee, item.Name, amount, period,
+                FeeId: item.Id, Quantity: usage, Unit: item.Unit, UnitPriceVnd: item.UnitPriceVnd, MeterSegments: segments));
         }
 
         if (missing.Count > 0)
@@ -342,13 +363,13 @@ public sealed class Room
                 InvoiceException.MissingReading, $"{Name}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
         }
 
-        return lines;
+        return items;
     }
 
     // where this lease's usage on the meter starts: the last issued reading, or the reading at move-in (empty-room usage is the owner's)
-    private static MeterReading? Baseline(Meter meter, Lease lease, List<InvoiceLine> billed)
+    private static MeterReading? Baseline(Meter meter, Lease lease, List<ChargeItem> billed)
     {
-        var lastBilled = billed.SelectMany(line => line.MeterSegments).LastOrDefault(segment => segment.MeterId == meter.Id);
+        var lastBilled = billed.SelectMany(item => item.MeterSegments ?? []).LastOrDefault(segment => segment.MeterId == meter.Id);
         if (lastBilled is not null)
         {
             return lastBilled.To;

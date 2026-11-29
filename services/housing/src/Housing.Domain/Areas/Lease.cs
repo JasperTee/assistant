@@ -63,6 +63,9 @@ public sealed class Lease
     /// <summary>How the first part-month is invoiced for this lease, or null to follow the area (ADR-13).</summary>
     public FirstInvoice? FirstInvoice { get; }
 
+    /// <summary>The part of the deposit given back at move-out, or null until it is recorded (ADR-18).</summary>
+    public DepositReturn? DepositReturn { get; private set; }
+
     /// <summary>True until the lease ends.</summary>
     public bool IsActive => EndedOn is null;
 
@@ -79,5 +82,28 @@ public sealed class Lease
         }
 
         EndedOn = endedOn;
+    }
+
+    /// <summary>
+    /// Record what was given back from the deposit after the lease ended. Paying unpaid invoices from the deposit is done first with
+    /// <see cref="Invoice.Pay"/> (fromDeposit); working out the amount is the app's job (ADR-18).
+    /// </summary>
+    /// <param name="amountVnd">The amount given back, 0 to the deposit.</param>
+    /// <param name="returnedOn">The day it was given back.</param>
+    public void ReturnDeposit(decimal amountVnd, DateOnly returnedOn)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(amountVnd);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amountVnd, DepositVnd);
+        if (IsActive)
+        {
+            throw new RoomException(RoomException.LeaseNotEnded);
+        }
+
+        if (DepositReturn is not null)
+        {
+            throw new RoomException(RoomException.DepositAlreadyReturned, $"{DepositReturn.AmountVnd} VND was given back on {DepositReturn.ReturnedOn}.");
+        }
+
+        DepositReturn = new DepositReturn(amountVnd, returnedOn);
     }
 }
