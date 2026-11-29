@@ -13,6 +13,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [07](#adr-07--docker-compose) | Docker Compose | 2026-11-29 |
 | [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
 | [09](#adr-09--electricity-billing-rules) | Electricity billing rules | 2026-11-29 |
+| [10](#adr-10--housing-domain-model) | Housing domain model | 2026-11-29 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -67,7 +68,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Price:** one fixed price per kWh in VND, set by the owner in config. It does not depend on the provider's bill.
   - **Shared costs:** the daily supply charge and the shared areas are paid by the owner, not split across rooms.
   - **Period:** monthly; the owner records every room's reading once a month.
-  - **Moving in or out mid-month:** a room's usage for the month is split between its tenants by the days each one lived there.
+  - **Moving out:** the meter is read on the move-out day and the leaving tenant pays up to that reading at once. A new tenant starts from a reading taken on the move-in day.
+  - **Empty room:** usage between a move-out reading and the next move-in reading is paid by the owner.
   - **Readings:** the owner types them ("P1 12345, P2 23456") or sends a photo of the meter. The LLM only reads the numbers; the bot repeats them back and the owner confirms before anything is calculated. All arithmetic is done in code, never by the LLM.
   - **Rounding:** each room's charge is rounded to the nearest 1,000 VND, only at the last step. An amount exactly halfway (…500) goes to the even thousand (banker's rounding, `MidpointRounding.ToEven`, the C# default).
   - **Output:** a table for the owner: room, previous and current reading, kWh, charge.
@@ -78,3 +80,26 @@ One entry per architecture decision, newest last. The owner makes each decision;
   | --- | --- | --- | --- | --- |
   | P1 | 1,200 | 1,315 | 115 | 402,000 VND (402,500 halfway, to even) |
   | P2 | 980 | 1,042 | 62 | 217,000 VND |
+
+## ADR-10 — Housing domain model
+
+- **Context:** the owner wants an object-oriented model, from the biggest object down, with behaviour inside the objects that own the data.
+- **Chosen:** a rich domain model in `Housing.Domain`:
+
+  ```text
+  House                      root: every change goes through it
+   ├─ Owner : Person
+   └─ Rooms: Room
+        ├─ Leases: Lease     the rental contract: tenant, start, end, monthly rent, deposit, contract PDF
+        │    └─ Tenant : Person
+        └─ MeterReadings     whole numbers; Monthly, MoveIn or MoveOut
+
+  abstract Person ── Owner
+                  └─ Tenant
+  ```
+
+  - `House`: `AddRoom`, `MoveIn`, `MoveOut`, `RecordMonthlyReading`, `CalculateMonthlyElectricity`.
+  - `Room` keeps its leases and readings private; outside code reads them but changes them only through methods.
+  - `Person`, not `User`: tenants do not sign in, so they are people, not accounts.
+- **Input errors:** a reading lower than the previous one, or dated before it, is an input error. The bot checks it first and asks again. `Room` also refuses it with an exception, as the last guard of its invariants; in normal use that exception never fires.
+- **Contract PDF:** stored in PostgreSQL in its own table; a `Lease` keeps only a reference to it, so loading a house does not load every PDF. A contract holds personal data, so it is never sent to an LLM or to Telegram (see `docs/security.md`).
