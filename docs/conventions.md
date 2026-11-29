@@ -48,7 +48,7 @@ Plural nouns: `Rooms`, `Payments`, `MeterReadings`. Objects expose read-only col
 
 ## 6. Methods
 
-A method is one natural action on its object, named by a verb the owner would use: `SignLease`, `MoveIn`, `Record`, `Issue`, `Pay`, `Void`. No workflow methods: choosing, reminding and multi-step flows belong to the app and its LLM (ADR-18).
+A method is one natural action, named by a verb the owner would use: `SignLease`, `MoveIn`, `Record`, `Issue`, `Pay`, `Void`. It sits on the thing that changes (`lease.End`, `meter.Record`, `invoice.Pay`); an action that changes only a person sits on the person (`tenant.MoveIn(room)`); creating something sits on whoever makes it (`owner.SignLease`) (ADR-20). No workflow or batch methods: one invoice for one room, never "every invoice of the month"; choosing, reminding and multi-step flows belong to the app and its LLM (ADR-18).
 
 | Verb | Meaning |
 | --- | --- |
@@ -62,7 +62,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ## 7. Classes
 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `ChargeItem`, `Payment`).
-- An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Fees/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
+- An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Documents/`, `Fees/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
 - Interfaces (ports) are `I` + the role: `ILlmProvider`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 
@@ -85,6 +85,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
   | area | a rental area with rooms (`Area`), not a code area |
   | fee | an area's price for a service: electricity, water, internet (`Fee`) |
   | charge item | one amount on a room's tab or an invoice (`ChargeItem`) |
+  | document | the electronic copy of a paper a person keeps: ID card, residence registration, contact detail, lease (`Document`) |
+  | lease | the rental contract, a document (`Lease`); landlord and renter are its two parties as written |
   | tab | a room's list of the owner's items waiting for an invoice |
   | message / reply | what the owner sends / what the bot sends back |
 

@@ -15,7 +15,8 @@ Rules that hold in every service and app.
 
 ## Sensitive data
 
-- ID-card (CCCD) numbers and photos, residence registration papers and lease contracts are stored encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram (ADR-11, ADR-12). A `Tenant` keeps only a reference to its encrypted ID record, never the number.
+- Every paper is a document (ADR-20). People's names, phone numbers and emails, every field of an ID card (CCCD) and of a residence registration, both parties written on a lease, and every stored file (photos, PDFs) are encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram. Backup and cloud copies are made from the encrypted files.
+- Money, dates and room names stay readable, because invoices and "expires soon" lists need them.
 - Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
 - A Tax File Number is never stored or sent to an LLM.
 

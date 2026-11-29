@@ -4,6 +4,7 @@
   <!-- one folder per concept; these namespaces are visible in every file of this project -->
   <ItemGroup>
     <Using Include="Housing.Domain.Areas" />
+    <Using Include="Housing.Domain.Documents" />
     <Using Include="Housing.Domain.Fees" />
     <Using Include="Housing.Domain.Exceptions" />
     <Using Include="Housing.Domain.Invoices" />

@@ -6,7 +6,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 
 | Part | State |
 | --- | --- |
-| Housing domain: areas, rooms, leases, residents, residence registration, fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
+| Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
 | Housing database (PostgreSQL) and gRPC API | Next |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
@@ -21,11 +21,12 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 services/housing/
 ├── Housing.slnx
 ├── src/Housing.Domain/
-│   ├── Areas/       Area, Room, Lease, DepositReturn, FirstInvoice
-│   ├── People/      Person, Owner, Tenant, ResidenceRegistration
+│   ├── Areas/       Area, Room, Lease, LeaseParty, DepositReturn, FirstInvoice
+│   ├── People/      Person, Owner, Tenant
+│   ├── Documents/   Document, IdentityCard, ResidenceRegistration, ContactDetail, DocumentFile, FileLocation, LocationKind
 │   ├── Fees/        Fee, FeeMethod
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
-│   ├── Invoices/    Invoice, ChargeItem, Payment, InvoiceStatus
+│   ├── Invoices/    Invoice, ChargeItem, ChargeItemStatus, Payment, InvoiceStatus
 │   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
 └── tests/Housing.Domain.Tests/
 ```

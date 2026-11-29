@@ -7,14 +7,14 @@ public sealed class RoomException(HousingError error, string? message = null) : 
 {
     public static readonly HousingError DuplicateRoomName = new(101, "A room name must be unique within its area.");
     public static readonly HousingError RoomAlreadyLet = new(102, "A room can have only one lease in force at a time.");
-    public static readonly HousingError NoLeaseInForce = new(103, "The room has no lease in force, so there is nothing to end.");
     public static readonly HousingError LeaseStartsBeforeLastEnded = new(104, "A new lease cannot start before the room's last lease ended.");
     public static readonly HousingError ResidentLivesElsewhere = new(105, "A person can live in only one room at a time.");
     public static readonly HousingError ResidentNotFound = new(106, "The person does not live in this room, so they cannot move out of it.");
 
-    public static readonly HousingError HolderNeedsPhone = new(111, "The person named on a lease must have a phone number.");
+    public static readonly HousingError HolderNeedsPhone = new(111, "Every tenant on a lease must have a phone number.");
     public static readonly HousingError LeaseEndsBeforeStart = new(112, "A lease must end after the day it starts.");
     public static readonly HousingError LeaseAlreadyEnded = new(113, "The lease has already ended.");
     public static readonly HousingError LeaseNotEnded = new(114, "A deposit can be given back only after the lease has ended.");
     public static readonly HousingError DepositAlreadyReturned = new(115, "A lease's deposit can be given back only once.");
+    public static readonly HousingError LeaseAlreadySigned = new(116, "A lease lets one room and is signed only once.");
 }

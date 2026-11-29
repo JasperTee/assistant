@@ -1,16 +1,17 @@
 namespace Housing.Domain.Invoices;
 
 /// <summary>
-/// A monthly invoice for one lease of one room: a list of charge items (ADR-18). Made as a draft; issued after the owner confirms,
-/// which takes its items off the room's tab; never changed after that. Payments are tracked here.
+/// A monthly invoice for one lease of one room: a list of charge items (ADR-18, ADR-21). Made as a draft; issued after the owner
+/// confirms, which takes its items off the room's tab; never changed after that. Payments are tracked here.
 /// </summary>
 public sealed class Invoice
 {
     private readonly Room _room;
     private readonly int _dueDays;
     private readonly List<Payment> _payments = [];
+    private readonly List<ChargeItem> _items;
 
-    internal Invoice(Room room, Guid id, Guid leaseId, int year, int month, int dueDays, IReadOnlyList<ChargeItem> items)
+    internal Invoice(Room room, Guid id, Guid leaseId, int year, int month, int dueDays, List<ChargeItem> items)
     {
         _room = room;
         Id = id;
@@ -18,7 +19,11 @@ public sealed class Invoice
         Year = year;
         Month = month;
         _dueDays = dueDays;
-        Items = items;
+        _items = items;
+        foreach (var item in items)
+        {
+            item.PutOn(id);
+        }
     }
 
     /// <summary>The invoice's id; never shown to users.</summary>
@@ -40,10 +45,10 @@ public sealed class Invoice
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Draft;
 
     /// <summary>The charge items: rent and fees by month, metered fees, then the owner's items.</summary>
-    public IReadOnlyList<ChargeItem> Items { get; }
+    public IReadOnlyList<ChargeItem> Items => _items.AsReadOnly();
 
     /// <summary>The sum of the items.</summary>
-    public decimal Total => Items.Sum(item => item.Amount);
+    public decimal Total => _items.Sum(item => item.Amount);
 
     /// <summary>Every payment, oldest first.</summary>
     public IReadOnlyList<Payment> Payments => _payments.AsReadOnly();
@@ -84,10 +89,18 @@ public sealed class Invoice
         IssuedOn = issuedOn;
         DueOn = issuedOn.AddDays(_dueDays);
         Status = InvoiceStatus.Issued;
-        _room.TakeOffTab(Items);
+        foreach (var item in _items)
+        {
+            item.MarkIssued();
+        }
+
+        _room.TakeOffTab(_items);
     }
 
-    /// <summary>Void an issued invoice that was wrong and has no payments; the owner's items go back on the room's tab for the new invoice.</summary>
+    /// <summary>
+    /// Void an issued invoice that was wrong and has no payments; every item on it is cancelled. Nothing goes back on the tab by itself:
+    /// the app asks the owner and adds again what is still owed (ADR-21).
+    /// </summary>
     /// <param name="reason">Why it is voided; required.</param>
     public void Void(string reason)
     {
@@ -104,7 +117,10 @@ public sealed class Invoice
 
         VoidReason = reason.Trim();
         Status = InvoiceStatus.Voided;
-        _room.PutBackOnTab(Items.Where(item => item.FeeId is null && item.CoversMonth is null)); // the owner's items
+        foreach (var item in _items)
+        {
+            item.Cancel(VoidReason);
+        }
     }
 
     /// <summary>
@@ -131,5 +147,16 @@ public sealed class Invoice
         var payment = new Payment(Guid.CreateVersion7(), amount, paidOn, fromDeposit);
         _payments.Add(payment);
         return payment;
+    }
+
+    internal void RemoveItem(ChargeItem item) => _items.Remove(item);
+
+    // a replaced draft gives the owner's items back to the tab; its rent and fee items are dropped with it
+    internal void Discard()
+    {
+        foreach (var item in _items.Where(item => item.FeeId is null && item.CoversMonth is null))
+        {
+            item.TakeOffDraft();
+        }
     }
 }

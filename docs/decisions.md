@@ -15,14 +15,16 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [09](#adr-09--electricity-billing-rules) | Electricity billing rules (partly superseded by ADR-11) | 2026-11-29 |
 | [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
 | [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills | 2026-11-29 |
-| [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents | 2026-11-29 |
+| [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents (partly superseded by ADR-20) | 2026-11-29 |
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
 | [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
 | [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
 | [17](#adr-17--monthly-charges-are-whole-months) | Monthly charges are whole months | 2026-11-29 |
-| [18](#adr-18--the-room-tab-payments-and-the-deposit) | The room tab, payments and the deposit | 2026-11-29 |
+| [18](#adr-18--the-room-tab-payments-and-the-deposit) | The room tab, payments and the deposit (voiding: superseded by ADR-21) | 2026-11-29 |
 | [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
+| [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document | 2026-11-30 |
+| [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -143,6 +145,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-12 — Areas, rooms, leases and residents
 
+> Partly superseded by ADR-20: a lease is a document kept by the owner and its tenants, the residence registration is a document, a phone number lives in a contact detail, and a tenant knows the room they live in.
+
 - **Context:** part 1 of the build order in ADR-11. The owner chose the simplest model that their rules need.
 - **Chosen:**
 
@@ -235,12 +239,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-18 — The room tab, payments and the deposit
 
+> Voiding is superseded by ADR-21: a voided invoice's items are cancelled and nothing goes back on the tab by itself.
+
 - **Context:** part 3 of ADR-11. The owner thinks of an invoice as a list of charge items, adds a penalty as an amount with a note ("+300k, 3 days late"), and wants the service to do only what it is told: "a brush does not paint by itself". Watching, reminding, choosing and multi-step flows belong to the app and its LLM.
 - **Chosen:**
   - **Names:** an area's price list is `Fee` (electricity 3,500 per kWh, water 100k per person, internet 100k per room). An amount on a tab or an invoice is a `ChargeItem`: name, amount, optional note, and the period (month) it is billed in. There is no separate kind: an item with a `FeeId` is a fee (its method comes from the `Fee`), an item with only `CoversMonth` is rent, and an item with neither was added by the owner. `ExtraCharge` is removed.
   - **Room tab:** `Room.AddCharge(name, amount, addedOn, note)` puts an owner's item (a penalty, a repair, damages, a credit) on the room's tab. It is billed in the month after it was added, or on the final invoice when the lease has ended. No quantity × price: the owner gives the amount.
   - **Invoices:** `CreateInvoice` adds rent, fees and metered usage, plus the tab's items for that month. `Issue` takes those items off the tab; `Void` puts the owner's items back, and is refused when the invoice has payments.
-  - **Payments:** `Invoice.Pay(amount, paidOn, fromDeposit)` records money against one issued invoice, never more than its balance. The invoice keeps its payments, paid amount and balance; `Room.OwedVnd` adds up the balances.
+  - **Payments:** `Invoice.Pay(amount, paidOn, fromDeposit)` records money against one issued invoice, never more than its balance. The invoice keeps its payments, paid amount and balance; `Room.Owed` adds up the balances.
   - **Left to the app:** paying the oldest invoice first; asking the owner about an overpayment and then adding a negative "Overpayment" item; using the deposit to pay what is still owed (`Pay` with `fromDeposit`); working out the refund.
   - **Deposit:** `Lease.ReturnDeposit(amount, returnedOn)` records what was given back, once, after the lease has ended. What the tenant still owes is the balance of their invoices.
 
@@ -248,3 +254,38 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 - **Context:** the housing service had VND in its names (`AmountVnd`) and rounded divisions to the whole đồng. The owner: the currency does not matter, it is only a service.
 - **Chosen:** services do not know the currency. Money properties have no currency suffix (`Amount`, `MonthlyRent`, `UnitPrice`, `Deposit`, `Balance`), and services never round: a part month or a shared meter keeps its exact `decimal`. The app rounds when it shows or prints an amount, in the owner's currency. Replaces the rounding rule of ADR-14.
+
+## ADR-20 — Documents kept by people
+
+- **Context:** the owner wants every paper (ID card, lease, residence registration) as an electronic copy with every field on the paper, not only an id and a photo. Papers describe a person and also link objects together: a lease links the owner, the tenant and the room. A paper belongs to people, and the lease and the contract are the same thing, so they are one class.
+- **Chosen:**
+
+  ```text
+  abstract Document: id, files (each file: name, type, size, SHA-256, locations: server | backup | cloud)
+   ├─ IdentityCard           number, full name, birth date, sex, nationality, place of origin, place of residence, issued on, expires on
+   ├─ ResidenceRegistration  full name, ID number, birth date, address, start, expires on, registered by, confirmed on
+   ├─ ContactDetail          phone, email
+   └─ Lease                  the paper: number, signed on, landlord and renter (name, ID number, phone, address, birth date),
+                             premises, start, contract end, monthly rent, deposit, payment day, most occupants, other terms
+                             and after signing: room, real move-in day, ended on and why, deposit given back
+
+  abstract Person: id, name, Documents ── Owner (contact detail with a phone required)
+                                       └─ Tenant (RoomId: the room they live in now)
+  ```
+
+  - **One field for every paper:** `Person.Documents`. A lease is kept by the owner and by every tenant on it; every other kind by one person only. A person has one contact detail, changed in place.
+  - **The lease holds what invoices need:** the rent, the deposit and the dates are read from the lease in force. The real move-in day (`MovedInOn`, the start day unless given) is where rent starts; `EndedOn` is the real last day. A renewal, also at a new price, is a new lease. `Room` no longer holds a holder.
+  - **Methods sit on the thing that changes**, named by the event: `owner.SignLease(room, tenants, lease)` (the lease does not exist before), `lease.End(endedOn, reason)` (either side may end it; the reason is free text), `lease.ReturnDeposit(...)`, `tenant.MoveIn(room)` and `tenant.MoveOut(room)` (only the person changes), `meter.Record(...)`, `invoice.Issue(...)`, `invoice.Pay(...)`.
+  - **One room per person, in any area:** `Tenant.RoomId` is checked by `MoveIn`; the bot loads only that tenant and that room.
+  - **Files** are stored as links: the service encrypts a file and writes it to a folder on the server; a backup job copies it and records each copy with `AddLocation`. A file keeps at least one copy.
+  - **Encryption:** names, phone numbers, emails and every field of an ID card, a residence registration and a lease party are stored encrypted, and so is every file. Money, dates and room names stay readable, because invoices and "expires soon" lists need them.
+  - Document rules are `PersonException` 21x: 211 a document expires after it starts, 212 a personal document has one holder, 213 a file keeps a copy.
+
+## ADR-21 — A status on every charge item
+
+- **Context:** the owner wants one table of charge items, each with a status and the invoice it is on, and a way to cancel an item. Putting items back on the tab by itself after a void is the kind of choice the service should not make (ADR-18).
+- **Chosen:**
+  - `ChargeItem.Status`: `OnTab` (waiting, on no invoice), `Draft`, `Issued`, `Cancelled`; `InvoiceId` is the invoice it is on.
+  - `room.CancelCharge(itemId, reason)` cancels an owner's item that is on the tab or on a draft; on a draft it leaves the draft and the total drops. An issued item cannot be cancelled alone: void its invoice.
+  - `invoice.Void(reason)` cancels every item on the invoice, which keeps showing what was issued. Nothing goes back on the tab: the app asks the owner and adds again what is still owed with `AddCharge`.
+  - A new draft for the same lease and month gives the owner's items of the old draft back to the tab, then takes them again.

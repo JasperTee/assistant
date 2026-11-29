@@ -31,16 +31,16 @@ Status: **domain** = rules done and tested in `services/housing`; **next** = dat
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
 | HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to An Tây 1" | domain |
-| HOUSE-02 | Sign a lease: holder (phone required, may not live there), start, contract end, monthly rent, deposit, contract PDF. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | domain |
-| HOUSE-03 | Move residents in and out; a person lives in one room at a time | "Chị C moves into room 2" | domain |
-| HOUSE-04 | Record each resident's temporary residence registration (dates and document photos) | (sends the registration photo) | domain |
+| HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It holds the rent, the deposit, the dates and the real move-in day; either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | domain |
+| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "Chị C moves into room 2" | domain |
+| HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact detail (phone, email). Files are stored on the server, and every backup or cloud copy is recorded | (sends the registration photo) | domain (storing files: next) |
 | HOUSE-05 | Keep each area's fees: metered (electricity, water), per person, or per room; one price each; a new price applies from the next invoice | "An Tây 1: water 100k per person" | domain |
 | HOUSE-06 | Keep meters: one per room or shared by several rooms (split equally or by residents); replace a broken meter | "Room 3's meter was replaced today: old 1,040, new 0" | domain |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | domain (reading the photo: next) |
 | HOUSE-08 | Exempt a room from a fee, fully or by a percentage | "Room 1 pays half the internet" | domain |
-| HOUSE-09 | Put an amount on a room's tab: a penalty, a repair, damages, a credit (amount + note) | "Room 3 paid 3 days late, fine 300k" | domain |
+| HOUSE-09 | Put an amount on a room's tab: a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | domain |
 | HOUSE-10 | Make the month's invoices as drafts, review them (Excel file + list in chat), then issue them | "Make December's invoices" | domain (Excel and chat: next) |
-| HOUSE-11 | Void a wrong invoice (with a reason) and make a new one | "Void room 2's December invoice: wrong reading" | domain |
+| HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | domain |
 | HOUSE-12 | Record payments, also partial ones | "Room 3 paid 2 million" | domain |
 | HOUSE-13 | Move out: final invoice, the deposit pays what is owed, record the refund | "Room 3 moves out on the 30th" | domain |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
@@ -54,8 +54,9 @@ Status: **domain** = rules done and tested in `services/housing`; **next** = dat
 - The first part-month at move-in is invoiced at once or rolled into the next invoice, set per area and per lease (ADR-13).
 - Meter usage starts at the move-in reading; usage while a room is empty is the owner's (ADR-09).
 - A let room's invoice cannot be made while one of its meters has no new reading (ADR-13).
-- An item added to a room's tab goes on the next month's invoice, or on the final invoice at move-out (ADR-18).
-- An issued invoice never changes. A wrong one is voided with a reason, unless it has payments (ADR-18).
+- An item added to a room's tab goes on the next month's invoice, or on the final invoice at move-out (ADR-18). Every item has a status: on the tab, on a draft, issued or cancelled (ADR-21).
+- An issued invoice never changes. A wrong one is voided with a reason, unless it has payments; voiding cancels its items and puts nothing back by itself (ADR-21).
+- Rent starts on the real move-in day written on the lease, and stops on the day the lease ends (ADR-20).
 - The LLM never does arithmetic; code does.
 
 ### Who does what
@@ -66,7 +67,9 @@ The housing service only does what it is told, like a brush that does not paint 
 | --- | --- |
 | Keeps the data and refuses anything that breaks a rule (ADR-15) | Talks to the owner, reads photos, asks before acting |
 | Works out invoices, records payments and refunds | Chooses which invoice a payment goes to (oldest first) |
+| Does one action per call: one invoice for one room | Loops over the rooms: "make December's invoices" is one call per room |
 | | Asks the owner about an overpayment, then adds a credit to the tab |
+| | After a void, asks which owner's items to add again |
 | | Uses the deposit to pay what is owed, works out the refund |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |
 
