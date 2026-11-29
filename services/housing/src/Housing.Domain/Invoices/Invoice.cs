@@ -104,7 +104,7 @@ public sealed class Invoice
 
         VoidReason = reason.Trim();
         Status = InvoiceStatus.Voided;
-        _room.PutBackOnTab(Items.Where(item => item.Kind == ChargeKind.Manual));
+        _room.PutBackOnTab(Items.Where(item => item.FeeId is null && item.CoversMonth is null)); // the owner's items
     }
 
     /// <summary>

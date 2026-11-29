@@ -43,7 +43,7 @@ public class InvoiceTests
     }
 
     private static ChargeItem RentLine(Invoice invoice, int month) =>
-        Assert.Single(invoice.Items, line => line.Kind == ChargeKind.Rent && line.CoversMonth!.Value.Month == month);
+        Assert.Single(invoice.Items, line => line.FeeId is null && line.CoversMonth!.Value.Month == month);
 
     private static ChargeItem ChargeLine(Invoice invoice, Fee item) =>
         Assert.Single(invoice.Items, line => line.FeeId == item.Id);
@@ -125,7 +125,7 @@ public class InvoiceTests
         var refund = RentLine(final, 12);
         Assert.Equal(-21, refund.Days);                 // lived 10 of 31 days
         Assert.Equal(-2_032_258m, refund.AmountVnd);    // 3,000,000 × 21/31 = 2,032,258.06, to the whole đồng
-        Assert.DoesNotContain(final.Items, line => line.Kind == ChargeKind.Fee && line.AmountVnd < 0); // charges are whole months: no refund
+        Assert.DoesNotContain(final.Items, line => line.FeeId is not null && line.AmountVnd < 0); // charges are whole months: no refund
         Assert.Equal(30m, ChargeLine(final, setup.Electricity).Quantity);
     }
 
