@@ -33,9 +33,9 @@ public sealed class Room
 
     /// <summary>The meters in use for this room, one per metered item.</summary>
     public IReadOnlyList<Meter> Meters =>
-        _meterHistory.GroupBy(meter => meter.ChargeItemId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
+        _meterHistory.GroupBy(meter => meter.FeeId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
 
-    /// <summary>Exemptions by charge item, in percent: 100 means the room does not pay that item.</summary>
+    /// <summary>Exemptions by fee, in percent: 100 means the room does not pay that item.</summary>
     public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
     /// <summary>Every one-off extra added to this room, oldest first.</summary>
@@ -126,7 +126,7 @@ public sealed class Room
             throw new InvoiceException(InvoiceException.MeterRetired, meterIds: [meter.Id]);
         }
 
-        if (CurrentMeter(meter.ChargeItemId) == meter)
+        if (CurrentMeter(meter.FeeId) == meter)
         {
             return;
         }
@@ -134,27 +134,27 @@ public sealed class Room
         _meterHistory.Add(meter);
     }
 
-    internal Meter? CurrentMeter(Guid chargeItemId) => _meterHistory.LastOrDefault(meter => meter.ChargeItemId == chargeItemId);
+    internal Meter? CurrentMeter(Guid feeId) => _meterHistory.LastOrDefault(meter => meter.FeeId == feeId);
 
     // every meter this room has used for the item, oldest first, retired ones included
-    internal IEnumerable<Meter> MeterHistory(Guid chargeItemId) =>
-        _meterHistory.Where(meter => meter.ChargeItemId == chargeItemId).Distinct();
+    internal IEnumerable<Meter> MeterHistory(Guid feeId) =>
+        _meterHistory.Where(meter => meter.FeeId == feeId).Distinct();
 
-    /// <summary>Exempt this room from a charge item, fully (100) or partly; 0 removes the exemption.</summary>
-    /// <param name="chargeItemId">The charge item.</param>
+    /// <summary>Exempt this room from a fee, fully (100) or partly; 0 removes the exemption.</summary>
+    /// <param name="feeId">The fee.</param>
     /// <param name="percent">0 to 100.</param>
-    public void Exempt(Guid chargeItemId, decimal percent)
+    public void Exempt(Guid feeId, decimal percent)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(percent);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100m);
-        _area.GetChargeItem(chargeItemId);
+        _area.GetFee(feeId);
         if (percent == 0m)
         {
-            _exemptions.Remove(chargeItemId);
+            _exemptions.Remove(feeId);
             return;
         }
 
-        _exemptions[chargeItemId] = percent;
+        _exemptions[feeId] = percent;
     }
 
     /// <summary>Add a one-off charge (a late penalty, a repair); it goes onto the room's next invoice. Code multiplies, never the LLM.</summary>
@@ -173,7 +173,7 @@ public sealed class Room
         return extra;
     }
 
-    internal decimal ExemptionPercent(Guid chargeItemId) => _exemptions.GetValueOrDefault(chargeItemId);
+    internal decimal ExemptionPercent(Guid feeId) => _exemptions.GetValueOrDefault(feeId);
 
     /// <summary>
     /// Make a draft invoice for a lease and a rent month (ADR-11, ADR-13): rent and monthly charges for every month up to this one
@@ -240,9 +240,9 @@ public sealed class Room
             yield return rent;
         }
 
-        foreach (var item in _area.ChargeItems.Where(item => item.Method != ChargeMethod.Metered))
+        foreach (var item in _area.Fees.Where(item => item.Method != FeeMethod.Metered))
         {
-            var quantity = item.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
+            var quantity = item.Method == FeeMethod.PerPerson ? _residents.Count : 1;
             var line = MonthlyLine(
                 LineKind.Charge, item, month, livedDays, quantity, item.UnitPriceVnd, prorate: false, ExemptionPercent(item.Id), billed);
             if (line is not null)
@@ -255,7 +255,7 @@ public sealed class Room
     // bills the days lived but not yet billed; a negative difference (move-out in a month billed in advance) is a refund
     private static InvoiceLine? MonthlyLine(
         LineKind kind,
-        ChargeItem? item,
+        Fee? item,
         DateOnly month,
         int livedDays,
         decimal quantity,
@@ -265,7 +265,7 @@ public sealed class Room
         List<InvoiceLine> billed)
     {
         var itemId = item?.Id;
-        var previous = billed.Where(line => line.Kind == kind && line.ChargeItemId == itemId && line.Month == month).ToList();
+        var previous = billed.Where(line => line.Kind == kind && line.FeeId == itemId && line.Month == month).ToList();
         var payable = (100m - exemptionPercent) / 100m;
         if (!prorate)
         {
@@ -300,7 +300,7 @@ public sealed class Room
     {
         var missing = new List<Guid>();
         var lines = new List<InvoiceLine>();
-        foreach (var item in _area.ChargeItems.Where(item => item.Method == ChargeMethod.Metered))
+        foreach (var item in _area.Fees.Where(item => item.Method == FeeMethod.Metered))
         {
             var segments = new List<MeterSegment>();
             foreach (var meter in MeterHistory(item.Id))
@@ -364,7 +364,7 @@ public sealed class Room
 
     private decimal ShareOf(Meter meter)
     {
-        var rooms = _area.Rooms.Where(room => room.MeterHistory(meter.ChargeItemId).Contains(meter)).ToList();
+        var rooms = _area.Rooms.Where(room => room.MeterHistory(meter.FeeId).Contains(meter)).ToList();
         var residents = rooms.Sum(room => room._residents.Count);
         if (meter.SplitMode == SplitMode.ByResidents && residents > 0)
         {

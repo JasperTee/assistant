@@ -8,10 +8,10 @@ public class MeterTests
     private static Area NewArea() =>
         new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
 
-    private static (Area Area, ChargeItem Electricity) AreaWithElectricity()
+    private static (Area Area, Fee Electricity) AreaWithElectricity()
     {
         var area = NewArea();
-        return (area, area.AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh"));
+        return (area, area.AddFee("Electricity", FeeMethod.Metered, 3_500m, "kWh"));
     }
 
     [Fact]
@@ -28,9 +28,9 @@ public class MeterTests
     public void AddMeter_ItemNotMetered_Throws()
     {
         var area = NewArea();
-        var internet = area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+        var internet = area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(InvoiceException.ChargeNotMetered, () => area.AddMeter(internet.Id, Nov1, 0));
+        Expect.Rule<InvoiceException>(InvoiceException.FeeNotMetered, () => area.AddMeter(internet.Id, Nov1, 0));
     }
 
     [Fact]

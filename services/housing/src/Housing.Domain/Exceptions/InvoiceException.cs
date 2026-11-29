@@ -1,6 +1,6 @@
 namespace Housing.Domain.Exceptions;
 
-/// <summary>A rule about billing was broken: 30x invoices, 31x charge items, 32x meters (ADR-15).</summary>
+/// <summary>A rule about billing was broken: 30x invoices, 31x fees, 32x meters (ADR-15).</summary>
 public sealed class InvoiceException : HousingException
 {
     public static readonly HousingError LeaseNotForRoom = new(301, "An invoice can only be made for a lease of the same room.");
@@ -8,10 +8,10 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError InvoiceNotDraft = new(303, "Only a draft invoice can be issued; issued invoices never change.");
     public static readonly HousingError InvoiceNotIssued = new(304, "Only an issued invoice can be voided.");
 
-    public static readonly HousingError DuplicateChargeItem = new(311, "A charge name must be unique within its area.");
-    public static readonly HousingError ChargeItemNotFound = new(312, "The charge item does not belong to this area.");
-    public static readonly HousingError MeteredChargeNeedsUnit = new(313, "A metered charge needs a unit, such as kWh or m³.");
-    public static readonly HousingError ChargeNotMetered = new(315, "Only a metered charge can have a meter.");
+    public static readonly HousingError DuplicateFee = new(311, "A charge name must be unique within its area.");
+    public static readonly HousingError FeeNotFound = new(312, "The fee does not belong to this area.");
+    public static readonly HousingError MeteredFeeNeedsUnit = new(313, "A metered charge needs a unit, such as kWh or m³.");
+    public static readonly HousingError FeeNotMetered = new(315, "Only a metered charge can have a meter.");
 
     public static readonly HousingError MeterNotFound = new(321, "The meter does not belong to this area.");
     public static readonly HousingError MeterRetired = new(322, "A retired meter takes no more readings and cannot be attached to a room.");

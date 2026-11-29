@@ -1,15 +1,15 @@
-namespace Housing.Domain.Charges;
+namespace Housing.Domain.Fees;
 
 /// <summary>One fee an area charges, such as electricity, water, internet or trash (ADR-11). One unit price for the whole area.</summary>
-public sealed class ChargeItem
+public sealed class Fee
 {
-    internal ChargeItem(Guid id, string name, ChargeMethod method, decimal unitPriceVnd, string? unit)
+    internal Fee(Guid id, string name, FeeMethod method, decimal unitPriceVnd, string? unit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfNegative(unitPriceVnd);
-        if (method == ChargeMethod.Metered && string.IsNullOrWhiteSpace(unit))
+        if (method == FeeMethod.Metered && string.IsNullOrWhiteSpace(unit))
         {
-            throw new InvoiceException(InvoiceException.MeteredChargeNeedsUnit);
+            throw new InvoiceException(InvoiceException.MeteredFeeNeedsUnit);
         }
 
 
@@ -27,7 +27,7 @@ public sealed class ChargeItem
     public string Name { get; }
 
     /// <summary>How the charge is worked out.</summary>
-    public ChargeMethod Method { get; }
+    public FeeMethod Method { get; }
 
     /// <summary>The price per unit (metered), per person per month, or per room per month, in VND; per-person and per-room items always charge the whole month.</summary>
     public decimal UnitPriceVnd { get; private set; }
