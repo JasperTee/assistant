@@ -29,7 +29,7 @@ public class ExtraChargeTests
     public void Exempt_FullThenRemoved()
     {
         var area = NewArea();
-        var internet = area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+        var internet = area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
         var room = area.AddRoom("Room 1");
 
         room.Exempt(internet.Id, 100m);
@@ -43,16 +43,16 @@ public class ExtraChargeTests
     public void Exempt_Over100Percent_Throws()
     {
         var area = NewArea();
-        var internet = area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+        var internet = area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => area.AddRoom("Room 1").Exempt(internet.Id, 101m));
     }
 
     [Fact]
-    public void Exempt_ChargeItemOfAnotherArea_Throws()
+    public void Exempt_FeeOfAnotherArea_Throws()
     {
-        var otherItem = NewArea().AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+        var otherItem = NewArea().AddFee("Internet", FeeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(InvoiceException.ChargeItemNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
+        Expect.Rule<InvoiceException>(InvoiceException.FeeNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
     }
 }

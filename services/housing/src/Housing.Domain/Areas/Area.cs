@@ -4,7 +4,7 @@ namespace Housing.Domain.Areas;
 public sealed class Area
 {
     private readonly List<Room> _rooms = [];
-    private readonly List<ChargeItem> _chargeItems = [];
+    private readonly List<Fee> _fees = [];
     private readonly List<Meter> _meters = [];
 
     /// <summary>Create an area with no rooms yet.</summary>
@@ -60,7 +60,7 @@ public sealed class Area
     public FirstInvoice FirstInvoice { get; }
 
     /// <summary>The fees this area charges, in the order they were added.</summary>
-    public IReadOnlyList<ChargeItem> ChargeItems => _chargeItems.AsReadOnly();
+    public IReadOnlyList<Fee> Fees => _fees.AsReadOnly();
 
     /// <summary>Every meter of this area, in use or retired, in the order they were added.</summary>
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
@@ -95,35 +95,35 @@ public sealed class Area
     /// <param name="method">Metered, per person or per room.</param>
     /// <param name="unitPriceVnd">The price per unit, per person or per room, in VND.</param>
     /// <param name="unit">The unit for a metered item, such as "kWh"; null for the others.</param>
-    /// <returns>The new charge item.</returns>
-    public ChargeItem AddChargeItem(string name, ChargeMethod method, decimal unitPriceVnd, string? unit = null)
+    /// <returns>The new fee.</returns>
+    public Fee AddFee(string name, FeeMethod method, decimal unitPriceVnd, string? unit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (_chargeItems.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
+        if (_fees.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvoiceException(InvoiceException.DuplicateChargeItem);
+            throw new InvoiceException(InvoiceException.DuplicateFee);
         }
 
-        var item = new ChargeItem(Guid.CreateVersion7(), name, method, unitPriceVnd, unit);
-        _chargeItems.Add(item);
+        var item = new Fee(Guid.CreateVersion7(), name, method, unitPriceVnd, unit);
+        _fees.Add(item);
         return item;
     }
 
-    /// <summary>Install a meter for a metered charge item; attach it to one room, or to several for a shared meter.</summary>
-    /// <param name="chargeItemId">The metered item it measures.</param>
+    /// <summary>Install a meter for a metered fee; attach it to one room, or to several for a shared meter.</summary>
+    /// <param name="feeId">The metered item it measures.</param>
     /// <param name="installedOn">The day it was installed; its first reading.</param>
     /// <param name="startValue">The number on the meter when installed.</param>
     /// <param name="splitMode">How usage is split if several rooms share it.</param>
     /// <returns>The new meter.</returns>
-    public Meter AddMeter(Guid chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
+    public Meter AddMeter(Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
     {
-        var item = GetChargeItem(chargeItemId);
-        if (item.Method != ChargeMethod.Metered)
+        var item = GetFee(feeId);
+        if (item.Method != FeeMethod.Metered)
         {
-            throw new InvoiceException(InvoiceException.ChargeNotMetered);
+            throw new InvoiceException(InvoiceException.FeeNotMetered);
         }
 
-        var meter = new Meter(Guid.CreateVersion7(), chargeItemId, installedOn, startValue, splitMode);
+        var meter = new Meter(Guid.CreateVersion7(), feeId, installedOn, startValue, splitMode);
         _meters.Add(meter);
         return meter;
     }
@@ -139,8 +139,8 @@ public sealed class Area
         var oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
         oldMeter.Retire(replacedOn, oldFinalValue);
-        var newMeter = AddMeter(oldMeter.ChargeItemId, replacedOn, newStartValue, oldMeter.SplitMode);
-        foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.ChargeItemId) == oldMeter))
+        var newMeter = AddMeter(oldMeter.FeeId, replacedOn, newStartValue, oldMeter.SplitMode);
+        foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.FeeId) == oldMeter))
         {
             room.AttachMeter(newMeter);
         }
@@ -148,6 +148,6 @@ public sealed class Area
         return newMeter;
     }
 
-    internal ChargeItem GetChargeItem(Guid chargeItemId) =>
-        _chargeItems.Find(item => item.Id == chargeItemId) ?? throw new InvoiceException(InvoiceException.ChargeItemNotFound);
+    internal Fee GetFee(Guid feeId) =>
+        _fees.Find(item => item.Id == feeId) ?? throw new InvoiceException(InvoiceException.FeeNotFound);
 }

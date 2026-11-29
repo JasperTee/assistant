@@ -10,9 +10,9 @@ public class InvoiceTests
         public Setup(FirstInvoice firstInvoice = FirstInvoice.IssueAtOnce)
         {
             Area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, firstInvoice);
-            Electricity = Area.AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-            Water = Area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m);
-            Internet = Area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+            Electricity = Area.AddFee("Electricity", FeeMethod.Metered, 3_500m, "kWh");
+            Water = Area.AddFee("Water", FeeMethod.PerPerson, 100_000m);
+            Internet = Area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
             Room = Area.AddRoom("Room 1");
             Meter = Area.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
             Room.AttachMeter(Meter);
@@ -20,11 +20,11 @@ public class InvoiceTests
 
         public Area Area { get; }
 
-        public ChargeItem Electricity { get; }
+        public Fee Electricity { get; }
 
-        public ChargeItem Water { get; }
+        public Fee Water { get; }
 
-        public ChargeItem Internet { get; }
+        public Fee Internet { get; }
 
         public Room Room { get; }
 
@@ -45,8 +45,8 @@ public class InvoiceTests
     private static InvoiceLine RentLine(Invoice invoice, int month) =>
         Assert.Single(invoice.Lines, line => line.Kind == LineKind.Rent && line.Month!.Value.Month == month);
 
-    private static InvoiceLine ChargeLine(Invoice invoice, ChargeItem item) =>
-        Assert.Single(invoice.Lines, line => line.ChargeItemId == item.Id);
+    private static InvoiceLine ChargeLine(Invoice invoice, Fee item) =>
+        Assert.Single(invoice.Lines, line => line.FeeId == item.Id);
 
     [Fact]
     public void CreateInvoice_MidMonthMoveIn_ProratedRentAndNoMeterNeeded()
@@ -61,7 +61,7 @@ public class InvoiceTests
         Assert.Equal(1_500_000m, RentLine(invoice, 11).AmountVnd);       // 15 of 30 days
         Assert.Equal(200_000m, ChargeLine(invoice, setup.Water).AmountVnd); // 2 people × 100k, whole month
         Assert.Equal(100_000m, ChargeLine(invoice, setup.Internet).AmountVnd); // whole month
-        Assert.DoesNotContain(invoice.Lines, line => line.ChargeItemId == setup.Electricity.Id);
+        Assert.DoesNotContain(invoice.Lines, line => line.FeeId == setup.Electricity.Id);
         Assert.Equal(1_800_000m, invoice.TotalVnd);
     }
 

@@ -1,7 +1,7 @@
 namespace Housing.Domain.Tests;
 
 // fake places and prices only
-public class ChargeItemTests
+public class FeeTests
 {
     private static Area NewArea() =>
         new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
@@ -16,34 +16,34 @@ public class ChargeItemTests
     }
 
     [Fact]
-    public void AddChargeItem_NewName_Added()
+    public void AddFee_NewName_Added()
     {
         var area = NewArea();
 
-        var water = area.AddChargeItem("Water", ChargeMethod.PerPerson, 100_000m);
+        var water = area.AddFee("Water", FeeMethod.PerPerson, 100_000m);
 
-        Assert.Same(water, Assert.Single(area.ChargeItems));
+        Assert.Same(water, Assert.Single(area.Fees));
     }
 
     [Fact]
-    public void AddChargeItem_SameNameDifferentCase_Throws()
+    public void AddFee_SameNameDifferentCase_Throws()
     {
         var area = NewArea();
-        area.AddChargeItem("Internet", ChargeMethod.PerRoom, 100_000m);
+        area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(InvoiceException.DuplicateChargeItem, () => area.AddChargeItem("internet", ChargeMethod.PerRoom, 50_000m));
+        Expect.Rule<InvoiceException>(InvoiceException.DuplicateFee, () => area.AddFee("internet", FeeMethod.PerRoom, 50_000m));
     }
 
     [Fact]
-    public void AddChargeItem_MeteredWithoutUnit_Throws()
+    public void AddFee_MeteredWithoutUnit_Throws()
     {
-        Expect.Rule<InvoiceException>(InvoiceException.MeteredChargeNeedsUnit, () => NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m));
+        Expect.Rule<InvoiceException>(InvoiceException.MeteredFeeNeedsUnit, () => NewArea().AddFee("Electricity", FeeMethod.Metered, 3_500m));
     }
 
     [Fact]
     public void ChangePrice_NewPriceUsedForCost()
     {
-        var electricity = NewArea().AddChargeItem("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        var electricity = NewArea().AddFee("Electricity", FeeMethod.Metered, 3_500m, "kWh");
 
         electricity.ChangePrice(4_000m);
 

@@ -1,15 +1,15 @@
 namespace Housing.Domain.Meters;
 
-/// <summary>A physical meter for one metered charge item. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
+/// <summary>A physical meter for one metered fee. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
 public sealed class Meter
 {
     private readonly List<MeterReading> _readings = [];
 
-    internal Meter(Guid id, Guid chargeItemId, DateOnly installedOn, int startValue, SplitMode splitMode)
+    internal Meter(Guid id, Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startValue);
         Id = id;
-        ChargeItemId = chargeItemId;
+        FeeId = feeId;
         InstalledOn = installedOn;
         SplitMode = splitMode;
         _readings.Add(new MeterReading(installedOn, startValue));
@@ -19,7 +19,7 @@ public sealed class Meter
     public Guid Id { get; }
 
     /// <summary>The metered item it measures, such as electricity.</summary>
-    public Guid ChargeItemId { get; }
+    public Guid FeeId { get; }
 
     /// <summary>The day it was installed; its first reading is on this day.</summary>
     public DateOnly InstalledOn { get; }

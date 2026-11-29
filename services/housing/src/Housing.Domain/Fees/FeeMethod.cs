@@ -1,7 +1,7 @@
-namespace Housing.Domain.Charges;
+namespace Housing.Domain.Fees;
 
-/// <summary>How a charge item is worked out (ADR-11).</summary>
-public enum ChargeMethod
+/// <summary>How a fee is worked out (ADR-11).</summary>
+public enum FeeMethod
 {
     /// <summary>Read from a meter: usage × unit price.</summary>
     Metered,
