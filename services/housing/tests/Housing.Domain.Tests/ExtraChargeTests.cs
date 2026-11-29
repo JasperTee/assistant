@@ -4,7 +4,7 @@ namespace Housing.Domain.Tests;
 public class ExtraChargeTests
 {
     private static Area NewArea() =>
-        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
 
     [Fact]
     public void AddExtraCharge_CodeMultipliesQuantityByPrice()

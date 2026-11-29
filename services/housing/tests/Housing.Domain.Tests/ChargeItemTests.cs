@@ -4,7 +4,7 @@ namespace Housing.Domain.Tests;
 public class ChargeItemTests
 {
     private static Area NewArea() =>
-        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
 
     [Theory]
     [InlineData(0)]
@@ -12,7 +12,7 @@ public class ChargeItemTests
     public void Area_CollectionDayOutside1To28_Throws(int collectionDay)
     {
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "A", "B", collectionDay, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce));
+            () => new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "A", "B", collectionDay, 5, FirstInvoice.IssueAtOnce));
     }
 
     [Fact]

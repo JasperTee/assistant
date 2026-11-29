@@ -7,7 +7,7 @@ public class AreaTests
     private static readonly DateOnly Dec31 = new(2026, 12, 31);
 
     private static Area NewArea() =>
-        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, RentTiming.InAdvance, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
 
     private static Tenant Holder(string name = "Tenant A") => new(Guid.CreateVersion7(), name, "0900000000");
 
