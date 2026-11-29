@@ -1,117 +1,96 @@
 namespace Housing.Domain.Models;
 
-/// <summary>A room for rent, with its own electricity sub-meter. Its leases and readings change only through its methods.</summary>
+/// <summary>A room for rent. It owns its leases and its list of current residents; both change only through its methods (ADR-12).</summary>
 public sealed class Room
 {
     private readonly List<Lease> _leases = [];
-    private readonly List<MeterReading> _readings = [];
+    private readonly List<Tenant> _residents = [];
 
-    internal Room(string id, string name)
+    internal Room(Guid id, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Id = id;
-        Name = name;
+        Name = name.Trim();
     }
 
-    /// <summary>The room's short id, such as "P1".</summary>
-    public string Id { get; }
+    /// <summary>The room's id; never shown to users.</summary>
+    public Guid Id { get; }
 
-    /// <summary>The room's display name, such as "Phòng 1".</summary>
+    /// <summary>The room's name, printed on invoices; unique within its area.</summary>
     public string Name { get; }
 
     /// <summary>Every lease of this room, oldest first.</summary>
     public IReadOnlyList<Lease> Leases => _leases.AsReadOnly();
 
-    /// <summary>Every meter reading of this room, oldest first.</summary>
-    public IReadOnlyList<MeterReading> MeterReadings => _readings.AsReadOnly();
+    /// <summary>The people living here now.</summary>
+    public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
 
-    /// <summary>The lease of the tenant living here now, or null if the room is empty.</summary>
-    public Lease? CurrentLease => _leases.LastOrDefault(lease => lease.IsActive);
+    /// <summary>The lease in force, or null if the room is not let.</summary>
+    public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
 
-    /// <summary>The latest meter reading, or null if the meter has never been read.</summary>
-    public MeterReading? LastReading => _readings.Count == 0 ? null : _readings[^1];
-
-    internal Lease MoveIn(Tenant tenant, DateOnly on, int meterValue, decimal monthlyRentVnd, decimal depositVnd, Guid? contractDocumentId)
+    /// <summary>Sign a lease for this room; it must not have one in force.</summary>
+    /// <param name="holder">The person named on the contract; needs a phone number.</param>
+    /// <param name="startOn">The first day.</param>
+    /// <param name="contractEndOn">The end date in the contract.</param>
+    /// <param name="monthlyRentVnd">The monthly rent in VND.</param>
+    /// <param name="depositVnd">The deposit in VND.</param>
+    /// <param name="contractDocumentId">The signed contract PDF, if uploaded.</param>
+    /// <returns>The new lease.</returns>
+    public Lease SignLease(
+        Tenant holder,
+        DateOnly startOn,
+        DateOnly contractEndOn,
+        decimal monthlyRentVnd,
+        decimal depositVnd,
+        Guid? contractDocumentId = null)
     {
         if (CurrentLease is not null)
         {
-            throw new InvalidOperationException($"Room {Id} already has a tenant.");
+            throw new InvalidOperationException($"{Name} already has a lease in force.");
         }
 
-        var lease = new Lease(Guid.NewGuid(), tenant, on, monthlyRentVnd, depositVnd, contractDocumentId);
-        AddReading(new MeterReading(on, meterValue, ReadingReason.MoveIn));
+        if (_leases.Count > 0 && startOn < _leases[^1].EndedOn)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startOn), startOn, $"{Name}: a new lease cannot start before the last one ended.");
+        }
+
+        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId);
         _leases.Add(lease);
         return lease;
     }
 
-    internal ElectricityCharge MoveOut(DateOnly on, int meterValue, decimal pricePerKwhVnd)
+    /// <summary>End the lease in force, for a move-out or before a renewal.</summary>
+    /// <param name="endedOn">The last day of the lease.</param>
+    public void EndLease(DateOnly endedOn)
     {
-        var lease = CurrentLease ?? throw new InvalidOperationException($"Room {Id} has no tenant to move out.");
-        var from = LastReading!; // a move-in always records a reading
-        var to = new MeterReading(on, meterValue, ReadingReason.MoveOut);
-        AddReading(to);
-        lease.End(on);
-        return Charge(lease.Tenant, from, to, pricePerKwhVnd);
+        var lease = CurrentLease ?? throw new InvalidOperationException($"{Name} has no lease in force.");
+        lease.End(endedOn);
     }
 
-    internal void RecordMonthlyReading(DateOnly on, int meterValue) =>
-        AddReading(new MeterReading(on, meterValue, ReadingReason.Monthly));
-
-    internal IEnumerable<ElectricityCharge> ChargesEndingIn(int year, int month, decimal pricePerKwhVnd)
+    // only through Area.MoveIn, which checks the person does not live in another room
+    internal void AddResident(Tenant tenant)
     {
-        for (var index = 1; index < _readings.Count; index++)
+        ArgumentNullException.ThrowIfNull(tenant);
+        if (_residents.Exists(resident => resident.Id == tenant.Id))
         {
-            var from = _readings[index - 1];
-            var to = _readings[index];
-            if (to.ReadOn.Year != year || to.ReadOn.Month != month)
-            {
-                continue;
-            }
+            throw new InvalidOperationException($"{tenant.Name} already lives in {Name}.");
+        }
 
-            var tenant = PayerFrom(from);
-            if (tenant is null && to.Value == from.Value)
-            {
-                continue; // an empty room that used nothing: no line
-            }
+        _residents.Add(tenant);
+    }
 
-            yield return Charge(tenant, from, to, pricePerKwhVnd);
+    /// <summary>A person stops living here.</summary>
+    /// <param name="tenantId">The resident's id.</param>
+    public void RemoveResident(Guid tenantId)
+    {
+        if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
+        {
+            throw new InvalidOperationException($"That person does not live in {Name}.");
         }
     }
 
-    // the input layer checks these first and asks again; this is the last guard (ADR-10)
-    private void AddReading(MeterReading reading)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(reading.Value);
-        if (LastReading is { } last)
-        {
-            if (reading.ReadOn < last.ReadOn)
-            {
-                throw new ArgumentException(
-                    $"Room {Id}: a reading on {reading.ReadOn} is before the last one on {last.ReadOn}.", nameof(reading));
-            }
-
-            if (reading.Value < last.Value)
-            {
-                throw new ArgumentException(
-                    $"Room {Id}: {reading.Value} is lower than the last reading {last.Value}.", nameof(reading));
-            }
-        }
-
-        _readings.Add(reading);
-    }
-
-    // who pays for the usage that starts at this reading; null means the owner (empty room)
-    private Tenant? PayerFrom(MeterReading from) => from.Reason switch
-    {
-        ReadingReason.MoveOut => null,
-        ReadingReason.MoveIn => _leases.Last(lease => lease.StartOn == from.ReadOn).Tenant,
-        _ => _leases.LastOrDefault(lease => lease.StartOn <= from.ReadOn && (lease.EndOn is null || lease.EndOn > from.ReadOn))?.Tenant,
-    };
-
-    private ElectricityCharge Charge(Tenant? tenant, MeterReading from, MeterReading to, decimal pricePerKwhVnd)
-    {
-        var usedKwh = to.Value - from.Value;
-        return new ElectricityCharge(Id, tenant, from, to, usedKwh, ElectricityPricing.Charge(usedKwh, pricePerKwhVnd));
-    }
+    /// <summary>True if this person lives here now.</summary>
+    /// <param name="tenantId">The person's id.</param>
+    /// <returns>Whether they are a current resident.</returns>
+    public bool HasResident(Guid tenantId) => _residents.Exists(resident => resident.Id == tenantId);
 }

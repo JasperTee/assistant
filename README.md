@@ -4,7 +4,7 @@ A personal AI assistant on Telegram. This is a fresh start: the architecture is 
 
 ## Status
 
-MVP in progress: electricity billing in Housing (ADR-08, ADR-09). The housing domain model is done and tested (ADR-10).
+MVP in progress: monthly invoices in Housing (ADR-11). Part 1 of 3 is done: areas, rooms, leases, residents and residence registration (ADR-12).
 
 ## Run the checks
 
