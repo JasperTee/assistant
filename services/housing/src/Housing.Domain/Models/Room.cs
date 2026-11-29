@@ -6,7 +6,7 @@ public sealed class Room
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
 
-    internal Room(Guid id, string name)
+    internal Room(Id<Room> id, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Id = id;
@@ -14,7 +14,7 @@ public sealed class Room
     }
 
     /// <summary>The room's id; never shown to users.</summary>
-    public Guid Id { get; }
+    public Id<Room> Id { get; }
 
     /// <summary>The room's name, printed on invoices; unique within its area.</summary>
     public string Name { get; }
@@ -54,7 +54,7 @@ public sealed class Room
             throw new ArgumentOutOfRangeException(nameof(startOn), startOn, $"{Name}: a new lease cannot start before the last one ended.");
         }
 
-        var lease = new Lease(Guid.CreateVersion7(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId);
+        var lease = new Lease(Id<Lease>.New(), holder, startOn, contractEndOn, monthlyRentVnd, depositVnd, contractDocumentId);
         _leases.Add(lease);
         return lease;
     }
@@ -81,7 +81,7 @@ public sealed class Room
 
     /// <summary>A person stops living here.</summary>
     /// <param name="tenantId">The resident's id.</param>
-    public void RemoveResident(Guid tenantId)
+    public void RemoveResident(Id<Tenant> tenantId)
     {
         if (_residents.RemoveAll(resident => resident.Id == tenantId) == 0)
         {
@@ -92,5 +92,5 @@ public sealed class Room
     /// <summary>True if this person lives here now.</summary>
     /// <param name="tenantId">The person's id.</param>
     /// <returns>Whether they are a current resident.</returns>
-    public bool HasResident(Guid tenantId) => _residents.Exists(resident => resident.Id == tenantId);
+    public bool HasResident(Id<Tenant> tenantId) => _residents.Exists(resident => resident.Id == tenantId);
 }
