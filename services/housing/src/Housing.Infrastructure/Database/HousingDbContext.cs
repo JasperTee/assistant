@@ -5,13 +5,38 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Housing.Infrastructure.Database;
 
 /// <summary>
-/// The housing database in PostgreSQL (ADR-04): snake_case tables and columns, enums as text, names unique without regard to case
-/// (citext), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
+/// The one housing database, in PostgreSQL (ADR-04, ADR-23): snake_case tables and columns, enums as text, names unique without
+/// regard to case (citext), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
+/// Only Infrastructure sees it; the Application ring reaches the data through its own ports.
 /// </summary>
 /// <param name="options">Options made with <see cref="Configure"/>.</param>
 /// <param name="cipher">The cipher for personal fields.</param>
-public sealed class PostgresHousingDb(DbContextOptions<PostgresHousingDb> options, FieldCipher cipher) : HousingDb(options)
+public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options, FieldCipher cipher) : DbContext(options)
 {
+    /// <summary>Every owner's rental areas.</summary>
+    public DbSet<Area> Areas => Set<Area>();
+
+    /// <summary>Every room.</summary>
+    public DbSet<Room> Rooms => Set<Room>();
+
+    /// <summary>Owners and tenants.</summary>
+    public DbSet<Person> People => Set<Person>();
+
+    /// <summary>Every document: ID cards, residence registrations, contact details and leases.</summary>
+    public DbSet<Document> Documents => Set<Document>();
+
+    /// <summary>Every area's fees.</summary>
+    public DbSet<Fee> Fees => Set<Fee>();
+
+    /// <summary>Every area's meters, in use or retired.</summary>
+    public DbSet<Meter> Meters => Set<Meter>();
+
+    /// <summary>Every invoice: drafts, issued and voided.</summary>
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    /// <summary>Every charge item, whatever its status (ADR-21).</summary>
+    public DbSet<ChargeItem> ChargeItems => Set<ChargeItem>();
+
     /// <summary>Point the options at a PostgreSQL database with the naming rules of this service.</summary>
     /// <param name="builder">The options builder.</param>
     /// <param name="connectionString">The PostgreSQL connection string.</param>

@@ -96,7 +96,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 services/<service>/
 ├── <Service>.slnx
 ├── src/<Service>.Domain/          models, rules, exceptions; references nothing (ADR-05)
-├── src/<Service>.Application/     use cases and the database as they see it (HousingDb)
+├── src/<Service>.Application/     use cases and their ports (repositories, unit of work); references only the domain
 ├── src/<Service>.Infrastructure/  database, external APIs
 ├── src/<Service>.Api/             gRPC entry point, Program.cs (next)
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic

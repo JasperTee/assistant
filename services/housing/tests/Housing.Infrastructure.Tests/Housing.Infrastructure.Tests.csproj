@@ -1,4 +1,4 @@
-<!-- tests for Housing.Application and Housing.Infrastructure against a real PostgreSQL in Docker (Testcontainers). Shared settings: /Directory.Build.props -->
+<!-- tests for Housing.Infrastructure against a real PostgreSQL in Docker (Testcontainers). Shared settings: /Directory.Build.props -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
@@ -16,8 +16,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Microsoft.EntityFrameworkCore" />
-    <Using Include="Housing.Application" />
-    <Using Include="Housing.Infrastructure" />
+    <Using Include="Housing.Infrastructure.Database" />
     <Using Include="Housing.Domain.Areas" />
     <Using Include="Housing.Domain.Documents" />
     <Using Include="Housing.Domain.Fees" />

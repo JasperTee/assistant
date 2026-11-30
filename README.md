@@ -8,7 +8,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | --- | --- |
 | Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
-| Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) | Next |
+| Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) and their ports (repositories, unit of work) | Next |
 | Housing gRPC API | After the use cases |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
@@ -30,11 +30,10 @@ services/housing/
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
 │   ├── Invoices/    Invoice, ChargeItem, ChargeItemStatus, Payment, InvoiceStatus
 │   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
-├── src/Housing.Application/      HousingDb: the database as the use cases see it
-├── src/Housing.Infrastructure/   Database/: PostgresHousingDb, FieldCipher, protobuf stored values
+├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values
 └── tests/
     ├── Housing.Domain.Tests/
-    └── Housing.Application.Tests/   against PostgreSQL in Docker (Testcontainers)
+    └── Housing.Infrastructure.Tests/   against PostgreSQL in Docker (Testcontainers)
 ```
 
 ## Run the checks

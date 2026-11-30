@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
-using Housing.Infrastructure.Database;
 using Testcontainers.PostgreSql;
 
-namespace Housing.Application.Tests;
+namespace Housing.Infrastructure.Tests;
 
 /// <summary>One PostgreSQL in Docker for every test class of the "postgres" collection; each test uses its own owner and area.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
@@ -14,11 +13,11 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     /// <summary>A new context, like the one a single command gets.</summary>
     /// <returns>The context.</returns>
-    public PostgresHousingDb NewDb()
+    public HousingDbContext NewDb()
     {
-        var builder = new DbContextOptionsBuilder<PostgresHousingDb>();
-        PostgresHousingDb.Configure(builder, _container.GetConnectionString());
-        return new PostgresHousingDb(builder.Options, Cipher);
+        var builder = new DbContextOptionsBuilder<HousingDbContext>();
+        HousingDbContext.Configure(builder, _container.GetConnectionString());
+        return new HousingDbContext(builder.Options, Cipher);
     }
 
     public async Task InitializeAsync()
