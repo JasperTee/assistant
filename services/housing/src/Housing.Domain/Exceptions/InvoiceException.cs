@@ -1,10 +1,9 @@
 namespace Housing.Domain.Exceptions;
 
-/// <summary>A rule about billing was broken: 30x invoices, 31x fees, 32x meters (ADR-15).</summary>
+/// <summary>A rule about billing was broken: 30x invoices, 31x charge types, 32x meters (ADR-15).</summary>
 public sealed class InvoiceException : HousingException
 {
-    public static readonly HousingError LeaseNotForRoom = new(301, "An invoice can only be made for a lease of the same room.");
-    public static readonly HousingError MonthOutsideLease = new(302, "An invoice can only be made for a month inside the lease.");
+    public static readonly HousingError MoveInOutsidePeriod = new(302, "A move-in day must be inside the invoice's period, from the collection day to the day before the next one.");
     public static readonly HousingError InvoiceNotDraft = new(303, "Only a draft invoice can be issued; issued invoices never change.");
     public static readonly HousingError InvoiceNotIssued = new(304, "Only an issued invoice can be paid or voided.");
     public static readonly HousingError InvoiceHasPayments = new(305, "An invoice that has payments cannot be voided.");
@@ -12,10 +11,14 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError ChargeNotOnTab = new(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");
     public static readonly HousingError InvoiceNotFound = new(308, "The owner has no invoice with this id.");
 
-    public static readonly HousingError DuplicateFee = new(311, "A charge name must be unique within its area.");
-    public static readonly HousingError FeeNotFound = new(312, "The fee does not belong to this area.");
-    public static readonly HousingError MeteredFeeNeedsUnit = new(313, "A metered charge needs a unit, such as kWh or m³.");
-    public static readonly HousingError FeeNotMetered = new(315, "Only a metered charge can have a meter.");
+    public static readonly HousingError DuplicateChargeType = new(311, "A charge type's name must be unique within its area.");
+    public static readonly HousingError ChargeTypeNotFound = new(312, "The charge type does not belong to this area.");
+    public static readonly HousingError MeteredTypeNeedsUnit = new(313, "A metered charge type needs a unit, such as kWh or m³.");
+    public static readonly HousingError ChargeTypeNotMetered = new(315, "Only a metered charge type can have a meter.");
+    public static readonly HousingError PriceNeeded = new(316, "A metered or per-person charge type needs a price.");
+    public static readonly HousingError PriceMissing = new(317, "A per-room charge needs the room's own price or a price for the whole area.");
+    public static readonly HousingError AmountNeeded = new(318, "This charge type has no set price, so the amount must be given.");
+    public static readonly HousingError PriceNotPerRoom = new(319, "Only a per-room charge type can have a room's own price.");
 
     public static readonly HousingError MeterNotFound = new(321, "The meter does not belong to this area.");
     public static readonly HousingError MeterRetired = new(322, "A retired meter takes no more readings and cannot be attached to a room.");

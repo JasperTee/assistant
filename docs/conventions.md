@@ -24,7 +24,7 @@ Acronyms longer than two letters are written like words: `LlmProvider`, `HttpCli
 ## 2. Ids
 
 - Every id is a `Guid` v7 (`Guid.CreateVersion7()`): time-ordered, so PostgreSQL indexes stay fast (ADR-14). Ids are never shown to users; the bot finds areas and rooms by name.
-- An object's **own** id is `Id`; a **reference** is `<Object>Id`: `LeaseId`, `FeeId`, `MeterId`.
+- An object's **own** id is `Id`; a **reference** is `<Object>Id`: `RoomId`, `FeeId`, `MeterId`.
 - Never `ID` or a vague `ItemId`.
 
 ## 3. Suffixes that carry meaning
@@ -33,7 +33,7 @@ Acronyms longer than two letters are written like words: `LlmProvider`, `HttpCli
 | --- | --- | --- | --- |
 | Moment in time | `DateTimeOffset` (stored in UTC) | `At` | `ReceivedAt` |
 | Calendar date | `DateOnly` | `On` | `StartOn`, `PaidOn`, `DueOn` |
-| Money | `decimal` | none: services are currency-neutral | `MonthlyRent`, `Amount`, `Balance` |
+| Money | `decimal` | none: services are currency-neutral | `UnitPrice`, `Amount`, `Balance` |
 | Count | `int` | `Count` | `RetryCount` |
 
 Money is a `decimal`, never `double`, and it is exact: services never round; the app rounds when it shows or prints an amount, in the owner's currency (ADR-19).
@@ -61,8 +61,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 
 ## 7. Classes
 
-- Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `ChargeItem`, `Payment`).
-- An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Documents/`, `Fees/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
+- Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `Payment`, `LeaseParty`).
+- An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Documents/`, `Charges/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
 - Interfaces (ports) are `I` + the role: `ILlmProvider`, `IRoomRepository`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`, `PostgresRoomRepository`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 
@@ -83,11 +83,11 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
   | owner | the landlord (`Owner`) |
   | tenant | a person who rents or lives in a room (`Tenant`) |
   | area | a rental area with rooms (`Area`), not a code area |
-  | fee | an area's price for a service: electricity, water, internet (`Fee`) |
-  | charge item | one amount on a room's tab or an invoice (`ChargeItem`) |
+  | charge type | one kind of money in an area's list: rent, electricity, deposit, late penalty (`ChargeType`) |
+  | charge | one amount of a charge type for one room, on its tab or an invoice; negative for a credit (`Charge`) |
   | document | the electronic copy of a paper a person keeps: ID card, residence registration, contact detail, lease (`Document`) |
   | lease | the rental contract, a document (`Lease`); landlord and renter are its two parties as written |
-  | tab | a room's list of the owner's items waiting for an invoice |
+  | tab | a room's list of the owner's charges waiting for its next invoice |
   | message / reply | what the owner sends / what the bot sends back |
 
 ## 10. Structure

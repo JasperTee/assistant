@@ -19,16 +19,18 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
 | [15](#adr-15--one-exception-system-per-service) | One exception system per service | 2026-11-29 |
-| [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month | 2026-11-29 |
+| [16](#adr-16--rent-always-at-the-start-of-the-month) | Rent always at the start of the month (superseded by ADR-26) | 2026-11-29 |
 | [17](#adr-17--monthly-charges-are-whole-months) | Monthly charges are whole months | 2026-11-29 |
 | [18](#adr-18--the-room-tab-payments-and-the-deposit) | The room tab, payments and the deposit (voiding: superseded by ADR-21) | 2026-11-29 |
 | [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
-| [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document | 2026-11-30 |
+| [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document (billing from the lease: superseded by ADR-26) | 2026-11-30 |
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
 | [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
 | [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
 | [24](#adr-24--use-cases-and-their-ports) | Use cases and their ports | 2026-11-30 |
 | [25](#adr-25--the-database-protects-its-data) | The database protects its data | 2026-11-30 |
+| [26](#adr-26--billing-periods) | Billing periods | 2026-11-30 |
+| [27](#adr-27--charge-types-one-list-for-every-kind-of-money) | Charge types: one list for every kind of money | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -177,7 +179,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-13 — Charges, meters and invoices
 
-> Partly superseded: plain Guid ids and exact amounts (ADR-14, ADR-19), rent always in advance (ADR-16), fees always whole months (ADR-17), `Fee`, `ChargeItem` and the room tab instead of charge items and extras (ADR-18).
+> Partly superseded: plain Guid ids and exact amounts (ADR-14, ADR-19), rent always in advance (ADR-16), fees always whole months (ADR-17), periods and no move-out refunds (ADR-26), `Fee`, `ChargeItem` and the room tab instead of charge items and extras (ADR-18).
 
 - **Context:** part 2 of the build order in ADR-11. The owner asked for objects with a few natural verbs, no separate workflow classes, and every change recorded in the audit log.
 - **Chosen:**
@@ -235,15 +237,21 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-16 — Rent always at the start of the month
 
+> Superseded by ADR-26: a period runs from collection day to collection day, and the first part-period is billed by a move-in invoice.
+
 - **Context:** ADR-11 let each area choose rent in advance or in arrears. The owner always collects at the start of the month.
 - **Chosen:** no setting. An invoice is for the month it is issued in: rent and monthly charges for that month, and meter usage for the month before (from the last issued reading to the latest one). The first invoice at move-in needs no reading. Replaces the in-advance/in-arrears choice of ADR-11 and ADR-13.
 
 ## ADR-17 — Monthly charges are whole months
 
+> Still holds for whole periods (ADR-26); a move-in invoice has no monthly fees.
+
 - **Context:** ADR-13 let each per-person or per-room charge choose to follow the days lived in a part month. The owner found the option confusing.
 - **Chosen:** per-person and per-room charges always cost the whole month, even when a tenant moves in or out mid-month, and they are not refunded on a move-out. Only rent follows the days lived (ADR-11). Replaces the prorate option of ADR-13.
 
 ## ADR-18 — The room tab, payments and the deposit
+
+> `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
 
 > Voiding is superseded by ADR-21: a voided invoice's items are cancelled and nothing goes back on the tab by itself.
 
@@ -262,6 +270,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:** services do not know the currency. Money properties have no currency suffix (`Amount`, `MonthlyRent`, `UnitPrice`, `Deposit`, `Balance`), and services never round: a part month or a shared meter keeps its exact `decimal`. The app rounds when it shows or prints an amount, in the owner's currency. Replaces the rounding rule of ADR-14.
 
 ## ADR-20 — Documents kept by people
+
+> Partly superseded by ADR-26: invoices no longer read the rent or the dates from the lease; the lease has no real move-in day and no first-invoice setting.
 
 - **Context:** the owner wants every paper (ID card, lease, residence registration) as an electronic copy with every field on the paper, not only an id and a photo. Papers describe a person and also link objects together: a lease links the owner, the tenant and the room. A paper belongs to people, and the lease and the contract are the same thing, so they are one class.
 - **Chosen:**
@@ -289,6 +299,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-21 — A status on every charge item
 
+> `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
+
 - **Context:** the owner wants one table of charge items, each with a status and the invoice it is on, and a way to cancel an item. Putting items back on the tab by itself after a void is the kind of choice the service should not make (ADR-18).
 - **Chosen:**
   - `ChargeItem.Status`: `OnTab` (waiting, on no invoice), `Draft`, `Issued`, `Cancelled`; `InvoiceId` is the invoice it is on.
@@ -306,10 +318,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-23 — The housing database
 
+> `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
+
 - **Context:** the domain is one rich model (an area with its rooms, a room with its leases, tab and invoices). The owner wants each command to load only what it needs ("charging room 11 does not need every room"), and the personal fields encrypted.
 - **Chosen:**
   - **Rings (Clean Architecture, ADR-05):** only Infrastructure knows the database: `HousingDbContext` (EF Core, PostgreSQL) lives there. The Application ring references only the domain. It declares its ports, one repository per thing a command starts from and a unit of work that saves, and Infrastructure implements them with LINQ that loads only what the command needs; EF Core links what it loads to the objects already loaded. The ports come with the use cases.
-  - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its leases, residents, open items and the lease's invoices, the area's fees and meters, and the rooms sharing its meters; `ReplaceMeter` loads the rooms using the old meter.
+  - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its residents, open items and invoices that are not voided, the area's fees and meters, and the rooms sharing its meters; `ReplaceMeter` loads the rooms using the old meter.
   - **Tables** (protected by ADR-25): `areas`, `rooms`, `fees`, `meters` + `meter_readings`, `people` (owners and tenants, `kind`), `documents` + one table per kind (`identity_cards`, `residence_registrations`, `contact_details`, `leases`) + `person_documents` + `document_files` + `file_locations`, `invoices` + `payments`, `charge_items`.
   - **Charge items:** one table. The owner's items keep their room (`room_id`) whatever their status, and `Room.Tab` shows those on the tab or on a draft. Items on an invoice have `invoice_id`. A replaced draft is deleted with its rent and fee items, and its owner's items go back on the tab.
   - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. A room's meters are a `uuid[]` in the order they were attached. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
@@ -333,7 +347,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Defaults:**
     - A tenant belongs to the owner who added them (`people.owner_id`; an owner's is their own id).
     - An invoice is numbered when issued, per owner and invoice month (`2026-12-003`); a voided invoice keeps its number.
-    - `CreateInvoice` uses the room's newest lease: the one in force, or the one just ended for the final invoice.
+    - ~~`CreateInvoice` uses the room's newest lease~~: superseded by ADR-26, an invoice is for a room and a period.
     - The audit log has one line per command: owner, command, target, time.
   - **Tests:**
     - `Housing.Application.Tests` checks the use cases with fake ports (NSubstitute).
@@ -351,3 +365,34 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Owner foreign keys:** `areas.owner_id` and `people.owner_id` point to `people`. An owner's own row points to itself.
   - **Lease parties and the deposit return** are complex values in the lease's row (`ComplexProperty`), not owned entities, so the lease table has one foreign key to `documents`, not two.
   - **Invoice numbers stay counted, not constrained:** with one owner and one bot, two invoices are almost never issued at the same moment. A unique number per owner can come later with an `owner_id` on invoices.
+
+## ADR-26 — Billing periods
+
+- **Context:** the owner bills the way rooms are let in practice. A tenant pays the deposit, the papers and the rent up to the next collection day when moving in. Bills (electricity, water) are paid at the next collection day, because a new tenant has used nothing yet. A lease is the paper, not the source of the price.
+- **Chosen:**
+  - **Periods:** a billing period runs from the area's collection day to the day before it next month (5/12 to 4/1). An invoice is for one room and one period (`room.CreateInvoice(year, month, movedInOn?)`). It holds:
+    - every per-room and per-person charge for the period ahead (rent, internet, water by head; ADR-27);
+    - meter usage from the last issued reading to the latest one;
+    - every charge waiting on the tab.
+  - **The lease is the paper only:** it has no real move-in day and no first-invoice setting (`FirstInvoice` is gone), and an invoice has no lease. The rent is the room's own price for the "rent" charge type (ADR-27).
+  - **Moving in:** the same `CreateInvoice` with the move-in day. It has:
+    - every per-room and per-person charge from that day to the end of the period, as a share of the period's days (20/11 to 4/12: 15 of 30 days);
+    - for each meter, a line with no usage that marks the reading on the move-in day as where the tenant's usage starts. A reading that day is required.
+  - **The owner's charges:** the deposit, the papers, a penalty or a credit go on the tab (`room.AddCharge`), and the tab's charges all go on the room's next invoice. A charge the owner adds keeps the day it was added; a charge the invoice works out keeps the days it covers (`StartOn`, `EndOn`) instead of a month and a number of days.
+  - **Moving out:** only at the end of a period, so nothing is refunded. The final invoice is the same period made again: its period charges are already billed, so it has only the new usage and the tab.
+  - Rules: 302 is now "a move-in day must be inside the period"; 301 (lease of another room) and 118 (room never let) are gone.
+
+## ADR-27 — Charge types: one list for every kind of money
+
+- **Context:** rent came from the room, electricity and water from the area's fees, and the deposit, the papers and penalties were free text. The owner wants one list of the kinds of money an area takes, so every amount has a kind and "how much did penalties bring in this year" has an exact answer. "Fee" was the wrong word once rent and the deposit are in the list.
+- **Chosen:**
+  - **Names:** `ChargeType` is one kind of money in an area's list (rent, electricity, deposit, late penalty); `Charge` is one amount for one room, on its tab or on an invoice. They replace `Fee` and `ChargeItem` (tables `charge_types`, `charges`; folder `Charges/`). Every charge belongs to a type and keeps the type's name.
+  - **Methods** (`ChargeMethod`):
+    - `Metered`: usage × price, such as electricity; needs a price and a unit.
+    - `PerPerson`: residents × price per period, such as water by head or trash; needs a price.
+    - `PerRoom`: one price per room per period, such as rent or internet. The area's price is optional, and each room can have its own (`room.SetPrice`). With neither, the invoice is refused (317) rather than billing 0.
+    - `Manual`: only when the owner adds it to the tab, such as the deposit, the papers or a penalty. The price is an optional default; the owner can give another amount, and must give one when there is no default (318).
+  - **Credits:** a negative charge of any type, such as rent −500,000 for an overpayment. There is no separate "discount" type.
+  - **A new area** starts with "Tiền phòng" (per room, no price), "Tiền cọc", "Phí giấy tờ" and "Phạt trễ hạn" (manual, no price); the owner adds electricity, water and the rest, and sets each room's rent.
+  - **Stored:** a room's own prices are stored like its exemptions, one amount per charge type as protobuf bytes (`rooms.prices`).
+  - Rules: 311 to 315 now speak of charge types; new 316 (metered and per-person types need a price), 317 (no price for a per-room charge), 318 (no amount and no default), 319 (only per-room types take a room's price).

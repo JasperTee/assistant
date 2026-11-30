@@ -20,7 +20,7 @@ public class ServiceTests
 
     private InvoiceService InvoiceService => new(_areas, _rooms, _invoices, _auditLog, _unitOfWork, TimeProvider.System);
 
-    private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "Area 1", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce);
+    private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "Area 1", "1 Test Street", 5, 7);
 
     private static Owner Owner() => new(OwnerId, "Owner A", new ContactDetail(Guid.CreateVersion7(), "0900000001"));
 
@@ -56,13 +56,26 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task AddArea_NewName_StartsWithTheDefaultChargeTypes()
+    {
+        _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
+
+        var area = await RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None);
+
+        Assert.Equal(["Tiền phòng", "Tiền cọc", "Phí giấy tờ", "Phạt trễ hạn"], area.ChargeTypes.Select(type => type.Name));
+        Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes[0].Method);
+        Assert.All(area.ChargeTypes, type => Assert.Null(type.UnitPrice));
+        _areas.Received(1).Add(area);
+    }
+
+    [Fact]
     public async Task AddArea_NameTaken_Throws()
     {
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
         _areas.NameExistsAsync(OwnerId, "Area 1", None).Returns(true);
 
         await Expect.RuleAsync<RoomException>(RoomException.DuplicateAreaName,
-            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce, None));
+            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None));
         _areas.DidNotReceive().Add(Arg.Any<Area>());
     }
 
@@ -70,7 +83,7 @@ public class ServiceTests
     public async Task AddArea_UnknownOwner_Throws()
     {
         await Expect.RuleAsync<PersonException>(PersonException.PersonNotFound,
-            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce, None));
+            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None));
     }
 
     [Fact]
@@ -83,27 +96,21 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task CreateInvoice_RoomNeverLet_Throws()
+    public async Task CreateInvoice_RoomOfAnotherOwner_ThrowsAndLoadsNothingMore()
     {
-        var room = Area().AddRoom("Room 1");
-        _rooms.FindAsync(OwnerId, room.Id, None).Returns(room);
-
-        await Expect.RuleAsync<RoomException>(RoomException.RoomNeverLet, () => InvoiceService.CreateInvoiceAsync(OwnerId, room.Id, 2026, 11, None));
-        await _rooms.DidNotReceive().LoadForInvoiceAsync(Arg.Any<Room>(), Arg.Any<Lease>(), Arg.Any<CancellationToken>());
+        await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
+            () => InvoiceService.CreateInvoiceAsync(OwnerId, Guid.CreateVersion7(), 2026, 11, movedInOn: null, None));
+        await _rooms.DidNotReceive().LoadForInvoiceAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task IssueInvoice_TwoAlreadyNumbered_GetsTheThirdNumberOfItsMonth()
     {
-        var room = Area().AddRoom("Room 1");
-        var lease = new Lease(Guid.CreateVersion7(), "HD-001", new DateOnly(2026, 11, 1),
-            new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-            new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
-            "Room 1", new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        var tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
-        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), "0911111111"));
-        Owner().SignLease(room, [tenant], lease);
-        var draft = room.CreateInvoice(lease, 2026, 11);
+        var area = Area();
+        var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        var room = area.AddRoom("Room 1");
+        room.SetPrice(rent.Id, 3_000_000m);
+        var draft = room.CreateInvoice(2026, 11);
         _invoices.FindAsync(OwnerId, draft.Id, None).Returns(draft);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(2);
 

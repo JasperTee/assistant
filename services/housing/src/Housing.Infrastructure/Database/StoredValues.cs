@@ -12,15 +12,15 @@ internal static class StoredValues
     public static readonly ValueConverter<IReadOnlyList<MeterSegment>, byte[]> MeterSegments =
         new(segments => ToBytes(segments), data => ToMeterSegments(data));
 
-    /// <summary>A room's exemptions, percent by fee.</summary>
-    public static readonly ValueConverter<Dictionary<Guid, decimal>, byte[]> Exemptions =
-        new(exemptions => ToBytes(exemptions), data => ToExemptions(data));
+    /// <summary>An amount per charge type: a room's exemptions (percent) and its own prices.</summary>
+    public static readonly ValueConverter<Dictionary<Guid, decimal>, byte[]> AmountsByType =
+        new(amounts => ToBytes(amounts), data => ToAmounts(data));
 
-    /// <summary>Exemptions change in place, so EF Core compares their contents, not the reference.</summary>
-    public static readonly ValueComparer<Dictionary<Guid, decimal>> ExemptionsComparer = new(
+    /// <summary>These dictionaries change in place, so EF Core compares their contents, not the reference.</summary>
+    public static readonly ValueComparer<Dictionary<Guid, decimal>> AmountsByTypeComparer = new(
         (left, right) => left!.Count == right!.Count && !left.Except(right).Any(),
-        exemptions => exemptions.Aggregate(0, (hash, pair) => HashCode.Combine(hash, pair.Key, pair.Value)),
-        exemptions => new Dictionary<Guid, decimal>(exemptions));
+        amounts => amounts.Aggregate(0, (hash, pair) => HashCode.Combine(hash, pair.Key, pair.Value)),
+        amounts => new Dictionary<Guid, decimal>(amounts));
 
     private static byte[] ToBytes(IReadOnlyList<MeterSegment> segments)
     {
@@ -46,18 +46,18 @@ internal static class StoredValues
                 decimal.Parse(row.Share, CultureInfo.InvariantCulture)))
             .ToList();
 
-    private static byte[] ToBytes(Dictionary<Guid, decimal> exemptions)
+    private static byte[] ToBytes(Dictionary<Guid, decimal> amounts)
     {
-        var rows = new ExemptionRows();
-        rows.Exemptions.AddRange(exemptions.Select(pair => new ExemptionRow
+        var rows = new AmountRows();
+        rows.Rows.AddRange(amounts.Select(pair => new AmountRow
         {
-            FeeId = ByteString.CopyFrom(pair.Key.ToByteArray()),
-            Percent = pair.Value.ToString(CultureInfo.InvariantCulture),
+            ChargeTypeId = ByteString.CopyFrom(pair.Key.ToByteArray()),
+            Amount = pair.Value.ToString(CultureInfo.InvariantCulture),
         }));
         return rows.ToByteArray();
     }
 
-    private static Dictionary<Guid, decimal> ToExemptions(byte[] data) =>
-        ExemptionRows.Parser.ParseFrom(data).Exemptions
-            .ToDictionary(row => new Guid(row.FeeId.Span), row => decimal.Parse(row.Percent, CultureInfo.InvariantCulture));
+    private static Dictionary<Guid, decimal> ToAmounts(byte[] data) =>
+        AmountRows.Parser.ParseFrom(data).Rows
+            .ToDictionary(row => new Guid(row.ChargeTypeId.Span), row => decimal.Parse(row.Amount, CultureInfo.InvariantCulture));
 }

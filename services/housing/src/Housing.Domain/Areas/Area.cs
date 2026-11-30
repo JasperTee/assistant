@@ -4,7 +4,7 @@ namespace Housing.Domain.Areas;
 public sealed class Area
 {
     private readonly List<Room> _rooms = [];
-    private readonly List<Fee> _fees = [];
+    private readonly List<ChargeType> _chargeTypes = [];
     private readonly List<Meter> _meters = [];
 
     /// <summary>Create an area with no rooms yet.</summary>
@@ -14,15 +14,13 @@ public sealed class Area
     /// <param name="address">The street address; stored, not printed on invoices.</param>
     /// <param name="collectionDay">The day of the month rent is collected, 1 to 28.</param>
     /// <param name="dueDays">Days after the invoice is issued before it is late.</param>
-    /// <param name="firstInvoice">What happens to the first part-month; a lease can override it.</param>
     public Area(
         Guid id,
         Guid ownerId,
         string name,
         string address,
         int collectionDay,
-        int dueDays,
-        FirstInvoice firstInvoice)
+        int dueDays)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
@@ -31,7 +29,6 @@ public sealed class Area
         ArgumentOutOfRangeException.ThrowIfNegative(dueDays);
         CollectionDay = collectionDay;
         DueDays = dueDays;
-        FirstInvoice = firstInvoice;
         Id = id;
         OwnerId = ownerId;
         Name = name.Trim();
@@ -50,17 +47,17 @@ public sealed class Area
     /// <summary>The street address.</summary>
     public string Address { get; }
 
-    /// <summary>The day of the month rent is collected, 1 to 28. Rent is always collected at the start of the month for that month; meters cover the month before (ADR-16).</summary>
+    /// <summary>
+    /// The day of the month rent is collected, 1 to 28. A billing period runs from this day to the day before it next month: rent and
+    /// per-room and per-person charges are paid at its start for the period ahead, meters for the usage up to then (ADR-26).
+    /// </summary>
     public int CollectionDay { get; }
 
     /// <summary>Days after the invoice is issued before it is late.</summary>
     public int DueDays { get; }
 
-    /// <summary>What happens to the first part-month when a tenant moves in mid-month; a lease can override it.</summary>
-    public FirstInvoice FirstInvoice { get; }
-
-    /// <summary>The fees this area charges, in the order they were added.</summary>
-    public IReadOnlyList<Fee> Fees => _fees.AsReadOnly();
+    /// <summary>The kinds of money this area takes, in the order they were added.</summary>
+    public IReadOnlyList<ChargeType> ChargeTypes => _chargeTypes.AsReadOnly();
 
     /// <summary>Every meter of this area, in use or retired, in the order they were added.</summary>
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
@@ -82,40 +79,40 @@ public sealed class Area
         return room;
     }
 
-    /// <summary>Add a fee this area charges; its name must be new in this area (case does not matter).</summary>
-    /// <param name="name">The name printed on invoices, such as "Điện".</param>
-    /// <param name="method">Metered, per person or per room.</param>
-    /// <param name="unitPrice">The price per unit, per person or per room.</param>
-    /// <param name="unit">The unit for a metered item, such as "kWh"; null for the others.</param>
-    /// <returns>The new fee.</returns>
-    public Fee AddFee(string name, FeeMethod method, decimal unitPrice, string? unit = null)
+    /// <summary>Add a kind of money this area takes; its name must be new in this area (case does not matter).</summary>
+    /// <param name="name">The name printed on invoices, such as "Tiền phòng" or "Điện".</param>
+    /// <param name="method">Metered, per person, per room or manual.</param>
+    /// <param name="unitPrice">The price per unit, per person or per room, or a manual charge's default; null where the method allows none.</param>
+    /// <param name="unit">The unit for a metered type, such as "kWh"; null for the others.</param>
+    /// <returns>The new charge type.</returns>
+    public ChargeType AddChargeType(string name, ChargeMethod method, decimal? unitPrice, string? unit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (_fees.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
+        if (_chargeTypes.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvoiceException(InvoiceException.DuplicateFee);
+            throw new InvoiceException(InvoiceException.DuplicateChargeType);
         }
 
-        var item = new Fee(Guid.CreateVersion7(), name, method, unitPrice, unit);
-        _fees.Add(item);
+        var item = new ChargeType(Guid.CreateVersion7(), name, method, unitPrice, unit);
+        _chargeTypes.Add(item);
         return item;
     }
 
-    /// <summary>Install a meter for a metered fee; attach it to one room, or to several for a shared meter.</summary>
-    /// <param name="feeId">The metered item it measures.</param>
+    /// <summary>Install a meter for a metered charge type; attach it to one room, or to several for a shared meter.</summary>
+    /// <param name="chargeTypeId">The metered item it measures.</param>
     /// <param name="installedOn">The day it was installed; its first reading.</param>
     /// <param name="startValue">The number on the meter when installed.</param>
     /// <param name="splitMode">How usage is split if several rooms share it.</param>
     /// <returns>The new meter.</returns>
-    public Meter AddMeter(Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
+    public Meter AddMeter(Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
     {
-        var item = GetFee(feeId);
-        if (item.Method != FeeMethod.Metered)
+        var item = GetChargeType(chargeTypeId);
+        if (item.Method != ChargeMethod.Metered)
         {
-            throw new InvoiceException(InvoiceException.FeeNotMetered);
+            throw new InvoiceException(InvoiceException.ChargeTypeNotMetered);
         }
 
-        var meter = new Meter(Guid.CreateVersion7(), feeId, installedOn, startValue, splitMode);
+        var meter = new Meter(Guid.CreateVersion7(), chargeTypeId, installedOn, startValue, splitMode);
         _meters.Add(meter);
         return meter;
     }
@@ -134,8 +131,8 @@ public sealed class Area
         var oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
         oldMeter.Retire(replacedOn, oldFinalValue);
-        var newMeter = AddMeter(oldMeter.FeeId, replacedOn, newStartValue, oldMeter.SplitMode);
-        foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.FeeId) == oldMeter))
+        var newMeter = AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue, oldMeter.SplitMode);
+        foreach (var room in _rooms.Where(room => room.CurrentMeter(oldMeter.ChargeTypeId) == oldMeter))
         {
             room.AttachMeter(newMeter);
         }
@@ -143,6 +140,6 @@ public sealed class Area
         return newMeter;
     }
 
-    internal Fee GetFee(Guid feeId) =>
-        _fees.Find(item => item.Id == feeId) ?? throw new InvoiceException(InvoiceException.FeeNotFound);
+    internal ChargeType GetChargeType(Guid chargeTypeId) =>
+        _chargeTypes.Find(item => item.Id == chargeTypeId) ?? throw new InvoiceException(InvoiceException.ChargeTypeNotFound);
 }

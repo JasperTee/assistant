@@ -73,13 +73,6 @@ public class LeaseTests
     }
 
     [Fact]
-    public void Lease_NoMoveInDay_MovesInOnTheStartDay()
-    {
-        Assert.Equal(Jan1, Fake.Lease(Jan1).MovedInOn);
-        Assert.Equal(new DateOnly(2026, 1, 4), Fake.Lease(Jan1, movedInOn: new DateOnly(2026, 1, 4)).MovedInOn);
-    }
-
-    [Fact]
     public void SignLease_AfterRenewal_OldEndedNewCurrent()
     {
         var room = Fake.Area().AddRoom("Room 1");

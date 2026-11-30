@@ -7,10 +7,19 @@ internal static class Fake
 
     public static readonly LeaseParty Renter = new("Tenant A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
 
-    public static Area Area(FirstInvoice firstInvoice = FirstInvoice.IssueAtOnce) =>
-        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, firstInvoice);
+    public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
     public static ContactDetail Contact(string phone = "0900000000") => new(Guid.CreateVersion7(), phone);
+
+    // a room with its own rent, through the area's per-room "Rent" charge type
+    public static (Room Room, ChargeType Rent) RentedRoom(decimal rent = 3_000_000m)
+    {
+        var area = Area();
+        var rentType = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        var room = area.AddRoom("Room 1");
+        room.SetPrice(rentType.Id, rent);
+        return (room, rentType);
+    }
 
     public static Owner Owner() => new(Guid.CreateVersion7(), "Owner A", Contact("0900000001"));
 
@@ -25,14 +34,14 @@ internal static class Fake
         return tenant;
     }
 
-    public static Lease Lease(DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m, DateOnly? movedInOn = null) =>
+    public static Lease Lease(DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m) =>
         new(Guid.CreateVersion7(), "HD-TEST-001", startOn, Landlord, Renter, "Room 1, 1 Test Street",
-            startOn, contractEndOn ?? startOn.AddYears(1).AddDays(-1), rent, 3_000_000m, movedInOn: movedInOn);
+            startOn, contractEndOn ?? startOn.AddYears(1).AddDays(-1), rent, 3_000_000m);
 
     // the owner signs a lease for the room with one tenant
-    public static Lease Sign(Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m, DateOnly? movedInOn = null)
+    public static Lease Sign(Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
     {
-        var lease = Lease(startOn, contractEndOn, rent, movedInOn);
+        var lease = Lease(startOn, contractEndOn, rent);
         Owner().SignLease(room, [Tenant()], lease);
         return lease;
     }

@@ -27,8 +27,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     /// <summary>Every document: ID cards, residence registrations, contact details and leases.</summary>
     public DbSet<Document> Documents => Set<Document>();
 
-    /// <summary>Every area's fees.</summary>
-    public DbSet<Fee> Fees => Set<Fee>();
+    /// <summary>Every area's charge types.</summary>
+    public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
 
     /// <summary>Every area's meters, in use or retired.</summary>
     public DbSet<Meter> Meters => Set<Meter>();
@@ -37,7 +37,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
     /// <summary>Every charge item, whatever its status (ADR-21).</summary>
-    public DbSet<ChargeItem> ChargeItems => Set<ChargeItem>();
+    public DbSet<Charge> Charges => Set<Charge>();
 
     /// <summary>The audit log: one line per command that changed data.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -82,7 +82,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     {
         Type[] entities = [typeof(Area), typeof(Room), typeof(Person), typeof(Owner), typeof(Tenant), typeof(Document),
             typeof(IdentityCard), typeof(ResidenceRegistration), typeof(ContactDetail), typeof(Lease), typeof(DocumentFile),
-            typeof(Fee), typeof(Meter), typeof(Invoice), typeof(ChargeItem)];
+            typeof(ChargeType), typeof(Meter), typeof(Invoice), typeof(Charge)];
         foreach (var type in entities)
         {
             var entity = model.Entity(type);
@@ -113,7 +113,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             area.HasIndex(item => new { item.OwnerId, item.Name }).IsUnique();
             area.HasOne<Owner>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
-            area.HasMany(item => item.Fees).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
+            area.HasMany(item => item.ChargeTypes).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.Meters).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -124,10 +124,12 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
             room.PrimitiveCollection<List<Guid>>("_meterIds").HasColumnName("meter_ids");
             room.Property<Dictionary<Guid, decimal>>("_exemptions").HasColumnName("exemptions")
-                .HasConversion(StoredValues.Exemptions, StoredValues.ExemptionsComparer);
+                .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
+            room.Property<Dictionary<Guid, decimal>>("_prices").HasColumnName("prices")
+                .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.HasMany(item => item.Leases).WithOne().HasForeignKey(lease => lease.RoomId);
             room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);
-            room.HasMany<ChargeItem>("_charges").WithOne().HasForeignKey("RoomId");
+            room.HasMany<Charge>("_charges").WithOne().HasForeignKey("RoomId");
             // EF Core deletes a replaced draft it has loaded; the database itself refuses to delete a room's invoices
             room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
                 .OnDelete(DeleteBehavior.ClientCascade);
@@ -135,6 +137,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.Ignore(item => item.Tab);
             room.Ignore(item => item.CurrentLease);
             room.Ignore(item => item.Exemptions);
+            room.Ignore(item => item.Prices);
         });
     }
 
@@ -228,17 +231,17 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
 
     private static void MapInvoices(ModelBuilder model)
     {
-        model.Entity<Fee>(fee =>
+        model.Entity<ChargeType>(type =>
         {
-            fee.ToTable("fees");
-            fee.Property(item => item.Name).HasColumnType("citext");
-            fee.HasIndex("AreaId", nameof(Fee.Name)).IsUnique();
+            type.ToTable("charge_types");
+            type.Property(item => item.Name).HasColumnType("citext");
+            type.HasIndex("AreaId", nameof(ChargeType.Name)).IsUnique();
         });
 
         model.Entity<Meter>(meter =>
         {
             meter.ToTable("meters");
-            meter.HasOne<Fee>().WithMany().HasForeignKey(item => item.FeeId).OnDelete(DeleteBehavior.Restrict);
+            meter.HasOne<ChargeType>().WithMany().HasForeignKey(item => item.ChargeTypeId).OnDelete(DeleteBehavior.Restrict);
             meter.OwnsMany(item => item.Readings, reading =>
             {
                 reading.ToTable("meter_readings");
@@ -250,7 +253,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         {
             invoice.ToTable("invoices");
             invoice.Property<int>("_dueDays").HasColumnName("due_days");
-            invoice.HasOne<Lease>().WithMany().HasForeignKey(item => item.LeaseId).OnDelete(DeleteBehavior.Restrict);
             invoice.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.InvoiceId).OnDelete(DeleteBehavior.Cascade);
             invoice.OwnsMany(item => item.Payments, payment =>
             {
@@ -261,10 +263,10 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             });
         });
 
-        model.Entity<ChargeItem>(item =>
+        model.Entity<Charge>(item =>
         {
-            item.ToTable("charge_items");
-            item.HasOne<Fee>().WithMany().HasForeignKey(charge => charge.FeeId).OnDelete(DeleteBehavior.Restrict);
+            item.ToTable("charges");
+            item.HasOne<ChargeType>().WithMany().HasForeignKey(charge => charge.ChargeTypeId).OnDelete(DeleteBehavior.Restrict);
             item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!);
         });
     }

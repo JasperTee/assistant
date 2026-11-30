@@ -7,21 +7,27 @@ namespace Housing.Infrastructure.Tests;
 public class DatabaseTests(PostgresFixture postgres)
 {
     private static readonly DateOnly Nov1 = new(2026, 11, 1);
+    private static readonly DateOnly MoveInDay = new(2026, 11, 20); // half of the period 5/11 to 4/12
 
     // 23001: refused by ON DELETE RESTRICT; 23503: refused by a foreign key with no action
     private static readonly string[] Refusals = ["23001", "23503"];
 
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);
 
-    // a let room with a shared meter, an issued and part-paid November, a December draft with an owner's item on it
+    // a room let on 20/11 with a shared meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
     private async Task<Saved> SaveAMonthAsync()
     {
         var owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), "0900000001", "owner@example.com"));
-        var area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce);
+        var area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
+        var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        var deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+        var penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
         var room = area.AddRoom("Room 1");
         var neighbour = area.AddRoom("Room 2");
-        var electricity = area.AddFee("Electricity", FeeMethod.Metered, 3_500m, "kWh");
-        var trash = area.AddFee("Trash", FeeMethod.PerRoom, 20_000m);
+        room.SetPrice(rent.Id, 3_000_000m);
+        neighbour.SetPrice(rent.Id, 3_000_000m);
+        var electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        var trash = area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
         var meter = area.AddMeter(electricity.Id, Nov1, 100, SplitMode.ByResidents);
         room.AttachMeter(meter);
         neighbour.AttachMeter(meter);
@@ -44,12 +50,14 @@ public class DatabaseTests(PostgresFixture postgres)
         tenant.MoveIn(room);
         neighbourTenant.MoveIn(neighbour);
 
-        var november = room.CreateInvoice(lease, 2026, 11);
-        november.Issue("2026-11-001", new DateOnly(2026, 11, 5));
-        november.Pay(1_000_000m, new DateOnly(2026, 11, 8));
-        meter.Record(new DateOnly(2026, 11, 30), 180);
-        room.AddCharge("Late payment", 50_000m, new DateOnly(2026, 11, 20), "3 days late");
-        var december = room.CreateInvoice(lease, 2026, 12);
+        meter.Record(MoveInDay, 110);
+        room.AddCharge(deposit.Id, 3_000_000m, MoveInDay);
+        var november = room.CreateInvoice(2026, 11, MoveInDay);
+        november.Issue("2026-11-001", MoveInDay);
+        november.Pay(1_000_000m, MoveInDay);
+        meter.Record(new DateOnly(2026, 12, 4), 190);
+        room.AddCharge(penalty.Id, 50_000m, new DateOnly(2026, 11, 28), "3 days late");
+        var december = room.CreateInvoice(2026, 12);
 
         await using var db = postgres.NewDb();
         db.AddRange(owner, tenant, neighbourTenant, area);
@@ -62,8 +70,8 @@ public class DatabaseTests(PostgresFixture postgres)
         return new Saved(owner.Id, area.Id, room.Id, tenant.Id, lease.Id, meter.Id, december.Id, december.Total);
     }
 
-    // what CreateInvoice needs: the area's fees and meters, the room with its leases, residents, open items and the lease's
-    // invoices, and the rooms sharing its meters with their residents
+    // what CreateInvoice needs: the area's charge types and meters, the room with its residents, open items and invoices, and the rooms
+    // sharing its meters with their residents
     private static async Task<Room> LoadForInvoiceAsync(HousingDbContext db, Guid roomId)
     {
         var room = await db.Rooms
@@ -73,7 +81,7 @@ public class DatabaseTests(PostgresFixture postgres)
             .Include("_charges")
             .SingleAsync(item => item.Id == roomId);
         var areaId = db.Entry(room).Property<Guid>("AreaId").CurrentValue;
-        await db.Areas.Include(area => area.Fees).Include(area => area.Meters).Where(area => area.Id == areaId).LoadAsync();
+        await db.Areas.Include(area => area.ChargeTypes).Include(area => area.Meters).Where(area => area.Id == areaId).LoadAsync();
         var meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
         await db.Rooms.Include(item => item.Residents)
             .Where(item => EF.Property<List<Guid>>(item, "_meterIds").Any(id => meterIds.Contains(id)))
@@ -95,9 +103,10 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Equal("Tenant A", Assert.Single(room.Residents).Name);
         Assert.Equal(50m, room.Exemptions.Values.Single());
         Assert.Equal(saved.MeterId, Assert.Single(room.Meters).Id);
-        Assert.Equal(2, room.Meters[0].Readings.Count);
+        Assert.Equal(3, room.Meters[0].Readings.Count);
         Assert.Equal("Late payment", Assert.Single(room.Tab).Name);
-        Assert.Equal(2_010_000m, room.Owed);
+        Assert.Equal(3_505_000m, room.Owed);           // half a period of rent (1,500,000) and trash (5,000) + deposit - 1,000,000 paid
+        Assert.Equal(3_000_000m, room.Prices.Values.Single());
         var draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
         Assert.Equal(saved.DraftTotal, draft.Total);
         var electricity = draft.Items.Single(item => item.Unit == "kWh");
@@ -113,7 +122,7 @@ public class DatabaseTests(PostgresFixture postgres)
         await using (var db = postgres.NewDb())
         {
             var room = await LoadForInvoiceAsync(db, saved.RoomId);
-            var draft = room.CreateInvoice(room.Leases.Single(), 2026, 12);
+            var draft = room.CreateInvoice(2026, 12);
             await db.SaveChangesAsync();
             Assert.Equal(saved.DraftTotal, draft.Total);
         }
@@ -122,9 +131,10 @@ public class DatabaseTests(PostgresFixture postgres)
         var invoices = await check.Invoices.Include(invoice => invoice.Items).Where(invoice => invoice.RoomId == saved.RoomId).ToListAsync();
         Assert.Equal(2, invoices.Count);
         Assert.DoesNotContain(invoices, invoice => invoice.Id == saved.DraftId);
-        var items = await check.ChargeItems.Where(item => EF.Property<Guid?>(item, "RoomId") == saved.RoomId).ToListAsync();
-        Assert.Equal(ChargeItemStatus.Draft, Assert.Single(items).Status);
-        Assert.Equal(0, await check.ChargeItems.CountAsync(item => item.InvoiceId == saved.DraftId));
+        var items = await check.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == saved.RoomId).ToListAsync();
+        Assert.Equal(ChargeStatus.Issued, items.Single(item => item.Name == "Deposit").Status);
+        Assert.Equal(ChargeStatus.Draft, items.Single(item => item.Name == "Late payment").Status);
+        Assert.Equal(0, await check.Charges.CountAsync(item => item.InvoiceId == saved.DraftId));
     }
 
     [Fact]
@@ -168,7 +178,7 @@ public class DatabaseTests(PostgresFixture postgres)
     public async Task Save_AreaOfAnOwnerWhoDoesNotExist_IsRefusedByTheDatabase()
     {
         await using var db = postgres.NewDb();
-        db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Area X", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce));
+        db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Area X", "1 Test Street", 5, 7));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

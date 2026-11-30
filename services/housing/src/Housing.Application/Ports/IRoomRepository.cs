@@ -1,7 +1,7 @@
 namespace Housing.Application.Ports;
 
 /// <summary>
-/// An owner's rooms. A room comes with its area (fees and meters) and its leases; the <c>Load…</c> methods add what one command
+/// An owner's rooms. A room comes with its area (charge types and meters) and its leases; the <c>Load…</c> methods add what one command
 /// needs on top, so a command never loads more than it uses (ADR-23).
 /// </summary>
 public interface IRoomRepository
@@ -27,14 +27,13 @@ public interface IRoomRepository
     Task LoadTabAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Load what <see cref="Room.CreateInvoice"/> needs for a lease: the room's residents and tab, the lease's invoices with their
-    /// items and payments, and the rooms sharing the room's meters with their residents.
+    /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, its invoices that are not voided (with their
+    /// items and payments), and the rooms sharing its meters with their residents.
     /// </summary>
     /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
-    /// <param name="lease">The lease the invoice is for.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when everything is loaded.</returns>
-    Task LoadForInvoiceAsync(Room room, Lease lease, CancellationToken cancellationToken);
+    Task LoadForInvoiceAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>Load the rooms of the area that have ever used a meter, so <see cref="Area.ReplaceMeter"/> can re-point them.</summary>
     /// <param name="area">An area found with <see cref="IAreaRepository"/>.</param>

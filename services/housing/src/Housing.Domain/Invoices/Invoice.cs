@@ -1,17 +1,18 @@
 namespace Housing.Domain.Invoices;
 
 /// <summary>
-/// A monthly invoice for one lease of one room: a list of charge items (ADR-18, ADR-21). Made as a draft; issued after the owner
-/// confirms, which takes its items off the room's tab; never changed after that. Payments are tracked here.
+/// An invoice for one billing period of one room, from the area's collection day to the day before the next one: a list of charge
+/// items (ADR-18, ADR-21, ADR-26). Made as a draft; issued after the owner confirms, which takes its items off the room's tab; never
+/// changed after that. Payments are tracked here.
 /// </summary>
 public sealed class Invoice
 {
     private readonly List<Payment> _payments = [];
-    private readonly List<ChargeItem> _items = [];
+    private readonly List<Charge> _items = [];
     private readonly int _dueDays;
 
-    internal Invoice(Room room, Guid id, Guid leaseId, int year, int month, int dueDays, List<ChargeItem> items)
-        : this(id, room.Id, leaseId, year, month, dueDays)
+    internal Invoice(Room room, Guid id, int year, int month, int dueDays, List<Charge> items)
+        : this(id, room.Id, year, month, dueDays)
     {
         _items = items;
         foreach (var item in items)
@@ -21,11 +22,10 @@ public sealed class Invoice
     }
 
     // for EF Core, which loads the items and the payments
-    private Invoice(Guid id, Guid roomId, Guid leaseId, int year, int month, int dueDays)
+    private Invoice(Guid id, Guid roomId, int year, int month, int dueDays)
     {
         Id = id;
         RoomId = roomId;
-        LeaseId = leaseId;
         Year = year;
         Month = month;
         _dueDays = dueDays;
@@ -37,20 +37,18 @@ public sealed class Invoice
     /// <summary>The room it bills.</summary>
     public Guid RoomId { get; }
 
-    /// <summary>The lease it bills.</summary>
-    public Guid LeaseId { get; }
 
-    /// <summary>The year of the invoice month.</summary>
+    /// <summary>The year the period starts in.</summary>
     public int Year { get; }
 
-    /// <summary>The invoice month, 1 to 12.</summary>
+    /// <summary>The month the period starts in, 1 to 12.</summary>
     public int Month { get; }
 
     /// <summary>Draft, issued or voided.</summary>
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Draft;
 
-    /// <summary>The charge items: rent and fees by month, metered fees, then the owner's items.</summary>
-    public IReadOnlyList<ChargeItem> Items => _items.AsReadOnly();
+    /// <summary>The charges: per-room and per-person charges, metered usage, then the owner's charges from the tab.</summary>
+    public IReadOnlyList<Charge> Items => _items.AsReadOnly();
 
     /// <summary>The sum of the items.</summary>
     public decimal Total => _items.Sum(item => item.Amount);
@@ -152,16 +150,16 @@ public sealed class Invoice
         return payment;
     }
 
-    internal void RemoveItem(ChargeItem item)
+    internal void RemoveItem(Charge item)
     {
         _items.Remove(item);
         item.TakeOffDraft();
     }
 
-    // a replaced draft gives the owner's items back to the tab; its rent and fee items are dropped with it
+    // a replaced draft gives the owner's charges back to the tab; the charges it worked out are dropped with it
     internal void Discard()
     {
-        foreach (var item in _items.Where(item => item.FeeId is null && item.CoversMonth is null).ToList())
+        foreach (var item in _items.Where(item => item.AddedOn is not null).ToList())
         {
             item.TakeOffDraft();
             _items.Remove(item);

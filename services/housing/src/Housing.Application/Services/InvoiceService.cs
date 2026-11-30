@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Housing.Application.Services;
 
-/// <summary>Use cases for fees, meters, invoices and payments (<see cref="InvoiceException"/>). One action per method: one invoice for one room (ADR-18).</summary>
+/// <summary>Use cases for charge types, meters, invoices and payments (<see cref="InvoiceException"/>). One action per method: one invoice for one room (ADR-18).</summary>
 /// <param name="areas">The owner's areas.</param>
 /// <param name="rooms">The owner's rooms.</param>
 /// <param name="invoices">The owner's invoices.</param>
@@ -17,65 +17,66 @@ public sealed class InvoiceService(
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
-    /// <summary>Add a fee to one of the owner's areas; its name must be new in the area.</summary>
+    /// <summary>Add a kind of money to one of the owner's areas, such as electricity or internet; its name must be new in the area (ADR-27).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area.</param>
     /// <param name="name">The name printed on invoices, such as "Điện".</param>
-    /// <param name="method">Metered, per person or per room.</param>
-    /// <param name="unitPrice">The price per unit, per person or per room.</param>
-    /// <param name="unit">The unit of a metered fee, such as "kWh"; null for the others.</param>
+    /// <param name="method">Metered, per person, per room or manual.</param>
+    /// <param name="unitPrice">The area's price, or a manual charge's default; null where the method allows none.</param>
+    /// <param name="unit">The unit of a metered type, such as "kWh"; null for the others.</param>
     /// <param name="cancellationToken">Stops the command.</param>
-    /// <returns>The new fee.</returns>
-    public async Task<Fee> AddFeeAsync(
-        Guid ownerId, Guid areaId, string name, FeeMethod method, decimal unitPrice, string? unit, CancellationToken cancellationToken)
+    /// <returns>The new charge type.</returns>
+    public async Task<ChargeType> AddChargeTypeAsync(
+        Guid ownerId, Guid areaId, string name, ChargeMethod method, decimal? unitPrice, string? unit, CancellationToken cancellationToken)
     {
         var area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
-        var fee = area.AddFee(name, method, unitPrice, unit);
-        await SaveAsync(ownerId, fee.Id, cancellationToken);
-        return fee;
+        var type = area.AddChargeType(name, method, unitPrice, unit);
+        await SaveAsync(ownerId, type.Id, cancellationToken);
+        return type;
     }
 
-    /// <summary>Change the price of one of the owner's fees; invoices already made keep their price.</summary>
+    /// <summary>Change the area's price of one of the owner's charge types; invoices already made keep their price.</summary>
     /// <param name="ownerId">The owner.</param>
-    /// <param name="feeId">The fee.</param>
-    /// <param name="unitPrice">The new price.</param>
+    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="unitPrice">The new price, or null where the method allows none.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>A task that completes when the change is saved.</returns>
-    public async Task ChangeFeePriceAsync(Guid ownerId, Guid feeId, decimal unitPrice, CancellationToken cancellationToken)
+    public async Task ChangePriceAsync(Guid ownerId, Guid chargeTypeId, decimal? unitPrice, CancellationToken cancellationToken)
     {
-        var area = await areas.FindByFeeAsync(ownerId, feeId, cancellationToken) ?? throw new InvoiceException(InvoiceException.FeeNotFound);
-        area.Fees.Single(fee => fee.Id == feeId).ChangePrice(unitPrice);
-        await SaveAsync(ownerId, feeId, cancellationToken);
+        var area = await areas.FindByChargeTypeAsync(ownerId, chargeTypeId, cancellationToken)
+            ?? throw new InvoiceException(InvoiceException.ChargeTypeNotFound);
+        area.ChargeTypes.Single(type => type.Id == chargeTypeId).ChangePrice(unitPrice);
+        await SaveAsync(ownerId, chargeTypeId, cancellationToken);
     }
 
-    /// <summary>Exempt one of the owner's rooms from a fee of its area, fully (100) or partly; 0 removes the exemption.</summary>
+    /// <summary>Exempt one of the owner's rooms from a charge type of its area, fully (100) or partly; 0 removes the exemption.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
-    /// <param name="feeId">The fee.</param>
+    /// <param name="chargeTypeId">The charge type.</param>
     /// <param name="percent">0 to 100.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>A task that completes when the exemption is saved.</returns>
-    public async Task ExemptAsync(Guid ownerId, Guid roomId, Guid feeId, decimal percent, CancellationToken cancellationToken)
+    public async Task ExemptAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal percent, CancellationToken cancellationToken)
     {
         var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        room.Exempt(feeId, percent);
+        room.Exempt(chargeTypeId, percent);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
-    /// <summary>Install a meter for a metered fee of one of the owner's areas.</summary>
+    /// <summary>Install a meter for a metered charge type of one of the owner's areas.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area.</param>
-    /// <param name="feeId">The metered fee it measures.</param>
+    /// <param name="chargeTypeId">The metered charge type it measures.</param>
     /// <param name="installedOn">The day it was installed; its first reading.</param>
     /// <param name="startValue">The number on the meter when installed.</param>
     /// <param name="splitMode">How usage is split if several rooms share it.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new meter.</returns>
     public async Task<Meter> AddMeterAsync(
-        Guid ownerId, Guid areaId, Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode, CancellationToken cancellationToken)
+        Guid ownerId, Guid areaId, Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode, CancellationToken cancellationToken)
     {
         var area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
-        var meter = area.AddMeter(feeId, installedOn, startValue, splitMode);
+        var meter = area.AddMeter(chargeTypeId, installedOn, startValue, splitMode);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
         return meter;
     }
@@ -128,21 +129,24 @@ public sealed class InvoiceService(
     }
 
     /// <summary>
-    /// Make a draft invoice for one of the owner's rooms and a month, for the room's newest lease: the one in force, or the one just
-    /// ended for the final invoice. A new draft for the same month replaces the old one.
+    /// Make a draft invoice for one billing period of one of the owner's rooms (ADR-26): per-room and per-person charges for the period ahead,
+    /// usage since the last issued reading, and everything waiting on the tab. On a move-in invoice, they run from the move-in day and
+    /// usage starts from that day's reading. Made again for a period already issued, it bills only new usage and the tab (a final
+    /// invoice). A new draft for the same period replaces the old one.
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
-    /// <param name="year">The invoice year.</param>
-    /// <param name="month">The invoice month, 1 to 12.</param>
+    /// <param name="year">The year the period starts in.</param>
+    /// <param name="month">The month the period starts in, 1 to 12.</param>
+    /// <param name="movedInOn">For a move-in invoice, the move-in day inside the period; null otherwise.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The draft.</returns>
-    public async Task<Invoice> CreateInvoiceAsync(Guid ownerId, Guid roomId, int year, int month, CancellationToken cancellationToken)
+    public async Task<Invoice> CreateInvoiceAsync(
+        Guid ownerId, Guid roomId, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
     {
         var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        var lease = room.Leases.MaxBy(item => item.MovedInOn) ?? throw new RoomException(RoomException.RoomNeverLet);
-        await rooms.LoadForInvoiceAsync(room, lease, cancellationToken);
-        var invoice = room.CreateInvoice(lease, year, month);
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        var invoice = room.CreateInvoice(year, month, movedInOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
     }
