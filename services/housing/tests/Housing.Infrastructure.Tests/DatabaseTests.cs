@@ -8,6 +8,9 @@ public class DatabaseTests(PostgresFixture postgres)
 {
     private static readonly DateOnly Nov1 = new(2026, 11, 1);
 
+    // 23001: refused by ON DELETE RESTRICT; 23503: refused by a foreign key with no action
+    private static readonly string[] Refusals = ["23001", "23503"];
+
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);
 
     // a let room with a shared meter, an issued and part-paid November, a December draft with an owner's item on it
@@ -50,6 +53,11 @@ public class DatabaseTests(PostgresFixture postgres)
 
         await using var db = postgres.NewDb();
         db.AddRange(owner, tenant, neighbourTenant, area);
+        foreach (var person in new Person[] { owner, tenant, neighbourTenant })
+        {
+            db.Entry(person).Property("OwnerId").CurrentValue = owner.Id;
+        }
+
         await db.SaveChangesAsync();
         return new Saved(owner.Id, area.Id, room.Id, tenant.Id, lease.Id, meter.Id, december.Id, december.Total);
     }
@@ -135,6 +143,34 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Equal("000000000001", tenant.Documents.OfType<IdentityCard>().Single().Number);
         Assert.Equal("/data/docs/card.jpg", tenant.Documents.OfType<IdentityCard>().Single().Files.Single().Locations.Single().Path);
         Assert.Equal(3, tenant.Documents.Count);
+    }
+
+    [Fact]
+    public async Task Delete_OwnerAreaOrRoomWithData_IsRefusedByTheDatabase()
+    {
+        var saved = await SaveAMonthAsync();
+
+        await using var db = postgres.NewDb();
+        Func<Task>[] deletes =
+        [
+            () => db.Database.ExecuteSqlAsync($"DELETE FROM people WHERE id = {saved.OwnerId}"),
+            () => db.Database.ExecuteSqlAsync($"DELETE FROM areas WHERE id = {saved.AreaId}"),
+            () => db.Database.ExecuteSqlAsync($"DELETE FROM rooms WHERE id = {saved.RoomId}"),
+        ];
+        foreach (var delete in deletes)
+        {
+            var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(delete);
+            Assert.Contains(refused.SqlState, Refusals);
+        }
+    }
+
+    [Fact]
+    public async Task Save_AreaOfAnOwnerWhoDoesNotExist_IsRefusedByTheDatabase()
+    {
+        await using var db = postgres.NewDb();
+        db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Area X", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 
     [Fact]

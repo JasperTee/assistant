@@ -28,6 +28,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
 | [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
 | [24](#adr-24--use-cases-and-their-ports) | Use cases and their ports | 2026-11-30 |
+| [25](#adr-25--the-database-protects-its-data) | The database protects its data | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -309,7 +310,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:**
   - **Rings (Clean Architecture, ADR-05):** only Infrastructure knows the database: `HousingDbContext` (EF Core, PostgreSQL) lives there. The Application ring references only the domain. It declares its ports, one repository per thing a command starts from and a unit of work that saves, and Infrastructure implements them with LINQ that loads only what the command needs; EF Core links what it loads to the objects already loaded. The ports come with the use cases.
   - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its leases, residents, open items and the lease's invoices, the area's fees and meters, and the rooms sharing its meters; `ReplaceMeter` loads the rooms using the old meter.
-  - **Tables:** `areas`, `rooms`, `fees`, `meters` + `meter_readings`, `people` (owners and tenants, `kind`), `documents` + one table per kind (`identity_cards`, `residence_registrations`, `contact_details`, `leases`) + `person_documents` + `document_files` + `file_locations`, `invoices` + `payments`, `charge_items`.
+  - **Tables** (protected by ADR-25): `areas`, `rooms`, `fees`, `meters` + `meter_readings`, `people` (owners and tenants, `kind`), `documents` + one table per kind (`identity_cards`, `residence_registrations`, `contact_details`, `leases`) + `person_documents` + `document_files` + `file_locations`, `invoices` + `payments`, `charge_items`.
   - **Charge items:** one table. The owner's items keep their room (`room_id`) whatever their status, and `Room.Tab` shows those on the tab or on a draft. Items on an invoice have `invoice_id`. A replaced draft is deleted with its rent and fee items, and its owner's items go back on the tab.
   - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. A room's meters are a `uuid[]` in the order they were attached. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
   - **Encryption:** personal fields are `bytea`, encrypted with AES-256-GCM and a new nonce per value; the key comes from secrets. Encrypted fields cannot be searched in SQL: the app loads the owner's people and compares in memory.
@@ -337,3 +338,16 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Tests:**
     - `Housing.Application.Tests` checks the use cases with fake ports (NSubstitute).
     - `Housing.Infrastructure.Tests` runs the use cases on PostgreSQL, each command in its own context.
+
+## ADR-25 — The database protects its data
+
+- **Context:** a review of the database found that deleting an area deleted its rooms, invoices and payments with it, and that an area or a tenant could point to an owner who does not exist. The Application ring checks these things first, but the database is the last guard against a new command that forgets a check, or a manual fix in SQL.
+- **Chosen:**
+  - **No cascade over business data.** An owner, an area, a room, a fee or a lease that other rows depend on cannot be deleted (`RESTRICT` or no action). Only pieces that mean nothing alone go with their parent:
+    - a meter's readings;
+    - a file's copies;
+    - a document's files;
+    - the lines of a replaced draft, which EF Core deletes because the command loaded them.
+  - **Owner foreign keys:** `areas.owner_id` and `people.owner_id` point to `people`. An owner's own row points to itself.
+  - **Lease parties and the deposit return** are complex values in the lease's row (`ComplexProperty`), not owned entities, so the lease table has one foreign key to `documents`, not two.
+  - **Invoice numbers stay counted, not constrained:** with one owner and one bot, two invoices are almost never issued at the same moment. A unique number per owner can come later with an `owner_id` on invoices.

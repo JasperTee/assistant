@@ -7,6 +7,8 @@ namespace Housing.Infrastructure.Database;
 /// <summary>
 /// The one housing database, in PostgreSQL (ADR-04, ADR-23): snake_case tables and columns, enums as text, names unique without
 /// regard to case (citext), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
+/// Business data is never deleted by a cascade: a row that others depend on cannot be deleted; only pieces that mean nothing alone
+/// (readings, file copies, a replaced draft's lines) go with their parent (ADR-25).
 /// Only Infrastructure sees it; the Application ring reaches the data through its own ports.
 /// </summary>
 /// <param name="options">Options made with <see cref="Configure"/>.</param>
@@ -109,9 +111,10 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             area.ToTable("areas");
             area.Property(item => item.Name).HasColumnType("citext");
             area.HasIndex(item => new { item.OwnerId, item.Name }).IsUnique();
-            area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired();
-            area.HasMany(item => item.Fees).WithOne().HasForeignKey("AreaId").IsRequired();
-            area.HasMany(item => item.Meters).WithOne().HasForeignKey("AreaId").IsRequired();
+            area.HasOne<Owner>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
+            area.HasMany(item => item.Fees).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
+            area.HasMany(item => item.Meters).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
         });
 
         model.Entity<Room>(room =>
@@ -125,7 +128,9 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.HasMany(item => item.Leases).WithOne().HasForeignKey(lease => lease.RoomId);
             room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);
             room.HasMany<ChargeItem>("_charges").WithOne().HasForeignKey("RoomId");
-            room.HasMany(item => item.Invoices).WithOne("_room").HasForeignKey(invoice => invoice.RoomId).IsRequired();
+            // EF Core deletes a replaced draft it has loaded; the database itself refuses to delete a room's invoices
+            room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
+                .OnDelete(DeleteBehavior.ClientCascade);
             room.Ignore(item => item.Meters);
             room.Ignore(item => item.Tab);
             room.Ignore(item => item.CurrentLease);
@@ -143,11 +148,11 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
 
             // the owner a person belongs to: a tenant's owner, or an owner's own id; every query filters on it
             person.Property<Guid>("OwnerId");
-            person.HasIndex("OwnerId");
+            person.HasOne<Owner>().WithMany().HasForeignKey("OwnerId").OnDelete(DeleteBehavior.Restrict);
             person.HasMany(item => item.Documents).WithMany("_holders").UsingEntity(
                 "person_documents",
                 document => document.HasOne(typeof(Document)).WithMany().HasForeignKey("DocumentId"),
-                holder => holder.HasOne(typeof(Person)).WithMany().HasForeignKey("PersonId"));
+                holder => holder.HasOne(typeof(Person)).WithMany().HasForeignKey("PersonId").OnDelete(DeleteBehavior.Restrict));
         });
     }
 
@@ -205,15 +210,14 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Lease>(lease =>
         {
             lease.ToTable("leases");
-            lease.OwnsOne(item => item.Landlord, MapParty);
-            lease.OwnsOne(item => item.Renter, MapParty);
-            lease.Navigation(item => item.Landlord).IsRequired();
-            lease.Navigation(item => item.Renter).IsRequired();
-            lease.OwnsOne(item => item.DepositReturn);
+            // the parties and the deposit return are values in the lease's row, not rows of their own
+            lease.ComplexProperty(item => item.Landlord, MapParty);
+            lease.ComplexProperty(item => item.Renter, MapParty);
+            lease.ComplexProperty(item => item.DepositReturn);
         });
     }
 
-    private void MapParty(OwnedNavigationBuilder<Lease, LeaseParty> party)
+    private void MapParty(ComplexPropertyBuilder<LeaseParty> party)
     {
         party.Property(item => item.Name).HasConversion(cipher.Text);
         party.Property(item => item.IdentityNumber).HasConversion(cipher.Text);

@@ -9,12 +9,10 @@ public sealed class Invoice
     private readonly List<Payment> _payments = [];
     private readonly List<ChargeItem> _items = [];
     private readonly int _dueDays;
-    private Room _room;
 
     internal Invoice(Room room, Guid id, Guid leaseId, int year, int month, int dueDays, List<ChargeItem> items)
         : this(id, room.Id, leaseId, year, month, dueDays)
     {
-        _room = room;
         _items = items;
         foreach (var item in items)
         {
@@ -22,7 +20,7 @@ public sealed class Invoice
         }
     }
 
-    // for EF Core, which sets the room, the items and the payments
+    // for EF Core, which loads the items and the payments
     private Invoice(Guid id, Guid roomId, Guid leaseId, int year, int month, int dueDays)
     {
         Id = id;
@@ -31,7 +29,6 @@ public sealed class Invoice
         Year = year;
         Month = month;
         _dueDays = dueDays;
-        _room = null!;
     }
 
     /// <summary>The invoice's id; never shown to users.</summary>
