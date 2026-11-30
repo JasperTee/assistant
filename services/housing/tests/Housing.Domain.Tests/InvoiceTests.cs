@@ -7,8 +7,8 @@ public class InvoiceTests
     private const decimal RentPrice = 3_000_000m;
 
     // 20/11 to 4/12 is 15 of the November period's 30 days: half a period
-    private static readonly DateOnly MoveInDay = new(2026, 11, 20);
-    private static readonly DateOnly LastDayOfNovemberPeriod = new(2026, 12, 4);
+    private static readonly DateOnly MoveInDay = new DateOnly(2026, 11, 20);
+    private static readonly DateOnly LastDayOfNovemberPeriod = new DateOnly(2026, 12, 4);
 
     private sealed class Setup
     {
@@ -55,7 +55,7 @@ public class InvoiceTests
         public Invoice MoveIn(int residents = 2)
         {
             Meter.Record(MoveInDay, 1_030);
-            for (var number = 1; number <= residents; number++)
+            for (int number = 1; number <= residents; number++)
             {
                 Fake.Tenant($"Resident {number}", withPhone: false).MoveIn(Room);
             }
@@ -78,20 +78,20 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_MoveIn_PeriodChargesFromTheMoveInDayPlusDepositAndPapers()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.Room.AddCharge(setup.Deposit.Id, RentPrice, MoveInDay);
         setup.Room.AddCharge(setup.Papers.Id, amount: null, MoveInDay);
 
-        var invoice = setup.MoveIn();
+        Invoice invoice = setup.MoveIn();
 
-        var rent = ChargeLine(invoice, setup.Rent);
+        Charge rent = ChargeLine(invoice, setup.Rent);
         Assert.Equal(MoveInDay, rent.StartOn);
         Assert.Equal(LastDayOfNovemberPeriod, rent.EndOn);
         Assert.Equal(1_500_000m, rent.Amount);                               // half the period
         Assert.Equal(100_000m, ChargeLine(invoice, setup.Water).Amount);     // 2 residents, half the period
         Assert.Equal(50_000m, ChargeLine(invoice, setup.Internet).Amount);
         Assert.Equal(4_850_000m, invoice.Total);                             // + deposit 3,000,000 + papers 200,000
-        var electricity = ChargeLine(invoice, setup.Electricity);
+        Charge electricity = ChargeLine(invoice, setup.Electricity);
         Assert.Equal(0m, electricity.Amount);           // nothing used yet: the reading on the move-in day is where usage starts
         Assert.Equal(1_030, electricity.MeterSegments![0].From.Value);
     }
@@ -99,8 +99,8 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_RoomWithoutAPriceForAPerRoomType_Throws()
     {
-        var setup = new Setup();
-        var room2 = setup.Area.AddRoom("Room 2"); // no rent set, and Rent has no area price
+        Setup setup = new Setup();
+        Room room2 = setup.Area.AddRoom("Room 2"); // no rent set, and Rent has no area price
 
         Expect.Rule<InvoiceException>(InvoiceException.PriceMissing, () => room2.CreateInvoice(2026, 12));
     }
@@ -108,16 +108,16 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_MoveInWithoutAReadingThatDay_Throws()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
 
-        var error = Expect.Rule<InvoiceException>(InvoiceException.MissingReading, () => setup.Room.CreateInvoice(2026, 11, MoveInDay));
-        Assert.Equal([setup.Meter.Id], error.MeterIds);
+        HousingException error = Expect.Rule<InvoiceException>(InvoiceException.MissingReading, () => setup.Room.CreateInvoice(2026, 11, MoveInDay));
+        Assert.Equal([setup.Meter.Id], ((InvoiceException)error).MeterIds);
     }
 
     [Fact]
     public void CreateInvoice_MoveInDayOutsideThePeriod_Throws()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
 
         Expect.Rule<InvoiceException>(InvoiceException.MoveInOutsidePeriod,
             () => setup.Room.CreateInvoice(2026, 11, new DateOnly(2026, 11, 4)));
@@ -126,15 +126,15 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_NextPeriod_FullRentFeesAndUsageSinceTheMoveIn()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
 
-        var december = setup.December();
+        Invoice december = setup.December();
 
         Assert.Equal(RentPrice, ChargeLine(december, setup.Rent).Amount);
         Assert.Equal(new DateOnly(2026, 12, 5), ChargeLine(december, setup.Rent).StartOn);
         Assert.Equal(200_000m, ChargeLine(december, setup.Water).Amount);     // 2 residents
         Assert.Equal(100_000m, ChargeLine(december, setup.Internet).Amount);
-        var electricity = ChargeLine(december, setup.Electricity);
+        Charge electricity = ChargeLine(december, setup.Electricity);
         Assert.Equal(80m, electricity.Quantity);                              // 1,030 on the move-in day to 1,110
         Assert.Equal(280_000m, electricity.Amount);
         Assert.Equal(3_580_000m, december.Total);
@@ -143,22 +143,22 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_NoReadingSinceTheLastInvoice_Throws()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
 
-        var error = Expect.Rule<InvoiceException>(InvoiceException.MissingReading, () => setup.Room.CreateInvoice(2026, 12));
-        Assert.Equal([setup.Meter.Id], error.MeterIds);
+        HousingException error = Expect.Rule<InvoiceException>(InvoiceException.MissingReading, () => setup.Room.CreateInvoice(2026, 12));
+        Assert.Equal([setup.Meter.Id], ((InvoiceException)error).MeterIds);
     }
 
     [Fact]
     public void CreateInvoice_PeriodAlreadyIssued_BillsOnlyNewUsageAndTheTab()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.December().Issue("2026-12-001", new DateOnly(2026, 12, 5));
         setup.Meter.Record(new DateOnly(2026, 12, 31), 1_150);
-        var repair = setup.Room.AddCharge(setup.Repair.Id, 500_000m, new DateOnly(2026, 12, 31), "Broken window");
+        Charge repair = setup.Room.AddCharge(setup.Repair.Id, 500_000m, new DateOnly(2026, 12, 31), "Broken window");
 
-        var final = setup.Room.CreateInvoice(2026, 12);
+        Invoice final = setup.Room.CreateInvoice(2026, 12);
 
         Assert.DoesNotContain(final.Items, line => line.ChargeTypeId == setup.Rent.Id);
         Assert.DoesNotContain(final.Items, line => line.ChargeTypeId == setup.Water.Id);
@@ -169,13 +169,13 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_SharedMeterByResidents_SplitsUsage()
     {
-        var setup = new Setup();
-        var room2 = setup.Area.AddRoom("Room 2");
+        Setup setup = new Setup();
+        Room room2 = setup.Area.AddRoom("Room 2");
         room2.SetPrice(setup.Rent.Id, RentPrice);
-        var shared = setup.Area.AddMeter(setup.Electricity.Id, MoveInDay, 0, SplitMode.ByResidents);
+        Meter shared = setup.Area.AddMeter(setup.Electricity.Id, MoveInDay, 0, SplitMode.ByResidents);
         setup.Room.AttachMeter(shared);
         room2.AttachMeter(shared);
-        for (var number = 1; number <= 3; number++)
+        for (int number = 1; number <= 3; number++)
         {
             Fake.Tenant($"Resident {number}", withPhone: false).MoveIn(setup.Room);
         }
@@ -184,9 +184,9 @@ public class InvoiceTests
         setup.Room.CreateInvoice(2026, 11, MoveInDay).Issue("2026-11-001", MoveInDay);
         shared.Record(LastDayOfNovemberPeriod, 400);
 
-        var december = setup.Room.CreateInvoice(2026, 12);
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
 
-        var electricity = ChargeLine(december, setup.Electricity);
+        Charge electricity = ChargeLine(december, setup.Electricity);
         Assert.Equal(300m, electricity.Quantity);       // 3 of 4 residents
         Assert.Equal(1_050_000m, electricity.Amount);
     }
@@ -194,14 +194,14 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_MeterReplacedDuringThePeriod_AddsBothMeters()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
-        var replacement = setup.Area.ReplaceMeter(setup.Meter.Id, new DateOnly(2026, 11, 25), 1_070, 0);
+        Meter replacement = setup.Area.ReplaceMeter(setup.Meter.Id, new DateOnly(2026, 11, 25), 1_070, 0);
         replacement.Record(LastDayOfNovemberPeriod, 60);
 
-        var december = setup.Room.CreateInvoice(2026, 12);
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
 
-        var electricity = ChargeLine(december, setup.Electricity);
+        Charge electricity = ChargeLine(december, setup.Electricity);
         Assert.Equal(100m, electricity.Quantity);       // 40 on the old meter + 60 on the new one
         Assert.Equal(2, electricity.MeterSegments!.Count);
     }
@@ -209,7 +209,7 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_HalfExemption_HalvesTheFee()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.Room.Exempt(setup.Internet.Id, 50m);
 
         Assert.Equal(50_000m, ChargeLine(setup.December(), setup.Internet).Amount);
@@ -218,13 +218,13 @@ public class InvoiceTests
     [Fact]
     public void SetPrice_AfterAnIssuedInvoice_OnlyLaterInvoicesUseIt()
     {
-        var setup = new Setup();
-        var moveIn = setup.MoveIn();
+        Setup setup = new Setup();
+        Invoice moveIn = setup.MoveIn();
         moveIn.Issue("2026-11-001", MoveInDay);
         setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
 
         setup.Room.SetPrice(setup.Rent.Id, 3_200_000m);
-        var december = setup.Room.CreateInvoice(2026, 12);
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
 
         Assert.Equal(1_500_000m, ChargeLine(moveIn, setup.Rent).Amount);
         Assert.Equal(3_200_000m, ChargeLine(december, setup.Rent).Amount);
@@ -233,14 +233,14 @@ public class InvoiceTests
     [Fact]
     public void AddCharge_GoesOnTheNextInvoiceMade()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
-        var late = setup.Room.AddCharge(setup.Penalty.Id, 300_000m, new DateOnly(2026, 11, 28), "3 days late");
+        Charge late = setup.Room.AddCharge(setup.Penalty.Id, 300_000m, new DateOnly(2026, 11, 28), "3 days late");
         setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
 
-        var december = setup.Room.CreateInvoice(2026, 12);
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
 
-        var item = Assert.Single(december.Items, item => item.Id == late.Id);
+        Charge item = Assert.Single(december.Items, item => item.Id == late.Id);
         Assert.Equal("3 days late", item.Note);
         Assert.Equal(new DateOnly(2026, 11, 28), item.AddedOn);
         Assert.Same(late, Assert.Single(setup.Room.Tab)); // still on the tab until issued
@@ -256,11 +256,11 @@ public class InvoiceTests
     [Fact]
     public void Void_UnpaidInvoice_CancelsEveryItemAndPutsNothingBack()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
-        var repair = setup.Room.AddCharge(setup.Repair.Id, 500_000m, new DateOnly(2026, 11, 25));
+        Charge repair = setup.Room.AddCharge(setup.Repair.Id, 500_000m, new DateOnly(2026, 11, 25));
         setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
-        var december = setup.Room.CreateInvoice(2026, 12);
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
         december.Issue("2026-12-001", new DateOnly(2026, 12, 5));
 
         december.Void("Wrong meter reading");
@@ -268,7 +268,7 @@ public class InvoiceTests
         Assert.All(december.Items, item => Assert.Equal(ChargeStatus.Cancelled, item.Status));
         Assert.Equal("Wrong meter reading", repair.CancelReason);
         Assert.Empty(setup.Room.Tab); // the app asks the owner and adds it again
-        var again = setup.Room.CreateInvoice(2026, 12);
+        Invoice again = setup.Room.CreateInvoice(2026, 12);
         Assert.DoesNotContain(again.Items, item => item.Id == repair.Id);
         Assert.Equal(RentPrice, ChargeLine(again, setup.Rent).Amount); // a voided period is billed again
     }
@@ -276,10 +276,10 @@ public class InvoiceTests
     [Fact]
     public void CancelCharge_OnDraft_LeavesTheDraftAndTheTab()
     {
-        var setup = new Setup();
-        var late = setup.Room.AddCharge(setup.Papers.Id, amount: null, MoveInDay);
-        var moveIn = setup.MoveIn();
-        var total = moveIn.Total;
+        Setup setup = new Setup();
+        Charge late = setup.Room.AddCharge(setup.Papers.Id, amount: null, MoveInDay);
+        Invoice moveIn = setup.MoveIn();
+        decimal total = moveIn.Total;
 
         setup.Room.CancelCharge(late.Id, "Added by mistake");
 
@@ -292,8 +292,8 @@ public class InvoiceTests
     [Fact]
     public void CancelCharge_Issued_Throws()
     {
-        var setup = new Setup();
-        var papers = setup.Room.AddCharge(setup.Papers.Id, amount: null, MoveInDay);
+        Setup setup = new Setup();
+        Charge papers = setup.Room.AddCharge(setup.Papers.Id, amount: null, MoveInDay);
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
 
         Expect.Rule<InvoiceException>(InvoiceException.ChargeNotOnTab, () => setup.Room.CancelCharge(papers.Id, "Too late"));
@@ -303,12 +303,12 @@ public class InvoiceTests
     [Fact]
     public void CreateInvoice_SamePeriodAgain_ReplacesTheDraft()
     {
-        var setup = new Setup();
+        Setup setup = new Setup();
         setup.MoveIn();
-        var deposit = setup.Room.AddCharge(setup.Deposit.Id, RentPrice, MoveInDay);
+        Charge deposit = setup.Room.AddCharge(setup.Deposit.Id, RentPrice, MoveInDay);
         setup.Room.CreateInvoice(2026, 11, MoveInDay);
 
-        var again = setup.Room.CreateInvoice(2026, 11, MoveInDay);
+        Invoice again = setup.Room.CreateInvoice(2026, 11, MoveInDay);
 
         Assert.Same(again, Assert.Single(setup.Room.Invoices));
         Assert.Contains(again.Items, item => item.Id == deposit.Id);
@@ -318,8 +318,8 @@ public class InvoiceTests
     [Fact]
     public void Issue_SetsNumberAndDueDate_ThenCannotIssueAgain()
     {
-        var setup = new Setup();
-        var invoice = setup.MoveIn();
+        Setup setup = new Setup();
+        Invoice invoice = setup.MoveIn();
 
         invoice.Issue("2026-11-001", MoveInDay);
 
@@ -331,8 +331,8 @@ public class InvoiceTests
     [Fact]
     public void Void_WithoutReason_Throws()
     {
-        var setup = new Setup();
-        var invoice = setup.MoveIn();
+        Setup setup = new Setup();
+        Invoice invoice = setup.MoveIn();
         invoice.Issue("2026-11-001", MoveInDay);
 
         Assert.Throws<ArgumentException>(() => invoice.Void(" "));
@@ -342,8 +342,8 @@ public class InvoiceTests
     [Fact]
     public void Void_Draft_Throws()
     {
-        var setup = new Setup();
-        var invoice = setup.MoveIn();
+        Setup setup = new Setup();
+        Invoice invoice = setup.MoveIn();
 
         Expect.Rule<InvoiceException>(InvoiceException.InvoiceNotIssued, () => invoice.Void("Not needed"));
     }

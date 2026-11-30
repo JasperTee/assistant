@@ -19,7 +19,7 @@ public abstract class HousingService(IAuditLog auditLog, IUnitOfWork unitOfWork,
     /// <returns>A task that completes when the changes are stored.</returns>
     protected Task SaveAsync(Guid ownerId, Guid targetId, CancellationToken cancellationToken, [CallerMemberName] string command = "")
     {
-        var name = command.EndsWith("Async", StringComparison.Ordinal) ? command[..^"Async".Length] : command;
+        string name = command.EndsWith("Async", StringComparison.Ordinal) ? command[..^"Async".Length] : command;
         auditLog.Add(new AuditEntry(Guid.CreateVersion7(), ownerId, name, targetId, time.GetUtcNow()));
         return unitOfWork.SaveAsync(cancellationToken);
     }

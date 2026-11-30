@@ -27,10 +27,10 @@ public class ServiceTests
     [Fact]
     public async Task AddRoom_NewName_SavesWithOneAuditLine()
     {
-        var area = Area();
+        Area area = Area();
         _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
 
-        var room = await RoomService.AddRoomAsync(OwnerId, area.Id, "Room 1", None);
+        Room room = await RoomService.AddRoomAsync(OwnerId, area.Id, "Room 1", None);
 
         Assert.Same(room, Assert.Single(area.Rooms));
         _auditLog.Received(1).Add(Arg.Is<AuditEntry>(entry =>
@@ -41,7 +41,7 @@ public class ServiceTests
     [Fact]
     public async Task AddRoom_NameTaken_ThrowsAndSavesNothing()
     {
-        var area = Area();
+        Area area = Area();
         _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
         _rooms.NameExistsAsync(area.Id, "Room 1", None).Returns(true);
 
@@ -60,7 +60,7 @@ public class ServiceTests
     {
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
 
-        var area = await RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None);
+        Area area = await RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None);
 
         Assert.Equal(["Tiền phòng", "Tiền cọc", "Phí giấy tờ", "Phạt trễ hạn"], area.ChargeTypes.Select(type => type.Name));
         Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes[0].Method);
@@ -89,8 +89,8 @@ public class ServiceTests
     [Fact]
     public async Task MoveOut_TenantLivesNowhere_Throws()
     {
-        var tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
-        _people.FindTenantAsync(OwnerId, tenant.Id, None).Returns(tenant);
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
+        _people.FindTenantAsync(OwnerId, tenant.Id, None).Returns((Tenant)tenant);
 
         await Expect.RuleAsync<RoomException>(RoomException.ResidentNotFound, () => RoomService.MoveOutAsync(OwnerId, tenant.Id, None));
     }
@@ -106,15 +106,15 @@ public class ServiceTests
     [Fact]
     public async Task IssueInvoice_TwoAlreadyNumbered_GetsTheThirdNumberOfItsMonth()
     {
-        var area = Area();
-        var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        var room = area.AddRoom("Room 1");
+        Area area = Area();
+        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        Room room = area.AddRoom("Room 1");
         room.SetPrice(rent.Id, 3_000_000m);
-        var draft = room.CreateInvoice(2026, 11);
+        Invoice draft = room.CreateInvoice(2026, 11);
         _invoices.FindAsync(OwnerId, draft.Id, None).Returns(draft);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(2);
 
-        var issued = await InvoiceService.IssueInvoiceAsync(OwnerId, draft.Id, new DateOnly(2026, 11, 5), None);
+        Invoice issued = await InvoiceService.IssueInvoiceAsync(OwnerId, draft.Id, new DateOnly(2026, 11, 5), None);
 
         Assert.Equal("2026-11-003", issued.Number);
         Assert.Equal(InvoiceStatus.Issued, issued.Status);
@@ -130,7 +130,7 @@ public class ServiceTests
     [Fact]
     public async Task AddDocument_Lease_ThrowsBecauseALeaseIsSigned()
     {
-        var lease = new Lease(Guid.CreateVersion7(), "HD-001", new DateOnly(2026, 11, 1),
+        Document lease = new Lease(Guid.CreateVersion7(), "HD-001", new DateOnly(2026, 11, 1),
             new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
             "Room 1", new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
@@ -141,7 +141,7 @@ public class ServiceTests
     [Fact]
     public async Task AddFileLocation_UnknownFile_Throws()
     {
-        var contact = new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111");
+        Document contact = new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111");
         _documents.FindAsync<Document>(OwnerId, contact.Id, None).Returns(contact);
 
         await Expect.RuleAsync<PersonException>(PersonException.FileNotFound, () => PersonService.AddFileLocationAsync(

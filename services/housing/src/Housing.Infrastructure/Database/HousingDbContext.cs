@@ -82,13 +82,13 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         Type[] entities = [typeof(Area), typeof(Room), typeof(Person), typeof(Owner), typeof(Tenant), typeof(Document),
             typeof(IdentityCard), typeof(ResidenceRegistration), typeof(ContactDetail), typeof(Lease), typeof(DocumentFile),
             typeof(ChargeType), typeof(Meter), typeof(Invoice), typeof(Charge)];
-        foreach (var type in entities)
+        foreach (Type type in entities)
         {
-            var entity = model.Entity(type);
-            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            EntityTypeBuilder entity = model.Entity(type);
+            foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
-                var isValue = property.PropertyType.IsValueType || property.PropertyType == typeof(string);
-                var isAutoProperty = type.GetField($"<{property.Name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
+                bool isValue = property.PropertyType.IsValueType || property.PropertyType == typeof(string);
+                bool isAutoProperty = type.GetField($"<{property.Name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
                 if (property.SetMethod is null && isValue && isAutoProperty)
                 {
                     entity.Property(property.PropertyType, property.Name);
@@ -181,7 +181,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<IdentityCard>(card =>
         {
             card.ToTable("identity_cards");
-            foreach (var name in new[] { nameof(IdentityCard.Number), nameof(IdentityCard.FullName), nameof(IdentityCard.Sex),
+            foreach (string? name in new[] { nameof(IdentityCard.Number), nameof(IdentityCard.FullName), nameof(IdentityCard.Sex),
                 nameof(IdentityCard.Nationality), nameof(IdentityCard.PlaceOfOrigin), nameof(IdentityCard.PlaceOfResidence) })
             {
                 card.Property<string>(name).HasConversion(cipher.Text);

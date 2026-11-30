@@ -40,7 +40,7 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
             .LoadAsync(cancellationToken);
 
         // a shared meter is split by the rooms on it (and their residents, for ByResidents)
-        var meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
+        List<Guid> meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
         await db.Rooms.Include(item => item.Residents)
             .Where(item => item.Id != room.Id && EF.Property<List<Guid>>(item, "_meterIds").Any(id => meterIds.Contains(id)))
             .LoadAsync(cancellationToken);

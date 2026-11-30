@@ -29,8 +29,8 @@ public sealed class InvoiceService(
     public async Task<ChargeType> AddChargeTypeAsync(
         Guid ownerId, Guid areaId, string name, ChargeMethod method, decimal? unitPrice, string? unit, CancellationToken cancellationToken)
     {
-        var area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
-        var type = area.AddChargeType(name, method, unitPrice, unit);
+        Area area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
+        ChargeType type = area.AddChargeType(name, method, unitPrice, unit);
         await SaveAsync(ownerId, type.Id, cancellationToken);
         return type;
     }
@@ -43,7 +43,7 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task ChangePriceAsync(Guid ownerId, Guid chargeTypeId, decimal? unitPrice, CancellationToken cancellationToken)
     {
-        var area = await areas.FindByChargeTypeAsync(ownerId, chargeTypeId, cancellationToken)
+        Area area = await areas.FindByChargeTypeAsync(ownerId, chargeTypeId, cancellationToken)
             ?? throw new InvoiceException(InvoiceException.ChargeTypeNotFound);
         area.ChargeTypes.Single(type => type.Id == chargeTypeId).ChangePrice(unitPrice);
         await SaveAsync(ownerId, chargeTypeId, cancellationToken);
@@ -58,7 +58,7 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the exemption is saved.</returns>
     public async Task ExemptAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal percent, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
         room.Exempt(chargeTypeId, percent);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
@@ -75,8 +75,8 @@ public sealed class InvoiceService(
     public async Task<Meter> AddMeterAsync(
         Guid ownerId, Guid areaId, Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode, CancellationToken cancellationToken)
     {
-        var area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
-        var meter = area.AddMeter(chargeTypeId, installedOn, startValue, splitMode);
+        Area area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
+        Meter meter = area.AddMeter(chargeTypeId, installedOn, startValue, splitMode);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
         return meter;
     }
@@ -89,8 +89,8 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task AttachMeterAsync(Guid ownerId, Guid roomId, Guid meterId, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        var meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Meter meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
         room.AttachMeter(meter);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
@@ -104,7 +104,7 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the reading is saved.</returns>
     public async Task RecordReadingAsync(Guid ownerId, Guid meterId, DateOnly readOn, int value, CancellationToken cancellationToken)
     {
-        var meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
+        Meter meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
         meter.Record(readOn, value);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
     }
@@ -120,10 +120,10 @@ public sealed class InvoiceService(
     public async Task<Meter> ReplaceMeterAsync(
         Guid ownerId, Guid meterId, DateOnly replacedOn, int oldFinalValue, int newStartValue, CancellationToken cancellationToken)
     {
-        var area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
+        Area area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
         await rooms.LoadUsingMeterAsync(area, meterId, cancellationToken);
-        var meter = area.ReplaceMeter(meterId, replacedOn, oldFinalValue, newStartValue);
+        Meter meter = area.ReplaceMeter(meterId, replacedOn, oldFinalValue, newStartValue);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
         return meter;
     }
@@ -144,9 +144,9 @@ public sealed class InvoiceService(
     public async Task<Invoice> CreateInvoiceAsync(
         Guid ownerId, Guid roomId, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
         await rooms.LoadForInvoiceAsync(room, cancellationToken);
-        var invoice = room.CreateInvoice(year, month, movedInOn);
+        Invoice invoice = room.CreateInvoice(year, month, movedInOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
     }
@@ -159,8 +159,8 @@ public sealed class InvoiceService(
     /// <returns>The issued invoice.</returns>
     public async Task<Invoice> IssueInvoiceAsync(Guid ownerId, Guid invoiceId, DateOnly issuedOn, CancellationToken cancellationToken)
     {
-        var invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
-        var numbered = await invoices.CountNumberedAsync(ownerId, invoice.Year, invoice.Month, cancellationToken);
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        int numbered = await invoices.CountNumberedAsync(ownerId, invoice.Year, invoice.Month, cancellationToken);
         invoice.Issue(string.Create(CultureInfo.InvariantCulture, $"{invoice.Year}-{invoice.Month:00}-{numbered + 1:000}"), issuedOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
@@ -174,7 +174,7 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the void is saved.</returns>
     public async Task VoidInvoiceAsync(Guid ownerId, Guid invoiceId, string reason, CancellationToken cancellationToken)
     {
-        var invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
         invoice.Void(reason);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
@@ -190,15 +190,15 @@ public sealed class InvoiceService(
     public async Task<Payment> PayAsync(
         Guid ownerId, Guid invoiceId, decimal amount, DateOnly paidOn, bool fromDeposit, CancellationToken cancellationToken)
     {
-        var invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
-        var payment = invoice.Pay(amount, paidOn, fromDeposit);
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        Payment payment = invoice.Pay(amount, paidOn, fromDeposit);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return payment;
     }
 
     private async Task<Meter> FindMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken)
     {
-        var area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
+        Area area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
         return area.Meters.Single(meter => meter.Id == meterId);
     }

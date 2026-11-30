@@ -15,7 +15,7 @@ public class ExceptionTests
     [MemberData(nameof(Kinds))]
     public void EveryRule_HasAnExplanationAUniqueCodeAndStaysInItsRange(Type kind, int firstCode)
     {
-        var rules = kind.GetFields(BindingFlags.Public | BindingFlags.Static)
+        List<HousingError> rules = kind.GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(field => (HousingError)field.GetValue(null)!)
             .ToList();
 
@@ -34,19 +34,19 @@ public class ExceptionTests
     [Fact]
     public void InvoiceException_KeepsRuleAndMeters()
     {
-        var meterId = Guid.CreateVersion7();
+        Guid meterId = Guid.CreateVersion7();
 
-        var error = new InvoiceException(InvoiceException.MissingReading, "Room 1: 1 meter(s) need a new reading.", [meterId]);
+        HousingException error = new InvoiceException(InvoiceException.MissingReading, "Room 1: 1 meter(s) need a new reading.", [meterId]);
 
         Assert.Equal(325, error.Error.Code);
         Assert.Contains("needs a reading", error.Error.Explanation, StringComparison.Ordinal);
-        Assert.Equal(meterId, Assert.Single(error.MeterIds));
+        Assert.Equal(meterId, Assert.Single(((InvoiceException)error).MeterIds));
     }
 
     [Fact]
     public void Message_NotGiven_IsTheRulesExplanation()
     {
-        var error = new RoomException(RoomException.RoomAlreadyLet);
+        HousingException error = new RoomException(RoomException.RoomAlreadyLet);
 
         Assert.Equal(RoomException.RoomAlreadyLet.Explanation, error.Message);
     }
@@ -54,7 +54,7 @@ public class ExceptionTests
     [Fact]
     public void Message_Given_AddsTheFacts()
     {
-        var error = new InvoiceException(InvoiceException.ReadingLowerThanLast, "1010 is lower than the last reading 1042.");
+        HousingException error = new InvoiceException(InvoiceException.ReadingLowerThanLast, "1010 is lower than the last reading 1042.");
 
         Assert.Equal("1010 is lower than the last reading 1042.", error.Message);
     }

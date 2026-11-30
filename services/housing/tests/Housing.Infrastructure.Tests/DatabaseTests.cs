@@ -1,4 +1,5 @@
 using System.Text;
+using Npgsql;
 
 namespace Housing.Infrastructure.Tests;
 
@@ -6,8 +7,8 @@ namespace Housing.Infrastructure.Tests;
 [Collection("postgres")]
 public class DatabaseTests(PostgresFixture postgres)
 {
-    private static readonly DateOnly Nov1 = new(2026, 11, 1);
-    private static readonly DateOnly MoveInDay = new(2026, 11, 20); // half of the period 5/11 to 4/12
+    private static readonly DateOnly Nov1 = new DateOnly(2026, 11, 1);
+    private static readonly DateOnly MoveInDay = new DateOnly(2026, 11, 20); // half of the period 5/11 to 4/12
 
     // 23001: refused by ON DELETE RESTRICT; 23503: refused by a foreign key with no action
     private static readonly string[] Refusals = ["23001", "23503"];
@@ -17,51 +18,51 @@ public class DatabaseTests(PostgresFixture postgres)
     // a room let on 20/11 with a shared meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
     private async Task<Saved> SaveAMonthAsync()
     {
-        var owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
-        var area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
-        var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        var deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
-        var penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
-        var room = area.AddRoom("Room 1");
-        var neighbour = area.AddRoom("Room 2");
+        Person owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
+        Area area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
+        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+        ChargeType penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
+        Room room = area.AddRoom("Room 1");
+        Room neighbour = area.AddRoom("Room 2");
         room.SetPrice(rent.Id, 3_000_000m);
         neighbour.SetPrice(rent.Id, 3_000_000m);
-        var electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        var trash = area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
-        var meter = area.AddMeter(electricity.Id, Nov1, 100, SplitMode.ByResidents);
+        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        ChargeType trash = area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
+        Meter meter = area.AddMeter(electricity.Id, Nov1, 100, SplitMode.ByResidents);
         room.AttachMeter(meter);
         neighbour.AttachMeter(meter);
         room.Exempt(trash.Id, 50m);
 
-        var tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
-        var card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         card.AddFile(new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero))));
         tenant.AddDocument(card);
-        var neighbourTenant = new Tenant(Guid.CreateVersion7(), "Tenant B");
+        Person neighbourTenant = new Tenant(Guid.CreateVersion7(), "Tenant B");
 
-        var lease = new Lease(Guid.CreateVersion7(), "HD-001", Nov1,
+        Document lease = new Lease(Guid.CreateVersion7(), "HD-001", Nov1,
             new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
             "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        owner.SignLease(room, [tenant], lease);
-        tenant.MoveIn(room);
-        neighbourTenant.MoveIn(neighbour);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
+        ((Tenant)tenant).MoveIn(room);
+        ((Tenant)neighbourTenant).MoveIn(neighbour);
 
         meter.Record(MoveInDay, 110);
         room.AddCharge(deposit.Id, 3_000_000m, MoveInDay);
-        var november = room.CreateInvoice(2026, 11, MoveInDay);
+        Invoice november = room.CreateInvoice(2026, 11, MoveInDay);
         november.Issue("2026-11-001", MoveInDay);
         november.Pay(1_000_000m, MoveInDay);
         meter.Record(new DateOnly(2026, 12, 4), 190);
         room.AddCharge(penalty.Id, 50_000m, new DateOnly(2026, 11, 28), "3 days late");
-        var december = room.CreateInvoice(2026, 12);
+        Invoice december = room.CreateInvoice(2026, 12);
 
-        await using var db = postgres.NewDb();
+        await using HousingDbContext db = postgres.NewDb();
         db.AddRange(owner, tenant, neighbourTenant, area);
-        foreach (var person in new Person[] { owner, tenant, neighbourTenant })
+        foreach (Person person in new Person[] { owner, tenant, neighbourTenant })
         {
             db.Entry(person).Property("OwnerId").CurrentValue = owner.Id;
         }
@@ -74,15 +75,15 @@ public class DatabaseTests(PostgresFixture postgres)
     // sharing its meters with their residents
     private static async Task<Room> LoadForInvoiceAsync(HousingDbContext db, Guid roomId)
     {
-        var room = await db.Rooms
+        Room room = await db.Rooms
             .Include(item => item.Leases)
             .Include(item => item.Residents)
             .Include(item => item.Invoices).ThenInclude(invoice => invoice.Items)
             .Include("_charges")
             .SingleAsync(item => item.Id == roomId);
-        var areaId = db.Entry(room).Property<Guid>("AreaId").CurrentValue;
+        Guid areaId = db.Entry(room).Property<Guid>("AreaId").CurrentValue;
         await db.Areas.Include(area => area.ChargeTypes).Include(area => area.Meters).Where(area => area.Id == areaId).LoadAsync();
-        var meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
+        List<Guid> meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
         await db.Rooms.Include(item => item.Residents)
             .Where(item => EF.Property<List<Guid>>(item, "_meterIds").Any(id => meterIds.Contains(id)))
             .LoadAsync();
@@ -92,14 +93,14 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task Save_AMonth_LoadsTheSameRoom()
     {
-        var saved = await SaveAMonthAsync();
+        Saved saved = await SaveAMonthAsync();
 
-        await using var db = postgres.NewDb();
-        var room = await LoadForInvoiceAsync(db, saved.RoomId);
+        await using HousingDbContext db = postgres.NewDb();
+        Room room = await LoadForInvoiceAsync(db, saved.RoomId);
 
-        var lease = Assert.Single(room.Leases);
-        Assert.Equal("Tenant A", lease.Renter.Name);
-        Assert.Equal(new DateOnly(1998, 3, 15), lease.Renter.BirthDate);
+        Document lease = Assert.Single(room.Leases);
+        Assert.Equal("Tenant A", ((Lease)lease).Renter.Name);
+        Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Renter.BirthDate);
         Assert.Equal("Tenant A", Assert.Single(room.Residents).Name);
         Assert.Equal(50m, room.Exemptions.Values.Single());
         Assert.Equal(saved.MeterId, Assert.Single(room.Meters).Id);
@@ -107,9 +108,9 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Equal("Late payment", Assert.Single(room.Tab).Name);
         Assert.Equal(3_505_000m, room.Owed);           // half a period of rent (1,500,000) and trash (5,000) + deposit - 1,000,000 paid
         Assert.Equal(3_000_000m, room.Prices.Values.Single());
-        var draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
+        Invoice draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
         Assert.Equal(saved.DraftTotal, draft.Total);
-        var electricity = draft.Items.Single(item => item.Unit == "kWh");
+        Charge electricity = draft.Items.Single(item => item.Unit == "kWh");
         Assert.Equal(40m, electricity.Quantity);
         Assert.Equal(0.5m, Assert.Single(electricity.MeterSegments!).Share);
     }
@@ -117,21 +118,21 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task CreateInvoice_AfterLoading_ReplacesTheDraftWithTheSameTotal()
     {
-        var saved = await SaveAMonthAsync();
+        Saved saved = await SaveAMonthAsync();
 
-        await using (var db = postgres.NewDb())
+        await using (HousingDbContext db = postgres.NewDb())
         {
-            var room = await LoadForInvoiceAsync(db, saved.RoomId);
-            var draft = room.CreateInvoice(2026, 12);
+            Room room = await LoadForInvoiceAsync(db, saved.RoomId);
+            Invoice draft = room.CreateInvoice(2026, 12);
             await db.SaveChangesAsync();
             Assert.Equal(saved.DraftTotal, draft.Total);
         }
 
-        await using var check = postgres.NewDb();
-        var invoices = await check.Invoices.Include(invoice => invoice.Items).Where(invoice => invoice.RoomId == saved.RoomId).ToListAsync();
+        await using HousingDbContext check = postgres.NewDb();
+        List<Invoice> invoices = await check.Invoices.Include(invoice => invoice.Items).Where(invoice => invoice.RoomId == saved.RoomId).ToListAsync();
         Assert.Equal(2, invoices.Count);
         Assert.DoesNotContain(invoices, invoice => invoice.Id == saved.DraftId);
-        var items = await check.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == saved.RoomId).ToListAsync();
+        List<Charge> items = await check.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == saved.RoomId).ToListAsync();
         Assert.Equal(ChargeStatus.Issued, items.Single(item => item.Name == "Deposit").Status);
         Assert.Equal(ChargeStatus.Draft, items.Single(item => item.Name == "Late payment").Status);
         Assert.Equal(0, await check.Charges.CountAsync(item => item.InvoiceId == saved.DraftId));
@@ -140,12 +141,12 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task Save_PersonalFields_AreEncryptedInTheTable()
     {
-        var saved = await SaveAMonthAsync();
+        Saved saved = await SaveAMonthAsync();
 
-        await using var db = postgres.NewDb();
-        var name = await db.Database.SqlQuery<byte[]>($"SELECT name AS \"Value\" FROM people WHERE id = {saved.TenantId}").SingleAsync();
-        var renter = await db.Database.SqlQuery<byte[]>($"SELECT renter_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
-        var tenant = await db.People.Include(person => person.Documents).ThenInclude(document => document.Files).SingleAsync(person => person.Id == saved.TenantId);
+        await using HousingDbContext db = postgres.NewDb();
+        byte[] name = await db.Database.SqlQuery<byte[]>($"SELECT name AS \"Value\" FROM people WHERE id = {saved.TenantId}").SingleAsync();
+        byte[] renter = await db.Database.SqlQuery<byte[]>($"SELECT renter_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
+        Person tenant = await db.People.Include(person => person.Documents).ThenInclude(document => document.Files).SingleAsync(person => person.Id == saved.TenantId);
 
         Assert.DoesNotContain("Tenant A", Encoding.UTF8.GetString(name), StringComparison.Ordinal);
         Assert.DoesNotContain("Tenant A", Encoding.UTF8.GetString(renter), StringComparison.Ordinal);
@@ -158,18 +159,18 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task Delete_OwnerAreaOrRoomWithData_IsRefusedByTheDatabase()
     {
-        var saved = await SaveAMonthAsync();
+        Saved saved = await SaveAMonthAsync();
 
-        await using var db = postgres.NewDb();
+        await using HousingDbContext db = postgres.NewDb();
         Func<Task>[] deletes =
         [
             () => db.Database.ExecuteSqlAsync($"DELETE FROM people WHERE id = {saved.OwnerId}"),
             () => db.Database.ExecuteSqlAsync($"DELETE FROM areas WHERE id = {saved.AreaId}"),
             () => db.Database.ExecuteSqlAsync($"DELETE FROM rooms WHERE id = {saved.RoomId}"),
         ];
-        foreach (var delete in deletes)
+        foreach (Func<Task> delete in deletes)
         {
-            var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(delete);
+            PostgresException refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(delete);
             Assert.Contains(refused.SqlState, Refusals);
         }
     }
@@ -177,7 +178,7 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task Save_AreaOfAnOwnerWhoDoesNotExist_IsRefusedByTheDatabase()
     {
-        await using var db = postgres.NewDb();
+        await using HousingDbContext db = postgres.NewDb();
         db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Area X", "1 Test Street", 5, 7));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
@@ -186,10 +187,10 @@ public class DatabaseTests(PostgresFixture postgres)
     [Fact]
     public async Task Save_SameRoomNameDifferentCase_IsRefusedByTheDatabase()
     {
-        var saved = await SaveAMonthAsync();
+        Saved saved = await SaveAMonthAsync();
 
-        await using var db = postgres.NewDb();
-        var area = await db.Areas.SingleAsync(item => item.Id == saved.AreaId);
+        await using HousingDbContext db = postgres.NewDb();
+        Area area = await db.Areas.SingleAsync(item => item.Id == saved.AreaId);
         area.AddRoom("ROOM 1");
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());

@@ -7,7 +7,7 @@ namespace Housing.Infrastructure.Tests;
 public sealed class PostgresFixture : IAsyncLifetime
 {
     // a random key per test run: the model is built once per process, so every context of the run shares it
-    private static readonly FieldCipher Cipher = new(RandomNumberGenerator.GetBytes(32));
+    private static readonly FieldCipher Cipher = new FieldCipher(RandomNumberGenerator.GetBytes(32));
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
@@ -15,7 +15,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <returns>The context.</returns>
     public HousingDbContext NewDb()
     {
-        var builder = new DbContextOptionsBuilder<HousingDbContext>();
+        DbContextOptionsBuilder<HousingDbContext> builder = new DbContextOptionsBuilder<HousingDbContext>();
         HousingDbContext.Configure(builder, _container.GetConnectionString());
         return new HousingDbContext(builder.Options, Cipher);
     }
@@ -23,7 +23,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
-        await using var db = NewDb();
+        await using HousingDbContext db = NewDb();
         await db.Database.EnsureCreatedAsync();
     }
 

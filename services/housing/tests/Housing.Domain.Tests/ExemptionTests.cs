@@ -9,9 +9,9 @@ public class ExemptionTests
     [Fact]
     public void Exempt_FullThenRemoved()
     {
-        var area = NewArea();
-        var internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
-        var room = area.AddRoom("Room 1");
+        Area area = NewArea();
+        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
+        Room room = area.AddRoom("Room 1");
 
         room.Exempt(internet.Id, 100m);
         Assert.Equal(100m, room.Exemptions[internet.Id]);
@@ -23,8 +23,8 @@ public class ExemptionTests
     [Fact]
     public void Exempt_Over100Percent_Throws()
     {
-        var area = NewArea();
-        var internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
+        Area area = NewArea();
+        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => area.AddRoom("Room 1").Exempt(internet.Id, 101m));
     }
@@ -32,7 +32,7 @@ public class ExemptionTests
     [Fact]
     public void Exempt_FeeOfAnotherArea_Throws()
     {
-        var otherItem = NewArea().AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
+        ChargeType otherItem = NewArea().AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
 
         Expect.Rule<InvoiceException>(InvoiceException.ChargeTypeNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
     }

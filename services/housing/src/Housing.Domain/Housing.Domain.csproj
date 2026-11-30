@@ -1,15 +1,19 @@
 <!-- Housing.Domain: models and rules only; references nothing (ADR-05). Shared settings: /Directory.Build.props -->
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- one folder per concept; these namespaces are visible in every file of this project -->
+  <!-- one folder per branch (Rooms, People, Billing), one per kind inside it (Entities, ValueObjects, Enums); visible in every file of this project -->
   <ItemGroup>
-    <Using Include="Housing.Domain.Areas" />
-    <Using Include="Housing.Domain.Documents" />
-    <Using Include="Housing.Domain.Charges" />
-    <Using Include="Housing.Domain.Exceptions" />
-    <Using Include="Housing.Domain.Invoices" />
-    <Using Include="Housing.Domain.Meters" />
+    <Using Include="Housing.Domain" />
+    <Using Include="Housing.Domain.Rooms" />
+    <Using Include="Housing.Domain.Rooms.Entities" />
     <Using Include="Housing.Domain.People" />
+    <Using Include="Housing.Domain.People.Entities" />
+    <Using Include="Housing.Domain.People.ValueObjects" />
+    <Using Include="Housing.Domain.People.Enums" />
+    <Using Include="Housing.Domain.Billing" />
+    <Using Include="Housing.Domain.Billing.Entities" />
+    <Using Include="Housing.Domain.Billing.ValueObjects" />
+    <Using Include="Housing.Domain.Billing.Enums" />
   </ItemGroup>
 
 </Project>
