@@ -29,7 +29,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     /// <summary>Every area's charge types.</summary>
     public DbSet<ChargeType> ChargeTypes => Set<ChargeType>();
 
-    /// <summary>Every area's meters, in use or retired.</summary>
+    /// <summary>Every room's meters, in use or retired.</summary>
     public DbSet<Meter> Meters => Set<Meter>();
 
     /// <summary>Every invoice: drafts, issued and voided.</summary>
@@ -113,7 +113,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             area.HasOne<Owner>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.ChargeTypes).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
-            area.HasMany(item => item.Meters).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
         });
 
         model.Entity<Room>(room =>
@@ -121,7 +120,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.ToTable("rooms");
             room.Property(item => item.Name).HasColumnType("citext");
             room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
-            room.PrimitiveCollection<List<Guid>>("_meterIds").HasColumnName("meter_ids");
+            room.HasMany(item => item.Meters).WithOne().HasForeignKey("RoomId").IsRequired().OnDelete(DeleteBehavior.Restrict);
             room.Property<Dictionary<Guid, decimal>>("_exemptions").HasColumnName("exemptions")
                 .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.Property<Dictionary<Guid, decimal>>("_prices").HasColumnName("prices")
@@ -132,7 +131,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             // EF Core deletes a replaced draft it has loaded; the database itself refuses to delete a room's invoices
             room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
                 .OnDelete(DeleteBehavior.ClientCascade);
-            room.Ignore(item => item.Meters);
             room.Ignore(item => item.Tab);
             room.Ignore(item => item.CurrentLease);
             room.Ignore(item => item.Exemptions);

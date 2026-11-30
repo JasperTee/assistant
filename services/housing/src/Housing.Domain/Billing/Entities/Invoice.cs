@@ -175,7 +175,7 @@ public sealed class Invoice
     // a replaced draft gives the owner's charges back to the tab; the charges it worked out are dropped with it
     internal void Discard()
     {
-        foreach (Charge? item in _items.Where(item => item.AddedOn is not null).ToList())
+        foreach (Charge item in _items.Where(item => item.AddedOn is not null).ToList())
         {
             item.TakeOffDraft();
             _items.Remove(item);

@@ -1,11 +1,11 @@
 namespace Housing.Domain.Rooms.Entities;
 
-/// <summary>A room for rent with its own prices, its leases (the papers), its current residents, its meters, its tab and its invoices (ADR-12, ADR-20, ADR-26, ADR-27).</summary>
+/// <summary>A room for rent with its own prices, its leases (the papers), its current residents, its meters, its tab and its invoices (ADR-12, ADR-20, ADR-26, ADR-27, ADR-31).</summary>
 public sealed class Room
 {
     private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
-    private readonly List<Guid> _meterIds = [];
+    private readonly List<Meter> _meters = [];
     private readonly Dictionary<Guid, decimal> _exemptions = [];
     private readonly Dictionary<Guid, decimal> _prices = [];
     private readonly List<Charge> _charges = [];
@@ -39,9 +39,8 @@ public sealed class Room
     /// <summary>The people living here now.</summary>
     public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
 
-    /// <summary>The meters in use for this room, one per metered item.</summary>
-    public IReadOnlyList<Meter> Meters =>
-        MeterHistory().GroupBy(meter => meter.ChargeTypeId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
+    /// <summary>Every meter of this room, in use or retired, oldest first; at most one in use per metered charge type (ADR-31).</summary>
+    public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
     /// <summary>Exemptions by charge type, in percent: 100 means the room does not pay that charge.</summary>
     public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
@@ -83,36 +82,42 @@ public sealed class Room
 
     internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
 
-    /// <summary>Point this room to a meter for its item; it replaces the room's earlier meter for that item. A shared meter is attached to each of its rooms.</summary>
-    /// <param name="meter">A meter in use in this room's area.</param>
-    public void AttachMeter(Meter meter)
+    /// <summary>Install a meter in this room for a metered charge type of its area, such as electricity or water (ADR-31).</summary>
+    /// <param name="chargeTypeId">The metered charge type it measures.</param>
+    /// <param name="installedOn">The day it was installed; its first reading.</param>
+    /// <param name="startValue">The number on the meter when installed.</param>
+    /// <returns>The new meter.</returns>
+    /// <exception cref="InvoiceException">The room already has a meter in use for that type (<see cref="InvoiceException.MeterAlreadyInUse"/>).</exception>
+    public Meter AddMeter(Guid chargeTypeId, DateOnly installedOn, int startValue)
     {
-        ArgumentNullException.ThrowIfNull(meter);
-        if (!_area.Meters.Contains(meter))
+        if (_area.GetChargeType(chargeTypeId).Method != ChargeMethod.Metered)
         {
-            throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meter.Id]);
+            throw new InvoiceException(InvoiceException.ChargeTypeNotMetered);
         }
 
-        if (!meter.IsInUse)
+        if (_meters.Exists(meter => meter.ChargeTypeId == chargeTypeId && meter.IsInUse))
         {
-            throw new InvoiceException(InvoiceException.MeterRetired, meterIds: [meter.Id]);
+            throw new InvoiceException(InvoiceException.MeterAlreadyInUse);
         }
 
-        if (CurrentMeter(meter.ChargeTypeId) == meter)
-        {
-            return;
-        }
-
-        _meterIds.Add(meter.Id);
+        Meter meter = new Meter(Guid.CreateVersion7(), chargeTypeId, installedOn, startValue);
+        _meters.Add(meter);
+        return meter;
     }
 
-    internal Meter? CurrentMeter(Guid chargeTypeId) => MeterHistory().LastOrDefault(meter => meter.ChargeTypeId == chargeTypeId);
-
-    // every meter this room has used for the item, oldest first, retired ones included
-    internal IEnumerable<Meter> MeterHistory(Guid chargeTypeId) => MeterHistory().Where(meter => meter.ChargeTypeId == chargeTypeId).Distinct();
-
-    // every meter this room has used, in the order they were attached; the area's meters are looked up by id
-    private IEnumerable<Meter> MeterHistory() => _meterIds.Select(id => _area.Meters.First(meter => meter.Id == id));
+    /// <summary>Replace one of this room's meters: retire it with its final reading and install a new one for the same charge type.</summary>
+    /// <param name="oldMeterId">The meter taken out.</param>
+    /// <param name="replacedOn">The day of the swap.</param>
+    /// <param name="oldFinalValue">The last number on the old meter.</param>
+    /// <param name="newStartValue">The first number on the new meter.</param>
+    /// <returns>The new meter.</returns>
+    public Meter ReplaceMeter(Guid oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
+    {
+        Meter oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
+            ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
+        oldMeter.Retire(replacedOn, oldFinalValue);
+        return AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
+    }
 
     /// <summary>Exempt this room from a charge type, fully (100) or partly; 0 removes the exemption.</summary>
     /// <param name="chargeTypeId">The charge type.</param>
@@ -238,7 +243,7 @@ public sealed class Room
         int days = periodEnd.DayNumber - from.DayNumber + 1;
         int periodDays = periodEnd.DayNumber - periodStart.DayNumber + 1;
         List<Charge> items = new List<Charge>();
-        foreach (ChargeType? type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson))
+        foreach (ChargeType type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson))
         {
             int quantity = type.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
             decimal payable = (100m - ExemptionPercent(type.Id)) / 100m;
@@ -263,23 +268,22 @@ public sealed class Room
     {
         List<Guid> missing = new List<Guid>();
         List<Charge> items = new List<Charge>();
-        foreach (ChargeType? type in _area.ChargeTypes.Where(type => type.Method == ChargeMethod.Metered))
+        foreach (ChargeType type in _area.ChargeTypes.Where(type => type.Method == ChargeMethod.Metered))
         {
             List<MeterSegment> segments = new List<MeterSegment>();
-            foreach (Meter meter in MeterHistory(type.Id))
+            foreach (Meter meter in _meters.Where(meter => meter.ChargeTypeId == type.Id))
             {
-                bool isCurrent = meter == CurrentMeter(type.Id) && meter.IsInUse;
                 if (movedInOn is { } day)
                 {
                     // nothing to bill yet: the reading on the move-in day is where this tenant's usage starts
                     MeterReading? mark = meter.Readings.LastOrDefault(reading => reading.ReadOn == day);
-                    if (isCurrent && mark is null)
+                    if (meter.IsInUse && mark is null)
                     {
                         missing.Add(meter.Id);
                     }
-                    else if (isCurrent)
+                    else if (meter.IsInUse)
                     {
-                        segments.Add(new MeterSegment(meter.Id, mark!, mark!, ShareOf(meter)));
+                        segments.Add(new MeterSegment(meter.Id, mark!, mark!));
                     }
 
                     continue;
@@ -289,7 +293,7 @@ public sealed class Room
                 MeterReading to = meter.Readings[^1];
                 if (to == from)
                 {
-                    if (isCurrent)
+                    if (meter.IsInUse)
                     {
                         missing.Add(meter.Id);
                     }
@@ -297,7 +301,7 @@ public sealed class Room
                     continue;
                 }
 
-                segments.Add(new MeterSegment(meter.Id, from, to, ShareOf(meter)));
+                segments.Add(new MeterSegment(meter.Id, from, to));
             }
 
             if (segments.Count == 0)
@@ -305,7 +309,7 @@ public sealed class Room
                 continue;
             }
 
-            decimal usage = segments.Sum(segment => segment.Usage);
+            int usage = segments.Sum(segment => segment.Usage);
             decimal unitPrice = type.UnitPrice!.Value;
             items.Add(new Charge(
                 Guid.CreateVersion7(), type.Id, type.Name, usage * unitPrice * (100m - ExemptionPercent(type.Id)) / 100m,
@@ -322,22 +326,10 @@ public sealed class Room
         return items;
     }
 
-    // where usage on the meter starts: the newest reading already billed for this room (a move-in mark included), else its first reading
+    // where usage on the meter starts: the newest reading already billed (a move-in mark included), else its first reading
     private static MeterReading Baseline(Meter meter, List<Charge> billed) =>
         billed.SelectMany(item => item.MeterSegments ?? [])
             .Where(segment => segment.MeterId == meter.Id)
             .MaxBy(segment => segment.To.ReadOn)?.To
         ?? meter.Readings[0];
-
-    private decimal ShareOf(Meter meter)
-    {
-        List<Room> rooms = _area.Rooms.Where(room => room.MeterHistory(meter.ChargeTypeId).Contains(meter)).ToList();
-        int residents = rooms.Sum(room => room._residents.Count);
-        if (meter.SplitMode == SplitMode.ByResidents && residents > 0)
-        {
-            return (decimal)_residents.Count / residents;
-        }
-
-        return 1m / rooms.Count;
-    }
 }

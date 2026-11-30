@@ -63,36 +63,21 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
-    /// <summary>Install a meter for a metered charge type of one of the owner's areas.</summary>
+    /// <summary>Install a meter in one of the owner's rooms for a metered charge type, such as electricity or water (ADR-31).</summary>
     /// <param name="ownerId">The owner.</param>
-    /// <param name="areaId">The area.</param>
+    /// <param name="roomId">The room.</param>
     /// <param name="chargeTypeId">The metered charge type it measures.</param>
     /// <param name="installedOn">The day it was installed; its first reading.</param>
     /// <param name="startValue">The number on the meter when installed.</param>
-    /// <param name="splitMode">How usage is split if several rooms share it.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new meter.</returns>
     public async Task<Meter> AddMeterAsync(
-        Guid ownerId, Guid areaId, Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode, CancellationToken cancellationToken)
-    {
-        Area area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
-        Meter meter = area.AddMeter(chargeTypeId, installedOn, startValue, splitMode);
-        await SaveAsync(ownerId, meter.Id, cancellationToken);
-        return meter;
-    }
-
-    /// <summary>Point one of the owner's rooms to a meter of its area; a shared meter is attached to each of its rooms.</summary>
-    /// <param name="ownerId">The owner.</param>
-    /// <param name="roomId">The room.</param>
-    /// <param name="meterId">The meter.</param>
-    /// <param name="cancellationToken">Stops the command.</param>
-    /// <returns>A task that completes when the change is saved.</returns>
-    public async Task AttachMeterAsync(Guid ownerId, Guid roomId, Guid meterId, CancellationToken cancellationToken)
+        Guid ownerId, Guid roomId, Guid chargeTypeId, DateOnly installedOn, int startValue, CancellationToken cancellationToken)
     {
         Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        Meter meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
-        room.AttachMeter(meter);
-        await SaveAsync(ownerId, room.Id, cancellationToken);
+        Meter meter = room.AddMeter(chargeTypeId, installedOn, startValue);
+        await SaveAsync(ownerId, meter.Id, cancellationToken);
+        return meter;
     }
 
     /// <summary>Record a reading of one of the owner's meters.</summary>
@@ -104,12 +89,13 @@ public sealed class InvoiceService(
     /// <returns>A task that completes when the reading is saved.</returns>
     public async Task RecordReadingAsync(Guid ownerId, Guid meterId, DateOnly readOn, int value, CancellationToken cancellationToken)
     {
-        Meter meter = await FindMeterAsync(ownerId, meterId, cancellationToken);
+        Room room = await FindRoomOfMeterAsync(ownerId, meterId, cancellationToken);
+        Meter meter = room.Meters.Single(meter => meter.Id == meterId);
         meter.Record(readOn, value);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
     }
 
-    /// <summary>Replace one of the owner's meters: retire it with its final reading, install a new one, re-point its rooms (ADR-13).</summary>
+    /// <summary>Replace one of the owner's meters: retire it with its final reading and install a new one in the same room.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="meterId">The meter taken out.</param>
     /// <param name="replacedOn">The day of the swap.</param>
@@ -120,10 +106,8 @@ public sealed class InvoiceService(
     public async Task<Meter> ReplaceMeterAsync(
         Guid ownerId, Guid meterId, DateOnly replacedOn, int oldFinalValue, int newStartValue, CancellationToken cancellationToken)
     {
-        Area area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
-            ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
-        await rooms.LoadUsingMeterAsync(area, meterId, cancellationToken);
-        Meter meter = area.ReplaceMeter(meterId, replacedOn, oldFinalValue, newStartValue);
+        Room room = await FindRoomOfMeterAsync(ownerId, meterId, cancellationToken);
+        Meter meter = room.ReplaceMeter(meterId, replacedOn, oldFinalValue, newStartValue);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
         return meter;
     }
@@ -210,12 +194,9 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
 
-    private async Task<Meter> FindMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken)
-    {
-        Area area = await areas.FindByMeterAsync(ownerId, meterId, cancellationToken)
+    private async Task<Room> FindRoomOfMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken) =>
+        await rooms.FindByMeterAsync(ownerId, meterId, cancellationToken)
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
-        return area.Meters.Single(meter => meter.Id == meterId);
-    }
 
     private async Task<Invoice> FindInvoiceAsync(Guid ownerId, Guid invoiceId, CancellationToken cancellationToken) =>
         await invoices.FindAsync(ownerId, invoiceId, cancellationToken) ?? throw new InvoiceException(InvoiceException.InvoiceNotFound);

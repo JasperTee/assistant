@@ -20,11 +20,12 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError AmountNeeded = new HousingError(318, "This charge type has no set price, so the amount must be given.");
     public static readonly HousingError PriceNotPerRoom = new HousingError(319, "Only a per-room charge type can have a room's own price.");
 
-    public static readonly HousingError MeterNotFound = new HousingError(321, "The meter does not belong to this area.");
-    public static readonly HousingError MeterRetired = new HousingError(322, "A retired meter takes no more readings and cannot be attached to a room.");
+    public static readonly HousingError MeterNotFound = new HousingError(321, "The meter does not belong to this room.");
+    public static readonly HousingError MeterRetired = new HousingError(322, "A retired meter takes no more readings.");
     public static readonly HousingError ReadingBeforeLast = new HousingError(323, "A meter reading cannot be dated before the meter's last reading.");
     public static readonly HousingError ReadingLowerThanLast = new HousingError(324, "A meter reading cannot be lower than the meter's last reading; meters only count up.");
-    public static readonly HousingError MissingReading = new HousingError(325, "Every meter of a let room needs a reading since the last invoice before a new invoice can be made.");
+    public static readonly HousingError MissingReading = new HousingError(325, "Every meter in use of a room needs a reading since the last invoice before a new invoice can be made.");
+    public static readonly HousingError MeterAlreadyInUse = new HousingError(326, "A room has one meter in use per metered charge type; replace it to change it.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

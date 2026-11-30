@@ -1,7 +1,7 @@
 namespace Housing.Application.Ports;
 
 /// <summary>
-/// An owner's rooms. A room comes with its area (charge types and meters) and its leases; the <c>Load…</c> methods add what one command
+/// An owner's rooms. A room comes with its area (charge types), its meters (with their readings) and its leases; the <c>Load…</c> methods add what one command
 /// needs on top, so a command never loads more than it uses (ADR-23).
 /// </summary>
 public interface IRoomRepository
@@ -27,18 +27,18 @@ public interface IRoomRepository
     Task LoadTabAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, its invoices that are not voided (with their
-    /// items and payments), and the rooms sharing its meters with their residents.
+    /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, and its invoices that are not voided (with
+    /// their items and payments).
     /// </summary>
     /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when everything is loaded.</returns>
     Task LoadForInvoiceAsync(Room room, CancellationToken cancellationToken);
 
-    /// <summary>Load the rooms of the area that have ever used a meter, so <see cref="Area.ReplaceMeter"/> can re-point them.</summary>
-    /// <param name="area">An area found with <see cref="IAreaRepository"/>.</param>
-    /// <param name="meterId">The meter.</param>
+    /// <summary>Find the owner's room that has a meter (ADR-31).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="meterId">The meter, in use or retired.</param>
     /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>A task that completes when the rooms are loaded.</returns>
-    Task LoadUsingMeterAsync(Area area, Guid meterId, CancellationToken cancellationToken);
+    /// <returns>The room as <see cref="FindAsync"/> gives it, or null if none of the owner's rooms has this meter.</returns>
+    Task<Room?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken);
 }

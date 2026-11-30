@@ -13,11 +13,11 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
 
     /// <inheritdoc/>
     public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
-        db.Rooms
-            .Include(room => room.Leases)
-            .Include("_area.ChargeTypes")
-            .Include("_area.Meters")
-            .SingleOrDefaultAsync(room => room.Id == roomId && EF.Property<Area>(room, "_area").OwnerId == ownerId, cancellationToken);
+        WithAreaMetersAndLeases(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<Room?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken) =>
+        WithAreaMetersAndLeases(ownerId).SingleOrDefaultAsync(room => room.Meters.Any(meter => meter.Id == meterId), cancellationToken);
 
     /// <inheritdoc/>
     public async Task LoadTabAsync(Room room, CancellationToken cancellationToken)
@@ -39,21 +39,14 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
             .Where(invoice => invoice.RoomId == room.Id && invoice.Status != InvoiceStatus.Voided)
             .LoadAsync(cancellationToken);
 
-        // a shared meter is split by the rooms on it (and their residents, for ByResidents)
-        List<Guid> meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
-        await db.Rooms.Include(item => item.Residents)
-            .Where(item => item.Id != room.Id && EF.Property<List<Guid>>(item, "_meterIds").Any(id => meterIds.Contains(id)))
-            .LoadAsync(cancellationToken);
     }
 
-    /// <inheritdoc/>
-    public Task LoadUsingMeterAsync(Area area, Guid meterId, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(area);
-        return db.Rooms
-            .Where(room => EF.Property<Guid>(room, "AreaId") == area.Id && EF.Property<List<Guid>>(room, "_meterIds").Contains(meterId))
-            .LoadAsync(cancellationToken);
-    }
+    private IQueryable<Room> WithAreaMetersAndLeases(Guid ownerId) =>
+        db.Rooms
+            .Include(room => room.Leases)
+            .Include(room => room.Meters)
+            .Include("_area.ChargeTypes")
+            .Where(room => EF.Property<Area>(room, "_area").OwnerId == ownerId);
 
     private IQueryable<Charge> OpenItems(Guid roomId) =>
         db.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == roomId

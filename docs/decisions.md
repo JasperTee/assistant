@@ -34,6 +34,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [28](#adr-28--one-contact-per-contact-detail) | One contact per contact detail | 2026-11-30 |
 | [29](#adr-29--domain-folders-and-explicit-types) | Domain folders and explicit types | 2026-11-30 |
 | [30](#adr-30--the-deposit-is-a-charge-payments-go-both-ways) | The deposit is a charge; payments go both ways | 2026-12-01 |
+| [31](#adr-31--meters-belong-to-rooms) | Meters belong to rooms | 2026-12-01 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -182,6 +183,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-13 — Charges, meters and invoices
 
+> Meters are not shared and belong to one room (ADR-31).
+
 > Partly superseded: plain Guid ids and exact amounts (ADR-14, ADR-19), rent always in advance (ADR-16), fees always whole months (ADR-17), periods and no move-out refunds (ADR-26), `Fee`, `ChargeItem` and the room tab instead of charge items and extras (ADR-18).
 
 - **Context:** part 2 of the build order in ADR-11. The owner asked for objects with a few natural verbs, no separate workflow classes, and every change recorded in the audit log.
@@ -328,10 +331,10 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Context:** the domain is one rich model (an area with its rooms, a room with its leases, tab and invoices). The owner wants each command to load only what it needs ("charging room 11 does not need every room"), and the personal fields encrypted.
 - **Chosen:**
   - **Rings (Clean Architecture, ADR-05):** only Infrastructure knows the database: `HousingDbContext` (EF Core, PostgreSQL) lives there. The Application ring references only the domain. It declares its ports, one repository per thing a command starts from and a unit of work that saves, and Infrastructure implements them with LINQ that loads only what the command needs; EF Core links what it loads to the objects already loaded. The ports come with the use cases.
-  - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its residents, open items and invoices that are not voided, the area's fees and meters, and the rooms sharing its meters; `ReplaceMeter` loads the rooms using the old meter.
+  - **Only what is loaded:** an area holds only the rooms a command loaded, so the room-name check moves from `Area.AddRoom` to the Application ring, backed by a unique index. `CreateInvoice` loads the room, its residents, open items and invoices that are not voided, the area's fees, and the room's meters (ADR-31).
   - **Tables** (protected by ADR-25): `areas`, `rooms`, `fees`, `meters` + `meter_readings`, `people` (owners and tenants, `kind`), `documents` + one table per kind (`identity_cards`, `residence_registrations`, `contact_details`, `leases`) + `person_documents` + `document_files` + `file_locations`, `invoices` + `payments`, `charge_items`.
   - **Charge items:** one table. The owner's items keep their room (`room_id`) whatever their status, and `Room.Tab` shows those on the tab or on a draft. Items on an invoice have `invoice_id`. A replaced draft is deleted with its rent and fee items, and its owner's items go back on the tab.
-  - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. A room's meters are a `uuid[]` in the order they were attached. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
+  - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
   - **Encryption:** personal fields are `bytea`, encrypted with AES-256-GCM and a new nonce per value; the key comes from secrets. Encrypted fields cannot be searched in SQL: the app loads the owner's people and compares in memory.
   - **Schema:** tests create it from the model on a real PostgreSQL in Docker (Testcontainers); the first migration comes with the gRPC entry point.
 
@@ -435,5 +438,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Giving the deposit back** is a negative charge of the deposit type on the final invoice, which the app adds after reading the lease. Nothing checks it against the deposit taken: it is a charge like any other.
   - **Payments go both ways:** `invoice.Pay(amount, paidOn)` takes what the tenant pays (positive) or what the owner pays back when the invoice is negative (negative). A payment follows the sign of the balance and never goes past it (306). `Payment.FromDeposit` is gone.
   - **Invoice notes:** `invoice.WriteNote(note)` sets one note, such as "deposit sent back by bank transfer on 5/1". A note never changes an amount, so it can be written at any time, even after the invoice is issued or voided.
-  - **Moving out, in order** (the app's flow): read the meters on the last day, add the deposit back, make, issue and settle the final invoice, then move the tenant out and end the lease. The final invoice comes first because a shared meter split by residents counts the people living there when the invoice is made.
+  - **Moving out, in order** (the app's flow): read the meters on the last day, add the deposit back, make, issue and settle the final invoice, then move the tenant out and end the lease. The final invoice comes first: it bills the tenant's last usage and the tab before they leave.
   - **No Vietnamese and no currency in the repository:** names, examples and test data are in English, and amounts carry no currency. The default charge types are "Rent", "Deposit", "Paperwork" and "Late payment"; the app shows them in the owner's language.
+
+## ADR-31 — Meters belong to rooms
+
+- **Context:** a meter belonged to the area and was attached to one room or shared by several, with a split mode (equally or by residents). The split by residents counted the people living there when the invoice was made, which made the order of a move-out matter for money. The owner does not share meters: a room has its own electricity meter and water meter.
+- **Chosen:**
+  - **A meter belongs to one room:** `room.AddMeter(chargeType, installedOn, startValue)` and `room.ReplaceMeter(meter, replacedOn, oldFinal, newStart)`. `Area.AddMeter`, `Area.ReplaceMeter`, `Room.AttachMeter` and `SplitMode` are gone. In the database, `meters.room_id` replaces `meters.area_id`, and `rooms.meter_ids` is gone.
+  - **One meter in use per metered charge type** in a room (rule 326): electricity and water are two meters. A room that really has two electricity meters uses two charge types, such as "Electricity" and "Air conditioner electricity".
+  - **Usage** is the new reading minus the reading the last invoice stopped at (or the move-in mark). A `MeterSegment` keeps those two readings on the charge; it has no share any more.
+  - Rules 321 ("the meter does not belong to this room") and 322 ("a retired meter takes no more readings") now speak of rooms.
