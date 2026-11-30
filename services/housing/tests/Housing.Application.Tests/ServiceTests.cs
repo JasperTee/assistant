@@ -86,6 +86,38 @@ public class ServiceTests
             () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None));
     }
 
+    private static Lease Lease(DateOnly startOn) => new Lease(Guid.CreateVersion7(), "L-001", startOn,
+        new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
+        new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+        "Room 1", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
+
+    [Fact]
+    public async Task SignLease_RoomHasALeaseInForce_ThrowsAndSavesNothing()
+    {
+        Room room = Area().AddRoom("Room 1");
+        _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
+        _rooms.FindAsync(OwnerId, room.Id, None).Returns(room);
+        _documents.FindLastLeaseAsync(room.Id, None).Returns(Lease(new DateOnly(2026, 1, 1)));
+
+        await Expect.RuleAsync<RoomException>(RoomException.RoomAlreadyLet,
+            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), None));
+        await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SignLease_StartsBeforeTheLastLeaseEnded_Throws()
+    {
+        Room room = Area().AddRoom("Room 1");
+        Document last = Lease(new DateOnly(2026, 1, 1));
+        ((Lease)last).End(new DateOnly(2026, 6, 30), "Moved out");
+        _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
+        _rooms.FindAsync(OwnerId, room.Id, None).Returns(room);
+        _documents.FindLastLeaseAsync(room.Id, None).Returns((Lease)last);
+
+        await Expect.RuleAsync<RoomException>(RoomException.LeaseStartsBeforeLastEnded,
+            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), None));
+    }
+
     [Fact]
     public async Task MoveOut_TenantLivesNowhere_Throws()
     {

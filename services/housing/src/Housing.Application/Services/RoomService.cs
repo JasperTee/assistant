@@ -92,7 +92,10 @@ public sealed class RoomService(
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
-    /// <summary>Sign a lease for one of the owner's rooms with one or more of the owner's tenants (ADR-20).</summary>
+    /// <summary>
+    /// Sign a lease for one of the owner's rooms with one or more of the owner's tenants (ADR-20). The room must have no lease in force (102),
+    /// and the new lease cannot start before the room's last lease ended (104); both are checked against the database (ADR-32).
+    /// </summary>
     /// <param name="ownerId">The owner, who signs as the landlord.</param>
     /// <param name="roomId">The room let.</param>
     /// <param name="tenantIds">The tenants renting it; each needs a phone number.</param>
@@ -106,6 +109,18 @@ public sealed class RoomService(
         ArgumentNullException.ThrowIfNull(lease);
         Person owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
         Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Document? last = await documents.FindLastLeaseAsync(roomId, cancellationToken);
+        if (last is not null && ((Lease)last).IsActive)
+        {
+            throw new RoomException(RoomException.RoomAlreadyLet);
+        }
+
+        if (last is not null && lease.StartOn < ((Lease)last).EndedOn)
+        {
+            throw new RoomException(
+                RoomException.LeaseStartsBeforeLastEnded, $"{room.Name}: a new lease cannot start before the last one ended on {((Lease)last).EndedOn}.");
+        }
+
         List<Tenant> tenants = new List<Tenant>();
         foreach (Guid tenantId in tenantIds.Distinct())
         {

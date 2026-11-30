@@ -13,11 +13,11 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
 
     /// <inheritdoc/>
     public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
-        WithAreaMetersAndLeases(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
+        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
 
     /// <inheritdoc/>
     public Task<Room?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken) =>
-        WithAreaMetersAndLeases(ownerId).SingleOrDefaultAsync(room => room.Meters.Any(meter => meter.Id == meterId), cancellationToken);
+        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Meters.Any(meter => meter.Id == meterId), cancellationToken);
 
     /// <inheritdoc/>
     public async Task LoadTabAsync(Room room, CancellationToken cancellationToken)
@@ -41,9 +41,8 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
 
     }
 
-    private IQueryable<Room> WithAreaMetersAndLeases(Guid ownerId) =>
+    private IQueryable<Room> WithAreaAndMeters(Guid ownerId) =>
         db.Rooms
-            .Include(room => room.Leases)
             .Include(room => room.Meters)
             .Include("_area.ChargeTypes")
             .Where(room => EF.Property<Area>(room, "_area").OwnerId == ownerId);

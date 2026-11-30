@@ -11,4 +11,10 @@ public interface IDocumentRepository
     /// <returns>The document, or null if there is none of this kind with this id.</returns>
     Task<TDocument?> FindAsync<TDocument>(Guid ownerId, Guid documentId, CancellationToken cancellationToken)
         where TDocument : Document;
+
+    /// <summary>Find a room's last lease: the one in force, or else the one that ended last (ADR-32).</summary>
+    /// <param name="roomId">The room, already found for the owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The lease, or null if the room has never been let.</returns>
+    Task<Lease?> FindLastLeaseAsync(Guid roomId, CancellationToken cancellationToken);
 }

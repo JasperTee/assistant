@@ -35,6 +35,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [29](#adr-29--domain-folders-and-explicit-types) | Domain folders and explicit types | 2026-11-30 |
 | [30](#adr-30--the-deposit-is-a-charge-payments-go-both-ways) | The deposit is a charge; payments go both ways | 2026-12-01 |
 | [31](#adr-31--meters-belong-to-rooms) | Meters belong to rooms | 2026-12-01 |
+| [32](#adr-32--rooms-do-not-hold-their-leases) | Rooms do not hold their leases | 2026-12-01 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -449,3 +450,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **One meter in use per metered charge type** in a room (rule 326): electricity and water are two meters. A room that really has two electricity meters uses two charge types, such as "Electricity" and "Air conditioner electricity".
   - **Usage** is the new reading minus the reading the last invoice stopped at (or the move-in mark). A `MeterSegment` keeps those two readings on the charge; it has no share any more.
   - Rules 321 ("the meter does not belong to this room") and 322 ("a retired meter takes no more readings") now speak of rooms.
+
+## ADR-32 — Rooms do not hold their leases
+
+- **Context:** a room held the list of its leases only to check two rules when a lease is signed: one lease in force at a time (102), and a new lease not starting before the last one ended (104). Since ADR-26 a lease is the paper and plays no part in billing, so loading a room loaded leases it did not use.
+- **Chosen:**
+  - **A room has no lease list.** A lease points to its room (`Lease.RoomId`); `owner.SignLease` sets it.
+  - **Rules 102 and 104 move to the Application ring:** `RoomService.SignLeaseAsync` asks the database for the room's last lease (the one in force, or else the one that ended last) through `IDocumentRepository.FindLastLeaseAsync`, then checks both rules.
+  - **The database is the last guard:** a unique index on `leases.room_id` where `ended_on` is null lets a room have only one lease in force.

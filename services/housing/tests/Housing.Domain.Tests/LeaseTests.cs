@@ -16,7 +16,6 @@ public class LeaseTests
 
         ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
 
-        Assert.Same(lease, room.CurrentLease);
         Assert.Equal(room.Id, ((Lease)lease).RoomId);
         Assert.Contains(lease, owner.Documents);
         Assert.Contains(lease, tenant.Documents);
@@ -48,15 +47,6 @@ public class LeaseTests
     }
 
     [Fact]
-    public void SignLease_LeaseAlreadyInForce_Throws()
-    {
-        Room room = Fake.Area().AddRoom("Room 1");
-        Fake.Sign(room, Jan1);
-
-        Expect.Rule<RoomException>(RoomException.RoomAlreadyLet, () => Fake.Sign(room, Jan1));
-    }
-
-    [Fact]
     public void SignLease_SameLeaseForTwoRooms_Throws()
     {
         Area area = Fake.Area();
@@ -73,7 +63,7 @@ public class LeaseTests
     }
 
     [Fact]
-    public void SignLease_AfterRenewal_OldEndedNewCurrent()
+    public void SignLease_AfterRenewal_OldEndedNewInForce()
     {
         Room room = Fake.Area().AddRoom("Room 1");
         Document first = Fake.Sign(room, Jan1, Dec31);
@@ -83,17 +73,8 @@ public class LeaseTests
 
         Assert.Equal(Dec31, ((Lease)first).EndedOn);
         Assert.Equal("Renewed at a new price", ((Lease)first).EndReason);
-        Assert.Same(renewed, room.CurrentLease);
-        Assert.Equal(2, room.Leases.Count);
-    }
-
-    [Fact]
-    public void SignLease_StartsBeforeLastLeaseEnded_Throws()
-    {
-        Room room = Fake.Area().AddRoom("Room 1");
-        Fake.Sign(room, Jan1).End(new DateOnly(2026, 6, 30), "The tenant moved out");
-
-        Expect.Rule<RoomException>(RoomException.LeaseStartsBeforeLastEnded, () => Fake.Sign(room, new DateOnly(2026, 6, 1)));
+        Assert.Equal(room.Id, ((Lease)renewed).RoomId);
+        Assert.True(((Lease)renewed).IsActive);
     }
 
     [Fact]
