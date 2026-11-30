@@ -1,6 +1,6 @@
 # assistant
 
-A personal AI assistant on Telegram. A Secretary bot routes requests to specialist bots, and each specialist works through its own service. The first working version is **monthly invoices for rented rooms** (Housing).
+A personal AI assistant on Telegram. A Secretary bot routes requests to specialist bots, and each specialist works through its own service. The first working version is **invoices for rented rooms** (Housing).
 
 ## Status
 
@@ -12,6 +12,11 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Housing gRPC API (first migration) | Next |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
+
+## Next
+
+1. **Housing gRPC API** (`src/Housing.Api`): the first EF Core migration, dependency injection (database context, field key from secrets, repositories, services), `.proto` contracts with one call per action, `HousingException` codes mapped to gRPC statuses, and the read calls the bot needs (an area's rooms, open and unpaid invoices, papers expiring soon, leases in force).
+2. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), runs the multi-step flows (billing every room, moving in and out, see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
 
