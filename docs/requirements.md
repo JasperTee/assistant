@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, fees, meters, invoices, payments | Housing | **MVP**: domain done; database, API and bot next |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain done; database, API and bot next |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
@@ -31,32 +31,31 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
 | HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to An Tây 1" | use case |
-| HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It holds the rent, the deposit, the dates and the real move-in day; either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
+| HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It is the paper only: invoices use the room's rent (ADR-26). Either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
 | HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "Chị C moves into room 2" | use case |
 | HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (several phones and emails). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
-| HOUSE-05 | Keep each area's fees: metered (electricity, water), per person, or per room; one price each; a new price applies from the next invoice | "An Tây 1: water 100k per person" | use case |
+| HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with rent, deposit, papers and late penalty; a new price applies from the next invoice (ADR-27) | "An Tây 1: water 100k per person" | use case |
 | HOUSE-06 | Keep meters: one per room or shared by several rooms (split equally or by residents); replace a broken meter | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
-| HOUSE-08 | Exempt a room from a fee, fully or by a percentage | "Room 1 pays half the internet" | use case |
-| HOUSE-09 | Put an amount on a room's tab: a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
-| HOUSE-10 | Make the month's invoices as drafts, review them (Excel file + list in chat), then issue them | "Make December's invoices" | use case (Excel and chat: next) |
+| HOUSE-08 | Exempt a room from a charge type, fully or by a percentage | "Room 1 pays half the internet" | use case |
+| HOUSE-09 | Put an amount on a room's tab: a deposit, the papers at move-in, a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
+| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them; change a room's rent | "Make December's invoices", "Anh B moved into room 2 today" | use case (Excel and chat: next) |
 | HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
 | HOUSE-12 | Record payments, also partial ones | "Room 3 paid 2 million" | use case |
-| HOUSE-13 | Move out: final invoice, the deposit pays what is owed, record the refund | "Room 3 moves out on the 30th" | use case |
+| HOUSE-13 | Move out at the end of a period: a final invoice for the last usage and the tab, the deposit pays what is owed, record the refund | "Room 3 moves out on the 4th" | use case |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
 | HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 
 ### Money rules
 
 - The service does not care which currency it is: amounts are kept exact (115 kWh × 3,500 = 402,500; a part month keeps its fraction), and the app rounds them when it shows or prints them, in the owner's currency (ADR-19).
-- Rent is collected on the area's collection day, at the start of the month, for that month; meter usage on that invoice is the month before (ADR-16). The invoice is due a set number of days after it is issued.
-- Rent follows the days lived when a tenant moves in or out mid-month; fees are always a whole month (ADR-17). Moving out in a month already paid refunds the rent for the days not lived.
-- The first part-month at move-in is invoiced at once or rolled into the next invoice, set per area and per lease (ADR-13).
-- Meter usage starts at the move-in reading; usage while a room is empty is the owner's (ADR-09).
-- A let room's invoice cannot be made while one of its meters has no new reading (ADR-13).
-- An item added to a room's tab goes on the next month's invoice, or on the final invoice at move-out (ADR-18). Every item has a status: on the tab, on a draft, issued or cancelled (ADR-21).
+- A billing period runs from the area's collection day to the day before it next month (5/12 to 4/1). Each invoice is for one room and one period: per-room and per-person charges (rent, internet, water by head) for the period ahead, meter usage up to the latest reading (ADR-26). The invoice is due a set number of days after it is issued.
+- Every amount belongs to one of the area's charge types (ADR-27). The rent is the room's own price for the rent type, not the lease's; a new price applies to invoices made after it.
+- Moving in mid-period: the move-in invoice has every per-room and per-person charge from the move-in day to the end of the period (20/11 to 4/12 is 15 of 30 days), plus the deposit and the papers from the tab. It has no usage: the meter reading on the move-in day is where the tenant's usage starts, and usage while a room is empty is the owner's.
+- Per-room and per-person charges are whole periods, except on a move-in invoice (ADR-17, ADR-26). Moving out is only at the end of a period, so nothing is refunded; the final invoice is the same period made again, with only the new usage and the tab.
+- An invoice cannot be made while one of the room's meters has no new reading, or no reading on the move-in day (ADR-13).
+- An item added to a room's tab goes on the room's next invoice (ADR-26). Every item has a status: on the tab, on a draft, issued or cancelled (ADR-21).
 - An issued invoice never changes. A wrong one is voided with a reason, unless it has payments; voiding cancels its items and puts nothing back by itself (ADR-21).
-- Rent starts on the real move-in day written on the lease, and stops on the day the lease ends (ADR-20).
 - The LLM never does arithmetic; code does.
 
 ### Who does what
@@ -75,7 +74,7 @@ The housing service only does what it is told, like a brush that does not paint 
 
 ### MVP is done when
 
-The owner, on Telegram, can: set up an area with its rooms, fees and meters; sign leases and move residents in; send the month's meter readings (typed or a photo) and confirm them; receive the draft invoices as an Excel file and a list, add penalties, and issue them; record payments; and move a tenant out with a final invoice and the deposit settled. Every amount matches the money rules above.
+The owner, on Telegram, can: set up an area with its rooms, charge types and meters; sign leases and move residents in; send the month's meter readings (typed or a photo) and confirm them; receive the draft invoices as an Excel file and a list, add penalties, and issue them; record payments; and move a tenant out with a final invoice and the deposit settled. Every amount matches the money rules above.
 
 ## After the MVP
 

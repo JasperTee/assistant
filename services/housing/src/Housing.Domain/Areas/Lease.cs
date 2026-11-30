@@ -2,8 +2,8 @@ namespace Housing.Domain.Areas;
 
 /// <summary>
 /// A rental contract: the electronic copy of the paper, kept by the owner and by every tenant on it (ADR-20), plus what happened
-/// after signing (the real move-in and move-out days, the deposit given back). Invoices read the rent and the dates from it.
-/// A renewal, also at a new price, is a new lease.
+/// after signing (the day it really ended, the deposit given back). It is only the paper: invoices read the rent from the room and
+/// the days from what the app asks for (ADR-26). A renewal is a new lease.
 /// </summary>
 public sealed class Lease : Document
 {
@@ -21,8 +21,6 @@ public sealed class Lease : Document
     /// <param name="paymentDay">The day of the month rent is paid, if written.</param>
     /// <param name="maxOccupants">The most people allowed to live there, if written.</param>
     /// <param name="terms">Any other terms, as free text.</param>
-    /// <param name="movedInOn">The day the tenant actually moves in, if not the first day; rent is billed from this day.</param>
-    /// <param name="firstInvoice">Overrides the area's first-invoice setting for this lease, if given.</param>
     public Lease(
         Guid id,
         string number,
@@ -36,9 +34,7 @@ public sealed class Lease : Document
         decimal deposit,
         int? paymentDay = null,
         int? maxOccupants = null,
-        string? terms = null,
-        DateOnly? movedInOn = null,
-        FirstInvoice? firstInvoice = null)
+        string? terms = null)
         : base(id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
@@ -63,8 +59,6 @@ public sealed class Lease : Document
         PaymentDay = paymentDay;
         MaxOccupants = maxOccupants;
         Terms = string.IsNullOrWhiteSpace(terms) ? null : terms.Trim();
-        MovedInOn = movedInOn ?? startOn;
-        FirstInvoice = firstInvoice;
     }
 
     // for EF Core, which sets every property, the two parties included
@@ -98,7 +92,7 @@ public sealed class Lease : Document
     /// <summary>The last day written in the contract.</summary>
     public DateOnly ContractEndOn { get; }
 
-    /// <summary>The monthly rent.</summary>
+    /// <summary>The monthly rent written in the contract; the room's rent is what invoices use.</summary>
     public decimal MonthlyRent { get; }
 
     /// <summary>The deposit.</summary>
@@ -116,8 +110,6 @@ public sealed class Lease : Document
     /// <summary>The room it lets, once signed.</summary>
     public Guid? RoomId { get; private set; }
 
-    /// <summary>The day the tenant actually moved in; rent is billed from this day.</summary>
-    public DateOnly MovedInOn { get; }
 
     /// <summary>The day the lease actually ended (moved out, ended early or renewed), or null while it runs.</summary>
     public DateOnly? EndedOn { get; private set; }
@@ -125,8 +117,6 @@ public sealed class Lease : Document
     /// <summary>Why it ended, such as "the tenant moved out" or "ended by the owner".</summary>
     public string? EndReason { get; private set; }
 
-    /// <summary>How the first part-month is invoiced for this lease, or null to follow the area (ADR-13).</summary>
-    public FirstInvoice? FirstInvoice { get; }
 
     /// <summary>The part of the deposit given back at move-out, or null until it is recorded (ADR-18).</summary>
     public DepositReturn? DepositReturn { get; private set; }
@@ -137,7 +127,7 @@ public sealed class Lease : Document
     /// <summary>A lease is kept by the owner and by every tenant on it.</summary>
     protected override int MaxHolders => int.MaxValue;
 
-    /// <summary>End the lease: a move-out, an early end by either side, or before a renewal. The next invoice is the final one.</summary>
+    /// <summary>End the lease: a move-out, an early end by either side, or before a renewal.</summary>
     /// <param name="endedOn">The last day of the lease.</param>
     /// <param name="reason">Why it ended; required.</param>
     public void End(DateOnly endedOn, string reason)
@@ -148,9 +138,9 @@ public sealed class Lease : Document
             throw new RoomException(RoomException.LeaseAlreadyEnded, $"The lease of {Renter.Name} ended on {EndedOn}.");
         }
 
-        if (endedOn < MovedInOn)
+        if (endedOn < StartOn)
         {
-            throw new RoomException(RoomException.LeaseEndsBeforeStart, $"A lease cannot end before the move-in on {MovedInOn}.");
+            throw new RoomException(RoomException.LeaseEndsBeforeStart, $"A lease cannot end before it starts on {StartOn}.");
         }
 
         EndedOn = endedOn;

@@ -6,7 +6,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 
 | Part | State |
 | --- | --- |
-| Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
+| Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), charge types, meters, invoices by billing period, the room tab, payments, deposit | Done, tested |
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
 | Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) and their ports, implemented on PostgreSQL | Done, tested |
 | Housing gRPC API (first migration) | Next |
@@ -23,12 +23,12 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 services/housing/
 ├── Housing.slnx
 ├── src/Housing.Domain/
-│   ├── Areas/       Area, Room, Lease, LeaseParty, DepositReturn, FirstInvoice
+│   ├── Areas/       Area, Room, Lease, LeaseParty, DepositReturn
 │   ├── People/      Person, Owner, Tenant
 │   ├── Documents/   Document, IdentityCard, ResidenceRegistration, ContactDetail, DocumentFile, FileLocation, LocationKind
-│   ├── Fees/        Fee, FeeMethod
+│   ├── Charges/     ChargeType, ChargeMethod, Charge, ChargeStatus
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
-│   ├── Invoices/    Invoice, ChargeItem, ChargeItemStatus, Payment, InvoiceStatus
+│   ├── Invoices/    Invoice, Payment, InvoiceStatus
 │   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
 ├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService
 ├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL

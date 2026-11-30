@@ -21,5 +21,4 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError DepositAlreadyReturned = new(115, "A lease's deposit can be given back only once.");
     public static readonly HousingError LeaseAlreadySigned = new(116, "A lease lets one room and is signed only once.");
     public static readonly HousingError LeaseNotFound = new(117, "The owner has no lease with this id.");
-    public static readonly HousingError RoomNeverLet = new(118, "The room has never been let, so there is no lease to invoice.");
 }

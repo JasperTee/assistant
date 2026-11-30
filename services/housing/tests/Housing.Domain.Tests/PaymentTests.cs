@@ -7,14 +7,14 @@ public class PaymentTests
 
     private static (Room Room, Lease Lease) LetRoom()
     {
-        var room = Fake.Area().AddRoom("Room 1");
+        var (room, _) = Fake.RentedRoom(Rent);
         var lease = Fake.Sign(room, new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), Rent);
         return (room, lease);
     }
 
     private static Invoice Issued(Room room, Lease lease, int month)
     {
-        var invoice = room.CreateInvoice(lease, 2026, month);
+        var invoice = room.CreateInvoice(2026, month);
         invoice.Issue($"2026-{month}-001", new DateOnly(2026, month, 5));
         return invoice;
     }
@@ -47,7 +47,7 @@ public class PaymentTests
     public void Pay_Draft_Throws()
     {
         var (room, lease) = LetRoom();
-        var draft = room.CreateInvoice(lease, 2026, 11);
+        var draft = room.CreateInvoice(2026, 11);
 
         Expect.Rule<InvoiceException>(InvoiceException.InvoiceNotIssued, () => draft.Pay(1_000m, new DateOnly(2026, 11, 8)));
     }
@@ -55,13 +55,14 @@ public class PaymentTests
     [Fact]
     public void Overpayment_AppAddsACredit_NextInvoiceIsLower()
     {
-        var (room, lease) = LetRoom();
-        var november = Issued(room, lease, 11);
+        var (room, rent) = Fake.RentedRoom(Rent);
+        var november = room.CreateInvoice(2026, 11);
+        november.Issue("2026-11-001", new DateOnly(2026, 11, 5));
         november.Pay(Rent, new DateOnly(2026, 11, 8));
 
-        // the app asked the owner, then recorded the extra 500k as a credit
-        room.AddCharge("Overpayment", -500_000m, new DateOnly(2026, 11, 8), "paid 500k more than owed");
-        var december = room.CreateInvoice(lease, 2026, 12);
+        // the app asked the owner, then recorded the extra 500k as a credit on the rent
+        room.AddCharge(rent.Id, -500_000m, new DateOnly(2026, 11, 8), "paid 500k more than owed");
+        var december = room.CreateInvoice(2026, 12);
 
         Assert.Equal(Rent - 500_000m, december.Total);
     }

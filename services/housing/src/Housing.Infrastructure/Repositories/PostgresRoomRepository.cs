@@ -15,7 +15,7 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
     public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
         db.Rooms
             .Include(room => room.Leases)
-            .Include("_area.Fees")
+            .Include("_area.ChargeTypes")
             .Include("_area.Meters")
             .SingleOrDefaultAsync(room => room.Id == roomId && EF.Property<Area>(room, "_area").OwnerId == ownerId, cancellationToken);
 
@@ -30,14 +30,13 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
     }
 
     /// <inheritdoc/>
-    public async Task LoadForInvoiceAsync(Room room, Lease lease, CancellationToken cancellationToken)
+    public async Task LoadForInvoiceAsync(Room room, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(room);
-        ArgumentNullException.ThrowIfNull(lease);
         await db.Entry(room).Collection(item => item.Residents).LoadAsync(cancellationToken);
         await OpenItems(room.Id).LoadAsync(cancellationToken);
         await db.Invoices.Include(invoice => invoice.Items)
-            .Where(invoice => invoice.RoomId == room.Id && invoice.LeaseId == lease.Id && invoice.Status != InvoiceStatus.Voided)
+            .Where(invoice => invoice.RoomId == room.Id && invoice.Status != InvoiceStatus.Voided)
             .LoadAsync(cancellationToken);
 
         // a shared meter is split by the rooms on it (and their residents, for ByResidents)
@@ -56,7 +55,7 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
             .LoadAsync(cancellationToken);
     }
 
-    private IQueryable<ChargeItem> OpenItems(Guid roomId) =>
-        db.ChargeItems.Where(item => EF.Property<Guid?>(item, "RoomId") == roomId
-            && (item.Status == ChargeItemStatus.OnTab || item.Status == ChargeItemStatus.Draft));
+    private IQueryable<Charge> OpenItems(Guid roomId) =>
+        db.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == roomId
+            && (item.Status == ChargeStatus.OnTab || item.Status == ChargeStatus.Draft));
 }

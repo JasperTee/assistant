@@ -1,7 +1,7 @@
-namespace Housing.Domain.Invoices;
+namespace Housing.Domain.Charges;
 
 /// <summary>Where a charge item is (ADR-21).</summary>
-public enum ChargeItemStatus
+public enum ChargeStatus
 {
     /// <summary>Waiting on the room's tab; on no invoice yet.</summary>
     OnTab,

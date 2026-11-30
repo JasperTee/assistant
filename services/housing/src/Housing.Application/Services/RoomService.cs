@@ -17,17 +17,28 @@ public sealed class RoomService(
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
-    /// <summary>Add an area for an owner; its name must be new among the owner's areas.</summary>
+    // the charge types every new area starts with (ADR-27); names are the owner's words, printed on invoices
+    private static readonly (string Name, ChargeMethod Method)[] DefaultChargeTypes =
+    [
+        ("Tiền phòng", ChargeMethod.PerRoom),
+        ("Tiền cọc", ChargeMethod.Manual),
+        ("Phí giấy tờ", ChargeMethod.Manual),
+        ("Phạt trễ hạn", ChargeMethod.Manual),
+    ];
+
+    /// <summary>
+    /// Add an area for an owner; its name must be new among the owner's areas. It starts with the default charge types: rent (per room,
+    /// each room sets its price), deposit, papers and late penalty (manual, no price yet).
+    /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="name">The name, such as "An Tây 1".</param>
     /// <param name="address">The street address.</param>
     /// <param name="collectionDay">The day of the month rent is collected, 1 to 28.</param>
     /// <param name="dueDays">Days after an invoice is issued before it is late.</param>
-    /// <param name="firstInvoice">What happens to the first part-month.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new area.</returns>
     public async Task<Area> AddAreaAsync(
-        Guid ownerId, string name, string address, int collectionDay, int dueDays, FirstInvoice firstInvoice, CancellationToken cancellationToken)
+        Guid ownerId, string name, string address, int collectionDay, int dueDays, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _ = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
@@ -36,7 +47,12 @@ public sealed class RoomService(
             throw new RoomException(RoomException.DuplicateAreaName);
         }
 
-        var area = new Area(Guid.CreateVersion7(), ownerId, name, address, collectionDay, dueDays, firstInvoice);
+        var area = new Area(Guid.CreateVersion7(), ownerId, name, address, collectionDay, dueDays);
+        foreach (var (typeName, method) in DefaultChargeTypes)
+        {
+            area.AddChargeType(typeName, method, unitPrice: null);
+        }
+
         areas.Add(area);
         await SaveAsync(ownerId, area.Id, cancellationToken);
         return area;
@@ -60,6 +76,20 @@ public sealed class RoomService(
         var room = area.AddRoom(name);
         await SaveAsync(ownerId, room.Id, cancellationToken);
         return room;
+    }
+
+    /// <summary>Set one of the owner's rooms' own price for a per-room charge type, such as its rent; invoices made from now on use it.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="roomId">The room.</param>
+    /// <param name="chargeTypeId">A per-room charge type of the room's area.</param>
+    /// <param name="price">The price for one period.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the price is saved.</returns>
+    public async Task SetRoomPriceAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal price, CancellationToken cancellationToken)
+    {
+        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        room.SetPrice(chargeTypeId, price);
+        await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
     /// <summary>Sign a lease for one of the owner's rooms with one or more of the owner's tenants (ADR-20).</summary>
@@ -144,20 +174,20 @@ public sealed class RoomService(
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
     }
 
-    /// <summary>Put one of the owner's items on a room's tab: a penalty, a repair, a credit.</summary>
+    /// <summary>Put one of the owner's charges on a room's tab: a deposit, the papers, a penalty, a repair, a credit. It goes on the room's next invoice.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
-    /// <param name="name">A short label, such as "Late payment".</param>
-    /// <param name="amount">The amount; negative for a discount.</param>
-    /// <param name="addedOn">The day it was added; it is billed the month after.</param>
+    /// <param name="chargeTypeId">The kind of money, one of the area's charge types.</param>
+    /// <param name="amount">The amount, negative for a credit; null to use the type's price.</param>
+    /// <param name="addedOn">The day it was added.</param>
     /// <param name="note">A note printed on the invoice, or null.</param>
     /// <param name="cancellationToken">Stops the command.</param>
-    /// <returns>The item on the tab.</returns>
-    public async Task<ChargeItem> AddChargeAsync(
-        Guid ownerId, Guid roomId, string name, decimal amount, DateOnly addedOn, string? note, CancellationToken cancellationToken)
+    /// <returns>The charge on the tab.</returns>
+    public async Task<Charge> AddChargeAsync(
+        Guid ownerId, Guid roomId, Guid chargeTypeId, decimal? amount, DateOnly addedOn, string? note, CancellationToken cancellationToken)
     {
         var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        var item = room.AddCharge(name, amount, addedOn, note);
+        var item = room.AddCharge(chargeTypeId, amount, addedOn, note);
         await SaveAsync(ownerId, item.Id, cancellationToken);
         return item;
     }

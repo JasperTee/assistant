@@ -9,7 +9,7 @@
     <Using Include="Housing.Application.Ports" />
     <Using Include="Housing.Domain.Areas" />
     <Using Include="Housing.Domain.Documents" />
-    <Using Include="Housing.Domain.Fees" />
+    <Using Include="Housing.Domain.Charges" />
     <Using Include="Housing.Domain.Exceptions" />
     <Using Include="Housing.Domain.Invoices" />
     <Using Include="Housing.Domain.Meters" />

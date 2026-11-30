@@ -4,13 +4,13 @@ namespace Housing.Domain.Tests;
 public class ExemptionTests
 {
     private static Area NewArea() =>
-        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5, FirstInvoice.IssueAtOnce);
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
     [Fact]
     public void Exempt_FullThenRemoved()
     {
         var area = NewArea();
-        var internet = area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
+        var internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
         var room = area.AddRoom("Room 1");
 
         room.Exempt(internet.Id, 100m);
@@ -24,7 +24,7 @@ public class ExemptionTests
     public void Exempt_Over100Percent_Throws()
     {
         var area = NewArea();
-        var internet = area.AddFee("Internet", FeeMethod.PerRoom, 100_000m);
+        var internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => area.AddRoom("Room 1").Exempt(internet.Id, 101m));
     }
@@ -32,8 +32,8 @@ public class ExemptionTests
     [Fact]
     public void Exempt_FeeOfAnotherArea_Throws()
     {
-        var otherItem = NewArea().AddFee("Internet", FeeMethod.PerRoom, 100_000m);
+        var otherItem = NewArea().AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(InvoiceException.FeeNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
+        Expect.Rule<InvoiceException>(InvoiceException.ChargeTypeNotFound, () => NewArea().AddRoom("Room 1").Exempt(otherItem.Id, 50m));
     }
 }

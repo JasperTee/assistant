@@ -1,22 +1,22 @@
 namespace Housing.Domain.Meters;
 
-/// <summary>A physical meter for one metered fee. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
+/// <summary>A physical meter for one metered charge type. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
 public sealed class Meter
 {
     private readonly List<MeterReading> _readings = [];
 
-    internal Meter(Guid id, Guid feeId, DateOnly installedOn, int startValue, SplitMode splitMode)
-        : this(id, feeId, installedOn, splitMode)
+    internal Meter(Guid id, Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode)
+        : this(id, chargeTypeId, installedOn, splitMode)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startValue);
         _readings.Add(new MeterReading(installedOn, startValue));
     }
 
     // for EF Core, which loads the readings
-    private Meter(Guid id, Guid feeId, DateOnly installedOn, SplitMode splitMode)
+    private Meter(Guid id, Guid chargeTypeId, DateOnly installedOn, SplitMode splitMode)
     {
         Id = id;
-        FeeId = feeId;
+        ChargeTypeId = chargeTypeId;
         InstalledOn = installedOn;
         SplitMode = splitMode;
     }
@@ -25,7 +25,7 @@ public sealed class Meter
     public Guid Id { get; }
 
     /// <summary>The metered item it measures, such as electricity.</summary>
-    public Guid FeeId { get; }
+    public Guid ChargeTypeId { get; }
 
     /// <summary>The day it was installed; its first reading is on this day.</summary>
     public DateOnly InstalledOn { get; }
