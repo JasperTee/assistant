@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain done; database, API and bot next |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database and use cases done; gRPC API and bot next |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
