@@ -1,6 +1,6 @@
 namespace Housing.Domain.Rooms.Entities;
 
-/// <summary>A rental area (khu trọ) that belongs to one owner, with its rooms. Every change to its rooms goes through the area or the room (ADR-12).</summary>
+/// <summary>A rental area that belongs to one owner, with its rooms. Every change to its rooms goes through the area or the room (ADR-12).</summary>
 public sealed class Area
 {
     private readonly List<Room> _rooms = [];
@@ -10,7 +10,7 @@ public sealed class Area
     /// <summary>Create an area with no rooms yet.</summary>
     /// <param name="id">The area's id.</param>
     /// <param name="ownerId">The owner it belongs to.</param>
-    /// <param name="name">The name, unique among the owner's areas, such as "An Tây 1".</param>
+    /// <param name="name">The name, unique among the owner's areas, such as "Riverside 1".</param>
     /// <param name="address">The street address; stored, not printed on invoices.</param>
     /// <param name="collectionDay">The day of the month rent is collected, 1 to 28.</param>
     /// <param name="dueDays">Days after the invoice is issued before it is late.</param>
@@ -41,7 +41,7 @@ public sealed class Area
     /// <summary>The owner this area belongs to.</summary>
     public Guid OwnerId { get; }
 
-    /// <summary>The area's name, such as "An Tây 1".</summary>
+    /// <summary>The area's name, such as "Riverside 1".</summary>
     public string Name { get; }
 
     /// <summary>The street address.</summary>
@@ -69,7 +69,7 @@ public sealed class Area
     /// Add a room. Its name must be new in this area (case does not matter); the area holds only the rooms a command loaded, so the
     /// Application ring checks the name in the database (<see cref="RoomException.DuplicateRoomName"/>).
     /// </summary>
-    /// <param name="name">The room's name, such as "Phòng 1".</param>
+    /// <param name="name">The room's name, such as "Room 1".</param>
     /// <returns>The new room.</returns>
     public Room AddRoom(string name)
     {
@@ -80,7 +80,7 @@ public sealed class Area
     }
 
     /// <summary>Add a kind of money this area takes; its name must be new in this area (case does not matter).</summary>
-    /// <param name="name">The name printed on invoices, such as "Tiền phòng" or "Điện".</param>
+    /// <param name="name">The name printed on invoices, such as "Rent" or "Electricity".</param>
     /// <param name="method">Metered, per person, per room or manual.</param>
     /// <param name="unitPrice">The price per unit, per person or per room, or a manual charge's default; null where the method allows none.</param>
     /// <param name="unit">The unit for a metered type, such as "kWh"; null for the others.</param>

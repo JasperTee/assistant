@@ -8,7 +8,7 @@ public class DocumentTests
             new FileLocation(LocationKind.Server, path, new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero)));
 
     private static IdentityCard Card(DateOnly? expiresOn = null) =>
-        new(Guid.CreateVersion7(), "000000000003", "Tenant C", new DateOnly(1998, 3, 15), "Nữ", "Việt Nam",
+        new(Guid.CreateVersion7(), "000000000003", "Tenant C", new DateOnly(1998, 3, 15), "Female", "Vietnam",
             "Test Province", "3 Test Street", new DateOnly(2021, 6, 1), expiresOn ?? new DateOnly(2038, 3, 15));
 
     [Fact]

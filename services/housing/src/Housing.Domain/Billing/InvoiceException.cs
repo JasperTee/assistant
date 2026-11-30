@@ -7,7 +7,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError InvoiceNotDraft = new HousingError(303, "Only a draft invoice can be issued; issued invoices never change.");
     public static readonly HousingError InvoiceNotIssued = new HousingError(304, "Only an issued invoice can be paid or voided.");
     public static readonly HousingError InvoiceHasPayments = new HousingError(305, "An invoice that has payments cannot be voided.");
-    public static readonly HousingError PaymentOverBalance = new HousingError(306, "A payment cannot be more than what the invoice still owes.");
+    public static readonly HousingError PaymentOverBalance = new HousingError(306, "A payment goes the way the balance does and is never more than it: the tenant pays what is owed, the owner pays back what the tenant is owed.");
     public static readonly HousingError ChargeNotOnTab = new HousingError(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");
     public static readonly HousingError InvoiceNotFound = new HousingError(308, "The owner has no invoice with this id.");
 

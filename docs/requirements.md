@@ -30,19 +30,19 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
-| HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to An Tây 1" | use case |
+| HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to Riverside 1" | use case |
 | HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It is the paper only: invoices use the room's rent (ADR-26). Either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
-| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "Chị C moves into room 2" | use case |
+| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "C moves into room 2" | use case |
 | HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
-| HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with rent, deposit, papers and late penalty; a new price applies from the next invoice (ADR-27) | "An Tây 1: water 100k per person" | use case |
+| HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with rent, deposit, papers and late penalty; a new price applies from the next invoice (ADR-27) | "Riverside 1: water 100k per person" | use case |
 | HOUSE-06 | Keep meters: one per room or shared by several rooms (split equally or by residents); replace a broken meter | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
 | HOUSE-08 | Exempt a room from a charge type, fully or by a percentage | "Room 1 pays half the internet" | use case |
 | HOUSE-09 | Put an amount on a room's tab: a deposit, the papers at move-in, a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
-| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them; change a room's rent | "Make December's invoices", "Anh B moved into room 2 today" | use case (Excel and chat: next) |
+| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them; change a room's rent | "Make December's invoices", "B moved into room 2 today" | use case (Excel and chat: next) |
 | HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
-| HOUSE-12 | Record payments, also partial ones | "Room 3 paid 2 million" | use case |
-| HOUSE-13 | Move out at the end of a period: a final invoice for the last usage and the tab, the deposit pays what is owed, record the refund | "Room 3 moves out on the 4th" | use case |
+| HOUSE-12 | Record payments, also partial ones, and money paid back to a tenant; write a note on any invoice at any time (ADR-30) | "Room 3 paid 2 million", "Sent room 3 its deposit by transfer" | use case |
+| HOUSE-13 | Move out at the end of a period: a final invoice for the last usage and the tab, with the deposit written on the lease given back as a negative deposit charge; a negative invoice is settled by paying the tenant back (ADR-30) | "Room 3 moves out on the 4th" | use case |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
 | HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 
@@ -65,11 +65,11 @@ The housing service only does what it is told, like a brush that does not paint 
 | The service | The app and its LLM |
 | --- | --- |
 | Keeps the data and refuses anything that breaks a rule (ADR-15) | Talks to the owner, reads photos, asks before acting |
-| Works out invoices, records payments and refunds | Chooses which invoice a payment goes to (oldest first) |
+| Works out invoices, records payments either way | Chooses which invoice a payment goes to (oldest first) |
 | Does one action per call: one invoice for one room | Loops over the rooms: "make December's invoices" is one call per room |
 | | Asks the owner about an overpayment, then adds a credit to the tab |
 | | After a void, asks which owner's items to add again |
-| | Uses the deposit to pay what is owed, works out the refund |
+| | At move-out, reads the deposit on the lease and adds it back as a negative deposit charge on the final invoice |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |
 
 ### MVP is done when

@@ -36,7 +36,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
         Person neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant B", None));
         Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, None));
-        ChargeType rent = area.ChargeTypes.Single(type => type.Name == "Tiền phòng");
+        ChargeType rent = area.ChargeTypes.Single(type => type.Name == "Rent");
         Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 1", None));
         Room room2 = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 2", None));
         await RunAsync(u => u.Rooms.SetRoomPriceAsync(owner.Id, room.Id, rent.Id, 3_000_000m, None));
@@ -52,7 +52,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, tenant.Id, room.Id, None));
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, neighbour.Id, room2.Id, None));
         return new Month(owner.Id, area.Id, room.Id, room2.Id, tenant.Id, lease.Id, meter.Id,
-            area.ChargeTypes.Single(type => type.Name == "Tiền cọc").Id, area.ChargeTypes.Single(type => type.Name == "Phạt trễ hạn").Id);
+            area.ChargeTypes.Single(type => type.Name == "Deposit").Id, area.ChargeTypes.Single(type => type.Name == "Late payment").Id);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, m.DepositTypeId, 3_000_000m, MoveInDay, null, None));
         Invoice november = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 11, MoveInDay, None));
         Invoice novemberIssued = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, november.Id, MoveInDay, None));
-        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Id, 1_000_000m, MoveInDay, fromDeposit: false, None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Id, 1_000_000m, MoveInDay, None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 12, 4), 190, None));
         Charge late = await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, m.PenaltyTypeId, 50_000m, new DateOnly(2026, 11, 28), "3 days late", None));
         Invoice december = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 12, null, None));
@@ -128,27 +128,43 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task MoveOutEndLeaseReturnDeposit_ThroughTheUseCases_AreStored()
+    public async Task MoveOut_ThroughTheUseCases_FinalInvoiceGivesTheDepositBack()
     {
         Month m = await SetUpAsync();
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, m.DepositTypeId, 3_000_000m, MoveInDay, null, None));
+        Invoice moveIn = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 11, MoveInDay, None));
+        Invoice issued = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, moveIn.Id, MoveInDay, None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, moveIn.Id, issued.Balance, MoveInDay, None));
+        DateOnly lastDay = new DateOnly(2026, 12, 4);
 
+        // the final invoice is the same period again: usage since the move-in, and the deposit given back as a charge
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, m.MeterId, lastDay, 190, None));
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, m.DepositTypeId, -3_000_000m, lastDay, "given back at move-out", None));
+        Invoice final = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 11, null, None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, final.Id, lastDay, None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, final.Id, final.Total, lastDay, None));
+        await RunAsync(u => u.Invoices.WriteNoteAsync(m.OwnerId, final.Id, "Deposit sent back by bank transfer", None));
         await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
-        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, new DateOnly(2026, 11, 30), "Moved out", None));
-        await RunAsync(u => u.Rooms.ReturnDepositAsync(m.OwnerId, m.LeaseId, 3_000_000m, new DateOnly(2026, 11, 30), None));
+        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, lastDay, "Moved out", None));
 
+        // 40 kWh (half of 80 on the shared meter) x 3,500 - 3,000,000 deposit
+        Assert.Equal(-2_860_000m, final.Total);
         await using HousingDbContext check = postgres.NewDb();
+        Invoice stored = await check.Invoices.Include(invoice => invoice.Items).SingleAsync(invoice => invoice.Id == final.Id);
+        Assert.True(stored.IsPaid);
+        Assert.Equal(-2_860_000m, stored.Payments.Single().Amount);
+        Assert.Equal("Deposit sent back by bank transfer", stored.Note);
         Person tenant = await check.People.OfType<Tenant>().SingleAsync(person => person.Id == m.TenantId);
         Document lease = await check.Documents.OfType<Lease>().SingleAsync(document => document.Id == m.LeaseId);
         Assert.Null(((Tenant)tenant).RoomId);
         Assert.Equal("Moved out", ((Lease)lease).EndReason);
-        Assert.Equal(3_000_000m, ((Lease)lease).DepositReturn!.Amount);
     }
 
     [Fact]
     public async Task IdentityCardWithFile_BackupAddedThenServerCopyRemoved_KeepsTheBackup()
     {
         Month m = await SetUpAsync();
-        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         DocumentFile file = new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero)));

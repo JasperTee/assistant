@@ -1,6 +1,6 @@
 namespace Housing.Domain.People.ValueObjects;
 
-/// <summary>One side of a lease as written on the paper: the landlord (bên A) or the renter (bên B). Every field is stored encrypted (ADR-20).</summary>
+/// <summary>One side of a lease as written on the paper: the landlord (party A) or the renter (party B). Every field is stored encrypted (ADR-20).</summary>
 /// <param name="Name">The full name.</param>
 /// <param name="IdentityNumber">The ID card number.</param>
 /// <param name="Phone">The phone number.</param>

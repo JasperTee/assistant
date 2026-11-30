@@ -33,6 +33,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [27](#adr-27--charge-types-one-list-for-every-kind-of-money) | Charge types: one list for every kind of money | 2026-11-30 |
 | [28](#adr-28--one-contact-per-contact-detail) | One contact per contact detail | 2026-11-30 |
 | [29](#adr-29--domain-folders-and-explicit-types) | Domain folders and explicit types | 2026-11-30 |
+| [30](#adr-30--the-deposit-is-a-charge-payments-go-both-ways) | The deposit is a charge; payments go both ways | 2026-12-01 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -88,21 +89,21 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Context:** the MVP (ADR-08) works out each room's electricity charge. The owner set the rules below.
 - **Chosen:**
   - **Meters:** each room has its own sub-meter. A room's usage is its reading this month minus its reading last month, in kWh.
-  - **Price:** one fixed price per kWh in VND, set by the owner in config. It does not depend on the provider's bill.
+  - **Price:** one fixed price per kWh, set by the owner in config. It does not depend on the provider's bill.
   - **Shared costs:** the daily supply charge and the shared areas are paid by the owner, not split across rooms.
   - **Period:** monthly; the owner records every room's reading once a month.
   - **Moving out:** the meter is read on the move-out day and the leaving tenant pays up to that reading at once. A new tenant starts from a reading taken on the move-in day.
   - **Empty room:** usage between a move-out reading and the next move-in reading is paid by the owner.
   - **Readings:** the owner types them ("P1 12345, P2 23456") or sends a photo of the meter. The LLM only reads the numbers; the bot repeats them back and the owner confirms before anything is calculated. All arithmetic is done in code, never by the LLM.
-  - **Rounding:** each room's charge is rounded to the nearest 1,000 VND, only at the last step. An amount exactly halfway (…500) goes to the even thousand (banker's rounding, `MidpointRounding.ToEven`, the C# default).
+  - **Rounding:** each room's charge is rounded to the nearest 1,000, only at the last step. An amount exactly halfway (…500) goes to the even thousand (banker's rounding, `MidpointRounding.ToEven`, the C# default).
   - **Output:** a table for the owner: room, previous and current reading, kWh, charge.
 - **Checks:** a reading lower than last month's (meter replaced or a typo) stops the calculation and the bot asks the owner; it never guesses.
-- **Example** (fake numbers, price 3,500 VND/kWh):
+- **Example** (fake numbers, price 3,500 per kWh):
 
   | Room | Last month | This month | kWh | Charge |
   | --- | --- | --- | --- | --- |
-  | P1 | 1,200 | 1,315 | 115 | 402,000 VND (402,500 halfway, to even) |
-  | P2 | 980 | 1,042 | 62 | 217,000 VND |
+  | P1 | 1,200 | 1,315 | 115 | 402,000 (402,500 halfway, to even) |
+  | P2 | 980 | 1,042 | 62 | 217,000 |
 
 ## ADR-10 — Housing domain model
 
@@ -138,7 +139,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Places:** `Owner → Area → Room`. An area has a name and an address (address stored, not printed) and one owner. Areas and rooms have a Guid v7 id that is never shown, and a name unique within their parent; the bot finds them by name.
 - **People:**
   - Every rented room has one named leaseholder (phone required), who may not live there. Residents are recorded too (phone optional). A person may hold several leases but lives in only one room.
-  - Every resident must register for temporary residence (tạm trú): registration date, expiry date and document photos are stored. There are no automatic reminders; the owner tracks dates in Excel (see the export in ADR-12).
+  - Every resident must register for temporary residence: registration date, expiry date and document photos are stored. There are no automatic reminders; the owner tracks dates in Excel (see the export in ADR-12).
   - ID-card (CCCD) numbers and photos and registration documents are stored encrypted, visible only to that area's owner, and never sent to an LLM or to Telegram.
 - **Charges (bills):** each area has its own list of charge items (electricity, water, internet, trash, …), and each item has its own method:
   - metered: (new reading − old reading) × price. A meter serves one room or is shared by several, and each shared meter chooses how its usage is split: equally or by residents. One unit price per item; no tiered prices;
@@ -207,12 +208,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-14 — Plain Guid ids and exact amounts
 
-> Rounding to the whole đồng is superseded by ADR-19: services never round.
+> Rounding to a whole unit is superseded by ADR-19: services never round.
 
 - **Context:** after part 2 the owner reviewed two helpers and dropped both.
 - **Chosen:**
   - **Ids:** plain `Guid` (v7, time-ordered), not a typed `Id<T>`. Ids travel between services, not between hand-written calls, so a mixed-up id is unlikely. Replaces the typed ids of ADR-13.
-  - **Amounts:** charged exactly as they come out (115 kWh × 3,500 = 402,500 VND). Rounding to 1,000 VND (ADR-09) is dropped. Only a division (part months, shared meters, exemptions) is rounded to the whole đồng, because VND has no smaller unit.
+  - **Amounts:** charged exactly as they come out (115 kWh × 3,500 = 402,500). Rounding to 1,000 (ADR-09) is dropped. Only a division (part months, shared meters, exemptions) is rounded to a whole unit, because the owner's currency has no smaller one.
 
 ## ADR-15 — One exception system per service
 
@@ -253,6 +254,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-18 — The room tab, payments and the deposit
 
+> The deposit is a charge like any other and is given back as a negative charge; payments go either way, and `FromDeposit` and `ReturnDeposit` are gone (ADR-30).
+
 > `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
 
 > Voiding is superseded by ADR-21: a voided invoice's items are cancelled and nothing goes back on the tab by itself.
@@ -268,12 +271,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-19 — Currency-neutral services
 
-- **Context:** the housing service had VND in its names (`AmountVnd`) and rounded divisions to the whole đồng. The owner: the currency does not matter, it is only a service.
+- **Context:** the housing service had the currency in its names and rounded divisions to a whole unit. The owner: the currency does not matter, it is only a service.
 - **Chosen:** services do not know the currency. Money properties have no currency suffix (`Amount`, `MonthlyRent`, `UnitPrice`, `Deposit`, `Balance`), and services never round: a part month or a shared meter keeps its exact `decimal`. The app rounds when it shows or prints an amount, in the owner's currency. Replaces the rounding rule of ADR-14.
 
 ## ADR-20 — Documents kept by people
 
-> Partly superseded by ADR-26: invoices no longer read the rent or the dates from the lease; the lease has no real move-in day and no first-invoice setting.
+> Partly superseded by ADR-26: invoices no longer read the rent or the dates from the lease; the lease has no real move-in day and no first-invoice setting. The deposit given back is a charge, not part of the lease (ADR-30).
 
 - **Context:** the owner wants every paper (ID card, lease, residence registration) as an electronic copy with every field on the paper, not only an id and a photo. Papers describe a person and also link objects together: a lease links the owner, the tenant and the room. A paper belongs to people, and the lease and the contract are the same thing, so they are one class.
 - **Chosen:**
@@ -396,7 +399,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
     - `PerRoom`: one price per room per period, such as rent or internet. The area's price is optional, and each room can have its own (`room.SetPrice`). With neither, the invoice is refused (317) rather than billing 0.
     - `Manual`: only when the owner adds it to the tab, such as the deposit, the papers or a penalty. The price is an optional default; the owner can give another amount, and must give one when there is no default (318).
   - **Credits:** a negative charge of any type, such as rent −500,000 for an overpayment. There is no separate "discount" type.
-  - **A new area** starts with "Tiền phòng" (per room, no price), "Tiền cọc", "Phí giấy tờ" and "Phạt trễ hạn" (manual, no price); the owner adds electricity, water and the rest, and sets each room's rent.
+  - **A new area** starts with "Rent" (per room, no price), "Deposit", "Paperwork" and "Late payment" (manual, no price); the app shows the names in the owner's language; the owner adds electricity, water and the rest, and sets each room's rent.
   - **Stored:** a room's own prices are stored like its exemptions, one amount per charge type as protobuf bytes (`rooms.prices`).
   - Rules: 311 to 315 now speak of charge types; new 316 (metered and per-person types need a price), 317 (no price for a per-room charge), 318 (no amount and no default), 319 (only per-room types take a room's price).
 
@@ -423,3 +426,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Folders by branch, then by kind:** `Rooms/`, `People/` and `Billing/`, the three branches of the services and the exceptions, each with `Entities/`, `ValueObjects/` and `Enums/` and its own exception at its root; `HousingException` and `HousingError` at the root. Documents, leases included, are under `People/`; charge types, meters and invoices under `Billing/`. Every folder is a namespace.
   - **No `var`:** every variable is declared with its type, and `new` repeats it (`Room room = new Room(...)`). The build refuses `var` (IDE0008 as an error).
   - **Abstract parents for locals:** a local variable whose class has an abstract parent (`Person`, `Document`, `HousingException`) is declared as the parent, and cast where a subclass member is needed: `Person owner = ...; ((Owner)owner).SignLease(...)`. Parameters, properties and return types keep the concrete class.
+
+## ADR-30 — The deposit is a charge; payments go both ways
+
+- **Context:** the deposit was in three places: the amount written on the lease, the deposit charge on the move-in invoice, and `Lease.DepositReturn` with its own rules. Payments could be marked as taken from the deposit. The owner sees the deposit as a charge like any other: written on the lease, billed as a charge, given back as a charge.
+- **Chosen:**
+  - **The lease keeps what the paper says,** the rent and the deposit, for the owner to read. `Lease.ReturnDeposit` and `DepositReturn` are gone, with rules 114 and 115.
+  - **Giving the deposit back** is a negative charge of the deposit type on the final invoice, which the app adds after reading the lease. Nothing checks it against the deposit taken: it is a charge like any other.
+  - **Payments go both ways:** `invoice.Pay(amount, paidOn)` takes what the tenant pays (positive) or what the owner pays back when the invoice is negative (negative). A payment follows the sign of the balance and never goes past it (306). `Payment.FromDeposit` is gone.
+  - **Invoice notes:** `invoice.WriteNote(note)` sets one note, such as "deposit sent back by bank transfer on 5/1". A note never changes an amount, so it can be written at any time, even after the invoice is issued or voided.
+  - **No Vietnamese and no currency in the repository:** names, examples and test data are in English, and amounts carry no currency. The default charge types are "Rent", "Deposit", "Paperwork" and "Late payment"; the app shows them in the owner's language.

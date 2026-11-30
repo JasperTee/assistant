@@ -1,29 +1,38 @@
 namespace Housing.Domain.Tests;
 
-// fake people, places and prices only
+// fake places and prices only
 public class PaymentTests
 {
     private const decimal Rent = 3_000_000m;
+    private static readonly DateOnly Nov5 = new DateOnly(2026, 11, 5);
 
-    private static (Room Room, Lease Lease) LetRoom()
-    {
-        (Room? room, ChargeType _) = Fake.RentedRoom(Rent);
-        Document lease = Fake.Sign(room, new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), Rent);
-        return (room, (Lease)lease);
-    }
-
-    private static Invoice Issued(Room room, Lease lease, int month)
+    private static Invoice Issued(Room room, int month)
     {
         Invoice invoice = room.CreateInvoice(2026, month);
         invoice.Issue($"2026-{month}-001", new DateOnly(2026, month, 5));
         return invoice;
     }
 
+    // the November period paid with the deposit, then a final invoice for the same period: a repair, and the deposit given back
+    private static Invoice FinalInvoiceGivingTheDepositBack()
+    {
+        (Room room, ChargeType _, ChargeType deposit) = Fake.RentedRoom(Rent);
+        room.AddCharge(deposit.Id, Rent, Nov5);
+        Invoice november = Issued(room, 11);
+        november.Pay(november.Balance, Nov5);
+        room.AddCharge(deposit.Id, -Rent, new DateOnly(2026, 12, 4), "given back at move-out");
+        Charge repair = room.AddCharge(deposit.Id, 300_000m, new DateOnly(2026, 12, 4), "broken tap, kept from the deposit");
+        Invoice final = room.CreateInvoice(2026, 11);
+        final.Issue("2026-11-002", new DateOnly(2026, 12, 4));
+        Assert.Equal(300_000m, repair.Amount);
+        return final;
+    }
+
     [Fact]
     public void Pay_PartThenRest_BalanceGoesToZero()
     {
-        (Room? room, Lease? lease) = LetRoom();
-        Invoice invoice = Issued(room, lease, 11);
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice invoice = Issued(room, 11);
 
         invoice.Pay(2_000_000m, new DateOnly(2026, 11, 8));
         Assert.Equal(1_000_000m, invoice.Balance);
@@ -37,8 +46,8 @@ public class PaymentTests
     [Fact]
     public void Pay_MoreThanBalance_Throws()
     {
-        (Room? room, Lease? lease) = LetRoom();
-        Invoice invoice = Issued(room, lease, 11);
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice invoice = Issued(room, 11);
 
         Expect.Rule<InvoiceException>(InvoiceException.PaymentOverBalance, () => invoice.Pay(3_500_000m, new DateOnly(2026, 11, 8)));
     }
@@ -46,7 +55,7 @@ public class PaymentTests
     [Fact]
     public void Pay_Draft_Throws()
     {
-        (Room? room, Lease? lease) = LetRoom();
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
         Invoice draft = room.CreateInvoice(2026, 11);
 
         Expect.Rule<InvoiceException>(InvoiceException.InvoiceNotIssued, () => draft.Pay(1_000m, new DateOnly(2026, 11, 8)));
@@ -55,9 +64,8 @@ public class PaymentTests
     [Fact]
     public void Overpayment_AppAddsACredit_NextInvoiceIsLower()
     {
-        (Room? room, ChargeType? rent) = Fake.RentedRoom(Rent);
-        Invoice november = room.CreateInvoice(2026, 11);
-        november.Issue("2026-11-001", new DateOnly(2026, 11, 5));
+        (Room room, ChargeType rent, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice november = Issued(room, 11);
         november.Pay(Rent, new DateOnly(2026, 11, 8));
 
         // the app asked the owner, then recorded the extra 500k as a credit on the rent
@@ -70,8 +78,8 @@ public class PaymentTests
     [Fact]
     public void Void_InvoiceWithPayments_Throws()
     {
-        (Room? room, Lease? lease) = LetRoom();
-        Invoice invoice = Issued(room, lease, 11);
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice invoice = Issued(room, 11);
         invoice.Pay(1_000_000m, new DateOnly(2026, 11, 8));
 
         Expect.Rule<InvoiceException>(InvoiceException.InvoiceHasPayments, () => invoice.Void("Wrong amount"));
@@ -79,37 +87,48 @@ public class PaymentTests
     }
 
     [Fact]
-    public void ReturnDeposit_AfterDepositPaysDebt_RecordsTheRefund()
+    public void Pay_FinalInvoiceGivingTheDepositBack_OwnerPaysTheTenantBack()
     {
-        (Room? room, Lease? lease) = LetRoom();
-        Invoice november = Issued(room, lease, 11);
-        november.Pay(2_000_000m, new DateOnly(2026, 11, 8));
-        lease.End(new DateOnly(2026, 11, 30), "The tenant moved out");
+        Invoice final = FinalInvoiceGivingTheDepositBack();
+        Assert.Equal(-2_700_000m, final.Total);   // 300,000 repair - 3,000,000 deposit
 
-        // the app pays the 1,000,000 still owed from the deposit, then gives back the rest
-        november.Pay(november.Balance, new DateOnly(2026, 11, 30), fromDeposit: true);
-        lease.ReturnDeposit(2_000_000m, new DateOnly(2026, 11, 30));
+        Payment back = final.Pay(-2_700_000m, new DateOnly(2026, 12, 5));
 
-        Assert.True(november.IsPaid);
-        Assert.True(november.Payments[^1].FromDeposit);
-        Assert.Equal(2_000_000m, lease.DepositReturn!.Amount);
+        Assert.Equal(-2_700_000m, back.Amount);
+        Assert.True(final.IsPaid);
     }
 
     [Fact]
-    public void ReturnDeposit_LeaseStillActive_Throws()
+    public void Pay_TheWrongWay_Throws()
     {
-        (Room _, Lease? lease) = LetRoom();
+        Invoice final = FinalInvoiceGivingTheDepositBack();
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice owed = Issued(room, 11);
 
-        Expect.Rule<RoomException>(RoomException.LeaseNotEnded, () => lease.ReturnDeposit(Rent, new DateOnly(2026, 11, 30)));
+        Expect.Rule<InvoiceException>(InvoiceException.PaymentOverBalance, () => final.Pay(100_000m, new DateOnly(2026, 12, 5)));
+        Expect.Rule<InvoiceException>(InvoiceException.PaymentOverBalance, () => owed.Pay(-100_000m, new DateOnly(2026, 12, 5)));
     }
 
     [Fact]
-    public void ReturnDeposit_Twice_Throws()
+    public void Pay_BackMoreThanTheTenantIsOwed_Throws()
     {
-        (Room _, Lease? lease) = LetRoom();
-        lease.End(new DateOnly(2026, 11, 30), "The tenant moved out");
-        lease.ReturnDeposit(Rent, new DateOnly(2026, 11, 30));
+        Invoice final = FinalInvoiceGivingTheDepositBack();
 
-        Expect.Rule<RoomException>(RoomException.DepositAlreadyReturned, () => lease.ReturnDeposit(0m, new DateOnly(2026, 12, 1)));
+        Expect.Rule<InvoiceException>(InvoiceException.PaymentOverBalance, () => final.Pay(-3_000_000m, new DateOnly(2026, 12, 5)));
+    }
+
+    [Fact]
+    public void WriteNote_AfterIssueAndVoid_KeptAndReplaced()
+    {
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice invoice = Issued(room, 11);
+
+        invoice.WriteNote("Paid in cash to the owner's sister");
+        invoice.Void("Wrong rent");
+        invoice.WriteNote(" Deposit sent back by bank transfer on 5/1 ");
+
+        Assert.Equal("Deposit sent back by bank transfer on 5/1", invoice.Note);
+        invoice.WriteNote(" ");
+        Assert.Null(invoice.Note);
     }
 }

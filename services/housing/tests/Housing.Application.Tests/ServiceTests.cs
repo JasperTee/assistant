@@ -62,7 +62,7 @@ public class ServiceTests
 
         Area area = await RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None);
 
-        Assert.Equal(["Tiền phòng", "Tiền cọc", "Phí giấy tờ", "Phạt trễ hạn"], area.ChargeTypes.Select(type => type.Name));
+        Assert.Equal(["Rent", "Deposit", "Paperwork", "Late payment"], area.ChargeTypes.Select(type => type.Name));
         Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes[0].Method);
         Assert.All(area.ChargeTypes, type => Assert.Null(type.UnitPrice));
         _areas.Received(1).Add(area);
@@ -124,7 +124,7 @@ public class ServiceTests
     public async Task Pay_UnknownInvoice_Throws()
     {
         await Expect.RuleAsync<InvoiceException>(InvoiceException.InvoiceNotFound,
-            () => InvoiceService.PayAsync(OwnerId, Guid.CreateVersion7(), 1_000m, new DateOnly(2026, 11, 8), fromDeposit: false, None));
+            () => InvoiceService.PayAsync(OwnerId, Guid.CreateVersion7(), 1_000m, new DateOnly(2026, 11, 8), None));
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public class MeterTests
     [Fact]
     public void AddMeter_RecordsInstallReading()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
 
         Meter meter = area.AddMeter(electricity.Id, Nov1, 1_000);
 
@@ -36,7 +36,7 @@ public class MeterTests
     [Fact]
     public void Record_LowerThanLastReading_Throws()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
         Meter meter = area.AddMeter(electricity.Id, Nov1, 1_000);
 
         Expect.Rule<InvoiceException>(InvoiceException.ReadingLowerThanLast, () => meter.Record(new DateOnly(2026, 11, 30), 999));
@@ -46,7 +46,7 @@ public class MeterTests
     [Fact]
     public void Record_DatedBeforeLastReading_Throws()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
         Meter meter = area.AddMeter(electricity.Id, Nov1, 1_000);
 
         Expect.Rule<InvoiceException>(InvoiceException.ReadingBeforeLast, () => meter.Record(new DateOnly(2026, 10, 31), 1_100));
@@ -55,7 +55,7 @@ public class MeterTests
     [Fact]
     public void AttachMeter_SharedMeter_EveryRoomPointsToIt()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
         Room room1 = area.AddRoom("Room 1");
         Room room2 = area.AddRoom("Room 2");
         Meter shared = area.AddMeter(electricity.Id, Nov1, 0, SplitMode.ByResidents);
@@ -70,7 +70,7 @@ public class MeterTests
     [Fact]
     public void ReplaceMeter_RetiresOldAndRepointsRooms()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
         Room room1 = area.AddRoom("Room 1");
         Room room2 = area.AddRoom("Room 2");
         Meter old = area.AddMeter(electricity.Id, Nov1, 1_000);
@@ -89,7 +89,7 @@ public class MeterTests
     [Fact]
     public void Record_RetiredMeter_Throws()
     {
-        (Area? area, ChargeType? electricity) = AreaWithElectricity();
+        (Area area, ChargeType electricity) = AreaWithElectricity();
         Meter old = area.AddMeter(electricity.Id, Nov1, 1_000);
         area.ReplaceMeter(old.Id, new DateOnly(2026, 11, 15), 1_040, 0);
 
@@ -99,7 +99,7 @@ public class MeterTests
     [Fact]
     public void AttachMeter_MeterOfAnotherArea_Throws()
     {
-        (Area? otherArea, ChargeType? otherElectricity) = AreaWithElectricity();
+        (Area otherArea, ChargeType otherElectricity) = AreaWithElectricity();
         Meter otherMeter = otherArea.AddMeter(otherElectricity.Id, Nov1, 0);
         Room room = NewArea().AddRoom("Room 1");
 
