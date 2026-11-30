@@ -140,7 +140,7 @@ A `<param name="…">` must match a real parameter; the build checks it.
 | `build` / `ci` | build settings / the CI pipeline |
 | `chore` | tooling and config that do not change behaviour |
 
-One commit per finished change, with its code, tests and docs together: not one giant commit, not a commit per tiny step. Every commit builds and passes the tests.
+One commit per finished change, with its code, tests and docs together: not one giant commit, not a commit per tiny step. Every commit builds and passes the tests. A change to the model or to a flow updates its ADR and [domain-map.md](domain-map.md) in the same commit.
 
 ## 14. Branches and pull requests
 

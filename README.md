@@ -64,6 +64,7 @@ dotnet test
 
 | File | What it holds |
 | --- | --- |
+| [docs/domain-map.md](docs/domain-map.md) | Diagrams: the rings, the domain classes, the database tables, the move-in, billing and move-out flows |
 | [docs/requirements.md](docs/requirements.md) | What the assistant must do: the Housing MVP use cases and money rules |
 | [docs/decisions.md](docs/decisions.md) | Architecture decisions (ADRs), newest last |
 | [docs/conventions.md](docs/conventions.md) | Naming, structure, errors, tests, commits and pull requests |
