@@ -28,7 +28,7 @@ public class UseCaseTests(PostgresFixture postgres)
         new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
         "Room 1, 1 Test Street", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
-    // an owner with two rooms at 3,000,000 on one shared electricity meter, a lease for Room 1, and one resident moving into each room on 20/11
+    // an owner with two rooms at 3,000,000 on its own electricity meter in Room 1, a lease for Room 1, and one resident moving into each room on 20/11
     private async Task<Month> SetUpAsync()
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner A", "0900000001", None));
@@ -43,9 +43,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Rooms.SetRoomPriceAsync(owner.Id, room2.Id, rent.Id, 3_000_000m, None));
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         ChargeType trash = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
-        Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, area.Id, electricity.Id, Nov1, 100, SplitMode.ByResidents, None));
-        await RunAsync(u => u.Invoices.AttachMeterAsync(owner.Id, room.Id, meter.Id, None));
-        await RunAsync(u => u.Invoices.AttachMeterAsync(owner.Id, room2.Id, meter.Id, None));
+        Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
         await RunAsync(u => u.Invoices.ExemptAsync(owner.Id, room.Id, trash.Id, 50m, None));
         Document lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, MoveInDay, 110, None));
@@ -73,10 +71,10 @@ public class UseCaseTests(PostgresFixture postgres)
         // half a period of rent (1,500,000) and of trash at 50% (5,000) + the deposit; no usage yet on a move-in invoice
         Assert.Equal(4_505_000m, novemberIssued.Total);
         Assert.Equal("2026-11-001", novemberIssued.Number);
-        // rent + trash 20,000 at 50% + 80 kWh since the move-in shared by two rooms with one resident each (40 kWh x 3,500) + the late payment
-        Assert.Equal(3_200_000m, december.Total);
+        // rent + trash 20,000 at 50% + 80 kWh since the move-in (x 3,500) + the late payment
+        Assert.Equal(3_340_000m, december.Total);
         // the late payment was cancelled on the draft
-        Assert.Equal(3_150_000m, decemberIssued.Total);
+        Assert.Equal(3_290_000m, decemberIssued.Total);
         Assert.Equal("2026-12-001", decemberIssued.Number);
         await using HousingDbContext check = postgres.NewDb();
         Invoice paid = await check.Invoices.Include(invoice => invoice.Items).SingleAsync(invoice => invoice.Id == november.Id);
@@ -84,7 +82,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Charge cancelled = await check.Charges.SingleAsync(item => item.Id == late.Id);
         Assert.Equal(ChargeStatus.Cancelled, cancelled.Status);
         Assert.Null(cancelled.InvoiceId);
-        Assert.Equal(28, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId));
+        Assert.Equal(26, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId));
     }
 
     [Fact]
@@ -113,18 +111,17 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ReplaceMeter_SharedMeter_PointsBothRoomsToTheNewOne()
+    public async Task ReplaceMeter_ThroughTheUseCases_RetiresTheOldOneInTheSameRoom()
     {
         Month m = await SetUpAsync();
 
         Meter replacement = await RunAsync(u => u.Invoices.ReplaceMeterAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 11, 25), 140, 0, None));
 
         await using HousingDbContext check = postgres.NewDb();
-        foreach (Guid roomId in new[] { m.RoomId, m.NeighbourId })
-        {
-            Room room = await check.Rooms.SingleAsync(item => item.Id == roomId);
-            Assert.Equal(replacement.Id, check.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue[^1]);
-        }
+        Room room = await check.Rooms.Include(item => item.Meters).SingleAsync(item => item.Id == m.RoomId);
+        Assert.Equal([m.MeterId, replacement.Id], room.Meters.Select(meter => meter.Id));
+        Assert.False(room.Meters[0].IsInUse);
+        Assert.True(room.Meters[1].IsInUse);
     }
 
     [Fact]
@@ -147,12 +144,12 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
         await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, lastDay, "Moved out", None));
 
-        // 40 kWh (half of 80 on the shared meter) x 3,500 - 3,000,000 deposit
-        Assert.Equal(-2_860_000m, final.Total);
+        // 80 kWh x 3,500 - 3,000,000 deposit
+        Assert.Equal(-2_720_000m, final.Total);
         await using HousingDbContext check = postgres.NewDb();
         Invoice stored = await check.Invoices.Include(invoice => invoice.Items).SingleAsync(invoice => invoice.Id == final.Id);
         Assert.True(stored.IsPaid);
-        Assert.Equal(-2_860_000m, stored.Payments.Single().Amount);
+        Assert.Equal(-2_720_000m, stored.Payments.Single().Amount);
         Assert.Equal("Deposit sent back by bank transfer", stored.Note);
         Person tenant = await check.People.OfType<Tenant>().SingleAsync(person => person.Id == m.TenantId);
         Document lease = await check.Documents.OfType<Lease>().SingleAsync(document => document.Id == m.LeaseId);

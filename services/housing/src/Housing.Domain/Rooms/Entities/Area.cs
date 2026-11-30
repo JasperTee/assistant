@@ -5,7 +5,6 @@ public sealed class Area
 {
     private readonly List<Room> _rooms = [];
     private readonly List<ChargeType> _chargeTypes = [];
-    private readonly List<Meter> _meters = [];
 
     /// <summary>Create an area with no rooms yet.</summary>
     /// <param name="id">The area's id.</param>
@@ -59,8 +58,6 @@ public sealed class Area
     /// <summary>The kinds of money this area takes, in the order they were added.</summary>
     public IReadOnlyList<ChargeType> ChargeTypes => _chargeTypes.AsReadOnly();
 
-    /// <summary>Every meter of this area, in use or retired, in the order they were added.</summary>
-    public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
     /// <summary>The rooms a command loaded (not always all of them), in the order they were added.</summary>
     public IReadOnlyList<Room> Rooms => _rooms.AsReadOnly();
@@ -96,48 +93,6 @@ public sealed class Area
         ChargeType item = new ChargeType(Guid.CreateVersion7(), name, method, unitPrice, unit);
         _chargeTypes.Add(item);
         return item;
-    }
-
-    /// <summary>Install a meter for a metered charge type; attach it to one room, or to several for a shared meter.</summary>
-    /// <param name="chargeTypeId">The metered item it measures.</param>
-    /// <param name="installedOn">The day it was installed; its first reading.</param>
-    /// <param name="startValue">The number on the meter when installed.</param>
-    /// <param name="splitMode">How usage is split if several rooms share it.</param>
-    /// <returns>The new meter.</returns>
-    public Meter AddMeter(Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode = SplitMode.Equal)
-    {
-        ChargeType item = GetChargeType(chargeTypeId);
-        if (item.Method != ChargeMethod.Metered)
-        {
-            throw new InvoiceException(InvoiceException.ChargeTypeNotMetered);
-        }
-
-        Meter meter = new Meter(Guid.CreateVersion7(), chargeTypeId, installedOn, startValue, splitMode);
-        _meters.Add(meter);
-        return meter;
-    }
-
-    /// <summary>
-    /// Replace a meter: retire the old one with its final reading, install a new one, and point every room that used the old one to it
-    /// (ADR-13). The Application ring loads those rooms first, since the area holds only the rooms a command loaded.
-    /// </summary>
-    /// <param name="oldMeterId">The meter being taken out.</param>
-    /// <param name="replacedOn">The day of the swap.</param>
-    /// <param name="oldFinalValue">The last number on the old meter.</param>
-    /// <param name="newStartValue">The first number on the new meter.</param>
-    /// <returns>The new meter.</returns>
-    public Meter ReplaceMeter(Guid oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
-    {
-        Meter oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
-            ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
-        oldMeter.Retire(replacedOn, oldFinalValue);
-        Meter newMeter = AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue, oldMeter.SplitMode);
-        foreach (Room? room in _rooms.Where(room => room.CurrentMeter(oldMeter.ChargeTypeId) == oldMeter))
-        {
-            room.AttachMeter(newMeter);
-        }
-
-        return newMeter;
     }
 
     internal ChargeType GetChargeType(Guid chargeTypeId) =>

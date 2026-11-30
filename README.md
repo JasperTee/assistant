@@ -35,7 +35,7 @@ services/housing/
 │   └── Billing/
 │       ├── Entities/      ChargeType, Charge, Meter, Invoice
 │       ├── ValueObjects/  MeterReading, MeterSegment, Payment
-│       ├── Enums/         ChargeMethod, ChargeStatus, InvoiceStatus, SplitMode
+│       ├── Enums/         ChargeMethod, ChargeStatus, InvoiceStatus
 │       └── InvoiceException
 ├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService
 ├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL

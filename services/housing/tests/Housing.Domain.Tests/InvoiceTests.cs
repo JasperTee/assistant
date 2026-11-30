@@ -25,8 +25,7 @@ public class InvoiceTests
             Repair = Area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
             Room = Area.AddRoom("Room 1");
             Room.SetPrice(Rent.Id, RentPrice);
-            Meter = Area.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
-            Room.AttachMeter(Meter);
+            Meter = Room.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
         }
 
         public Area Area { get; }
@@ -167,28 +166,22 @@ public class InvoiceTests
     }
 
     [Fact]
-    public void CreateInvoice_SharedMeterByResidents_SplitsUsage()
+    public void CreateInvoice_ElectricityAndWaterMeters_OneLineEach()
     {
         Setup setup = new Setup();
-        Room room2 = setup.Area.AddRoom("Room 2");
-        room2.SetPrice(setup.Rent.Id, RentPrice);
-        Meter shared = setup.Area.AddMeter(setup.Electricity.Id, MoveInDay, 0, SplitMode.ByResidents);
-        setup.Room.AttachMeter(shared);
-        room2.AttachMeter(shared);
-        for (int number = 1; number <= 3; number++)
-        {
-            Fake.Tenant($"Resident {number}", withPhone: false).MoveIn(setup.Room);
-        }
-
-        Fake.Tenant("Resident 4", withPhone: false).MoveIn(room2);
-        setup.Room.CreateInvoice(2026, 11, MoveInDay).Issue("2026-11-001", MoveInDay);
-        shared.Record(LastDayOfNovemberPeriod, 400);
+        ChargeType meteredWater = setup.Area.AddChargeType("Metered water", ChargeMethod.Metered, 15_000m, "m3");
+        Meter waterMeter = setup.Room.AddMeter(meteredWater.Id, new DateOnly(2026, 11, 1), 20);
+        waterMeter.Record(MoveInDay, 21);
+        setup.MoveIn().Issue("2026-11-001", MoveInDay);
+        setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
+        waterMeter.Record(LastDayOfNovemberPeriod, 27);
 
         Invoice december = setup.Room.CreateInvoice(2026, 12);
 
-        Charge electricity = ChargeLine(december, setup.Electricity);
-        Assert.Equal(300m, electricity.Quantity);       // 3 of 4 residents
-        Assert.Equal(1_050_000m, electricity.Amount);
+        Assert.Equal(80m, ChargeLine(december, setup.Electricity).Quantity);   // 1,030 on the move-in day to 1,110
+        Charge water = ChargeLine(december, meteredWater);
+        Assert.Equal(6m, water.Quantity);                                      // 21 on the move-in day to 27
+        Assert.Equal(90_000m, water.Amount);
     }
 
     [Fact]
@@ -196,7 +189,7 @@ public class InvoiceTests
     {
         Setup setup = new Setup();
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
-        Meter replacement = setup.Area.ReplaceMeter(setup.Meter.Id, new DateOnly(2026, 11, 25), 1_070, 0);
+        Meter replacement = setup.Room.ReplaceMeter(setup.Meter.Id, new DateOnly(2026, 11, 25), 1_070, 0);
         replacement.Record(LastDayOfNovemberPeriod, 60);
 
         Invoice december = setup.Room.CreateInvoice(2026, 12);

@@ -16,7 +16,7 @@ message MeterSegmentRow {
   int32 from_value = 3;
   int32 to_read_on = 4;
   int32 to_value = 5;
-  string share = 6; // exact decimal, invariant culture
+  reserved 6; // was the share of a shared meter (ADR-31)
 }
 
 // rooms.exemptions (percent) and rooms.prices (the room's own price): one amount per charge type

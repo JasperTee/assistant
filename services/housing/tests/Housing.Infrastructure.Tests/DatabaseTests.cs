@@ -15,7 +15,7 @@ public class DatabaseTests(PostgresFixture postgres)
 
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);
 
-    // a room let on 20/11 with a shared meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
+    // a room let on 20/11 with its own electricity meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
     private async Task<Saved> SaveAMonthAsync()
     {
         Person owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
@@ -29,9 +29,7 @@ public class DatabaseTests(PostgresFixture postgres)
         neighbour.SetPrice(rent.Id, 3_000_000m);
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
         ChargeType trash = area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
-        Meter meter = area.AddMeter(electricity.Id, Nov1, 100, SplitMode.ByResidents);
-        room.AttachMeter(meter);
-        neighbour.AttachMeter(meter);
+        Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
         room.Exempt(trash.Id, 50m);
 
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
@@ -71,22 +69,18 @@ public class DatabaseTests(PostgresFixture postgres)
         return new Saved(owner.Id, area.Id, room.Id, tenant.Id, lease.Id, meter.Id, december.Id, december.Total);
     }
 
-    // what CreateInvoice needs: the area's charge types and meters, the room with its residents, open items and invoices, and the rooms
-    // sharing its meters with their residents
+    // what CreateInvoice needs: the area's charge types, and the room with its meters, residents, open items and invoices
     private static async Task<Room> LoadForInvoiceAsync(HousingDbContext db, Guid roomId)
     {
         Room room = await db.Rooms
             .Include(item => item.Leases)
             .Include(item => item.Residents)
             .Include(item => item.Invoices).ThenInclude(invoice => invoice.Items)
+            .Include(item => item.Meters)
             .Include("_charges")
             .SingleAsync(item => item.Id == roomId);
         Guid areaId = db.Entry(room).Property<Guid>("AreaId").CurrentValue;
-        await db.Areas.Include(area => area.ChargeTypes).Include(area => area.Meters).Where(area => area.Id == areaId).LoadAsync();
-        List<Guid> meterIds = db.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue;
-        await db.Rooms.Include(item => item.Residents)
-            .Where(item => EF.Property<List<Guid>>(item, "_meterIds").Any(id => meterIds.Contains(id)))
-            .LoadAsync();
+        await db.Areas.Include(area => area.ChargeTypes).Where(area => area.Id == areaId).LoadAsync();
         return room;
     }
 
@@ -111,8 +105,8 @@ public class DatabaseTests(PostgresFixture postgres)
         Invoice draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
         Assert.Equal(saved.DraftTotal, draft.Total);
         Charge electricity = draft.Items.Single(item => item.Unit == "kWh");
-        Assert.Equal(40m, electricity.Quantity);
-        Assert.Equal(0.5m, Assert.Single(electricity.MeterSegments!).Share);
+        Assert.Equal(80m, electricity.Quantity);
+        Assert.Equal(110, Assert.Single(electricity.MeterSegments!).From.Value);   // the reading on the move-in day
     }
 
     [Fact]

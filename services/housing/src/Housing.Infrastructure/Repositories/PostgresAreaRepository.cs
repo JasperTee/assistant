@@ -1,6 +1,6 @@
 namespace Housing.Infrastructure.Repositories;
 
-/// <summary>The owner's areas in PostgreSQL, each with its charge types and meters (readings included), never all its rooms.</summary>
+/// <summary>The owner's areas in PostgreSQL, each with its charge types, never all its rooms.</summary>
 /// <param name="db">The command's database context.</param>
 public sealed class PostgresAreaRepository(HousingDbContext db) : IAreaRepository
 {
@@ -10,19 +10,15 @@ public sealed class PostgresAreaRepository(HousingDbContext db) : IAreaRepositor
 
     /// <inheritdoc/>
     public Task<Area?> FindAsync(Guid ownerId, Guid areaId, CancellationToken cancellationToken) =>
-        WithChargeTypesAndMeters(ownerId).SingleOrDefaultAsync(area => area.Id == areaId, cancellationToken);
+        WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.Id == areaId, cancellationToken);
 
     /// <inheritdoc/>
     public Task<Area?> FindByChargeTypeAsync(Guid ownerId, Guid chargeTypeId, CancellationToken cancellationToken) =>
-        WithChargeTypesAndMeters(ownerId).SingleOrDefaultAsync(area => area.ChargeTypes.Any(type => type.Id == chargeTypeId), cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Area?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken) =>
-        WithChargeTypesAndMeters(ownerId).SingleOrDefaultAsync(area => area.Meters.Any(meter => meter.Id == meterId), cancellationToken);
+        WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.ChargeTypes.Any(type => type.Id == chargeTypeId), cancellationToken);
 
     /// <inheritdoc/>
     public void Add(Area area) => db.Areas.Add(area);
 
-    private IQueryable<Area> WithChargeTypesAndMeters(Guid ownerId) =>
-        db.Areas.Include(area => area.ChargeTypes).Include(area => area.Meters).Where(area => area.OwnerId == ownerId);
+    private IQueryable<Area> WithChargeTypes(Guid ownerId) =>
+        db.Areas.Include(area => area.ChargeTypes).Where(area => area.OwnerId == ownerId);
 }

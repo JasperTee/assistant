@@ -32,7 +32,6 @@ internal static class StoredValues
             FromValue = segment.From.Value,
             ToReadOn = segment.To.ReadOn.DayNumber,
             ToValue = segment.To.Value,
-            Share = segment.Share.ToString(CultureInfo.InvariantCulture),
         }));
         return rows.ToByteArray();
     }
@@ -42,8 +41,7 @@ internal static class StoredValues
             .Select(row => new MeterSegment(
                 new Guid(row.MeterId.Span),
                 new MeterReading(DateOnly.FromDayNumber(row.FromReadOn), row.FromValue),
-                new MeterReading(DateOnly.FromDayNumber(row.ToReadOn), row.ToValue),
-                decimal.Parse(row.Share, CultureInfo.InvariantCulture)))
+                new MeterReading(DateOnly.FromDayNumber(row.ToReadOn), row.ToValue)))
             .ToList();
 
     private static byte[] ToBytes(Dictionary<Guid, decimal> amounts)

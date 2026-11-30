@@ -1,24 +1,26 @@
 namespace Housing.Domain.Billing.Entities;
 
-/// <summary>A physical meter for one metered charge type. Rooms point to it; a shared meter has several rooms. Replacing a meter retires it and creates a new one, so each meter keeps its own history (ADR-13).</summary>
+/// <summary>
+/// A physical meter in one room for one metered charge type, such as its electricity or its water meter (ADR-31). A meter is never
+/// shared. Replacing it retires it and installs a new one, so each meter keeps its own readings.
+/// </summary>
 public sealed class Meter
 {
     private readonly List<MeterReading> _readings = [];
 
-    internal Meter(Guid id, Guid chargeTypeId, DateOnly installedOn, int startValue, SplitMode splitMode)
-        : this(id, chargeTypeId, installedOn, splitMode)
+    internal Meter(Guid id, Guid chargeTypeId, DateOnly installedOn, int startValue)
+        : this(id, chargeTypeId, installedOn)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(startValue);
         _readings.Add(new MeterReading(installedOn, startValue));
     }
 
     // for EF Core, which loads the readings
-    private Meter(Guid id, Guid chargeTypeId, DateOnly installedOn, SplitMode splitMode)
+    private Meter(Guid id, Guid chargeTypeId, DateOnly installedOn)
     {
         Id = id;
         ChargeTypeId = chargeTypeId;
         InstalledOn = installedOn;
-        SplitMode = splitMode;
     }
 
     /// <summary>The meter's id; never shown to users.</summary>
@@ -30,8 +32,6 @@ public sealed class Meter
     /// <summary>The day it was installed; its first reading is on this day.</summary>
     public DateOnly InstalledOn { get; }
 
-    /// <summary>How usage is split when several rooms share it.</summary>
-    public SplitMode SplitMode { get; }
 
     /// <summary>The day it was taken out, or null while in use.</summary>
     public DateOnly? RetiredOn { get; private set; }
