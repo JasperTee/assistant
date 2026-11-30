@@ -1,0 +1,19 @@
+<!-- Housing.Application: the use cases and their ports; references only the domain, never a database or a framework (ADR-05, ADR-24). Shared settings: /Directory.Build.props -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Housing.Domain\Housing.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Housing.Application.Ports" />
+    <Using Include="Housing.Domain.Areas" />
+    <Using Include="Housing.Domain.Documents" />
+    <Using Include="Housing.Domain.Fees" />
+    <Using Include="Housing.Domain.Exceptions" />
+    <Using Include="Housing.Domain.Invoices" />
+    <Using Include="Housing.Domain.Meters" />
+    <Using Include="Housing.Domain.People" />
+  </ItemGroup>
+
+</Project>

@@ -27,6 +27,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
 | [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
 | [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
+| [24](#adr-24--use-cases-and-their-ports) | Use cases and their ports | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -313,3 +314,26 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Formats:** names of areas, rooms and fees are `citext`, so uniqueness ignores case. Enums are stored as text. Ids are made by the domain, never by the database. A room's meters are a `uuid[]` in the order they were attached. Meter segments and exemptions are protobuf bytes (`bytea`), smaller and faster than JSON; nobody reads them in SQL.
   - **Encryption:** personal fields are `bytea`, encrypted with AES-256-GCM and a new nonce per value; the key comes from secrets. Encrypted fields cannot be searched in SQL: the app loads the owner's people and compares in memory.
   - **Schema:** tests create it from the model on a real PostgreSQL in Docker (Testcontainers); the first migration comes with the gRPC entry point.
+
+## ADR-24 — Use cases and their ports
+
+- **Context:** the owner wants strict Clean Architecture, laid out as a large company would: the use cases must not know EF Core or PostgreSQL.
+- **Chosen:**
+  - **Application references only the domain.** It holds the use cases and the ports they need:
+    - `IAreaRepository`, `IRoomRepository`, `IPersonRepository`, `IDocumentRepository`, `IInvoiceRepository`;
+    - `IAuditLog`;
+    - `IUnitOfWork`.
+  - **Infrastructure implements the ports** with EF Core (`PostgresRoomRepository`…), over one `HousingDbContext` per command. A repository loads one piece, and its `Load…` methods add what a command needs on top, so a command loads only what it uses. Example: `CreateInvoice` loads the room, then `LoadForInvoiceAsync` adds its residents, its tab, the lease's invoices and the rooms sharing its meters.
+  - **Services are shaped like the exceptions:** `HousingService` holds what they share and saves a command's changes with one audit line, in one transaction. On top of it:
+    - `RoomService`: areas, rooms, leases, residents, tab;
+    - `PersonService`: owners, tenants, documents;
+    - `InvoiceService`: fees, meters, invoices, payments.
+  - **One action per method.** Every method takes the owner's id, and finds only that owner's data. Something missing or belonging to another owner is "not found": 107 area, 108 room, 117 lease, 203 person, 214 document, 215 file, 308 invoice, plus the existing 312 fee and 321 meter. 109 is a duplicate area name, and 118 a room that was never let.
+  - **Defaults:**
+    - A tenant belongs to the owner who added them (`people.owner_id`; an owner's is their own id).
+    - An invoice is numbered when issued, per owner and invoice month (`2026-12-003`); a voided invoice keeps its number.
+    - `CreateInvoice` uses the room's newest lease: the one in force, or the one just ended for the final invoice.
+    - The audit log has one line per command: owner, command, target, time.
+  - **Tests:**
+    - `Housing.Application.Tests` checks the use cases with fake ports (NSubstitute).
+    - `Housing.Infrastructure.Tests` runs the use cases on PostgreSQL, each command in its own context.

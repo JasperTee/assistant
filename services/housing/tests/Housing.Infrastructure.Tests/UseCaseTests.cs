@@ -1,0 +1,159 @@
+namespace Housing.Infrastructure.Tests;
+
+// fake people, places and numbers only; every command runs in its own context, like a real request
+[Collection("postgres")]
+public class UseCaseTests(PostgresFixture postgres)
+{
+    private static readonly CancellationToken None = CancellationToken.None;
+    private static readonly DateOnly Nov1 = new(2026, 11, 1);
+
+    private sealed record Month(Guid OwnerId, Guid AreaId, Guid RoomId, Guid NeighbourId, Guid TenantId, Guid LeaseId, Guid MeterId);
+
+    private async Task<T> RunAsync<T>(Func<UseCases, Task<T>> command)
+    {
+        await using var useCases = new UseCases(postgres);
+        return await command(useCases);
+    }
+
+    private async Task RunAsync(Func<UseCases, Task> command)
+    {
+        await using var useCases = new UseCases(postgres);
+        await command(useCases);
+    }
+
+    private static Lease Lease(DateOnly startOn) => new(Guid.CreateVersion7(), "HD-001", startOn,
+        new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
+        new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+        "Room 1, 1 Test Street", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
+
+    // an owner with two rooms on one shared electricity meter, a lease for Room 1 and one resident in each room
+    private async Task<Month> SetUpAsync()
+    {
+        var owner = await RunAsync(u => u.People.AddOwnerAsync("Owner A", "0900000001", "owner@example.com", None));
+        var tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant A", None));
+        await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), "0911111111"), None));
+        var neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant B", None));
+        var area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, FirstInvoice.IssueAtOnce, None));
+        var room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 1", None));
+        var room2 = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 2", None));
+        var electricity = await RunAsync(u => u.Invoices.AddFeeAsync(owner.Id, area.Id, "Electricity", FeeMethod.Metered, 3_500m, "kWh", None));
+        var trash = await RunAsync(u => u.Invoices.AddFeeAsync(owner.Id, area.Id, "Trash", FeeMethod.PerRoom, 20_000m, null, None));
+        var meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, area.Id, electricity.Id, Nov1, 100, SplitMode.ByResidents, None));
+        await RunAsync(u => u.Invoices.AttachMeterAsync(owner.Id, room.Id, meter.Id, None));
+        await RunAsync(u => u.Invoices.AttachMeterAsync(owner.Id, room2.Id, meter.Id, None));
+        await RunAsync(u => u.Invoices.ExemptAsync(owner.Id, room.Id, trash.Id, 50m, None));
+        var lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
+        await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, tenant.Id, room.Id, None));
+        await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, neighbour.Id, room2.Id, None));
+        return new Month(owner.Id, area.Id, room.Id, room2.Id, tenant.Id, lease.Id, meter.Id);
+    }
+
+    [Fact]
+    public async Task TwoMonths_ThroughTheUseCases_BillsRentFeesSharedMeterAndTab()
+    {
+        var m = await SetUpAsync();
+
+        var november = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 11, None));
+        var novemberIssued = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, november.Id, new DateOnly(2026, 11, 5), None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Id, 1_000_000m, new DateOnly(2026, 11, 8), fromDeposit: false, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 11, 30), 180, None));
+        var late = await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, "Late payment", 50_000m, new DateOnly(2026, 11, 20), "3 days late", None));
+        var december = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 12, None));
+        await RunAsync(u => u.Rooms.CancelChargeAsync(m.OwnerId, m.RoomId, late.Id, "Waived", None));
+        var decemberIssued = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, december.Id, new DateOnly(2026, 12, 5), None));
+
+        // rent 3,000,000 + trash 20,000 at 50%
+        Assert.Equal(3_010_000m, novemberIssued.Total);
+        Assert.Equal("2026-11-001", novemberIssued.Number);
+        // rent + trash + 80 kWh shared by two rooms with one resident each (40 kWh x 3,500) + the late payment
+        Assert.Equal(3_200_000m, december.Total);
+        // the late payment was cancelled on the draft
+        Assert.Equal(3_150_000m, decemberIssued.Total);
+        Assert.Equal("2026-12-001", decemberIssued.Number);
+        await using var check = postgres.NewDb();
+        var paid = await check.Invoices.Include(invoice => invoice.Items).SingleAsync(invoice => invoice.Id == november.Id);
+        Assert.Equal(2_010_000m, paid.Balance);
+        var cancelled = await check.ChargeItems.SingleAsync(item => item.Id == late.Id);
+        Assert.Equal(ChargeItemStatus.Cancelled, cancelled.Status);
+        Assert.Null(cancelled.InvoiceId);
+        Assert.Equal(24, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId));
+    }
+
+    [Fact]
+    public async Task AnotherOwner_CannotSeeTheRoomTheTenantOrTheLease()
+    {
+        var m = await SetUpAsync();
+        var other = await RunAsync(u => u.People.AddOwnerAsync("Owner B", "0900000002", null, None));
+
+        await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
+            () => RunAsync(u => u.Rooms.AddChargeAsync(other.Id, m.RoomId, "Repair", 100_000m, Nov1, null, None)));
+        await Expect.RuleAsync<PersonException>(PersonException.PersonNotFound,
+            () => RunAsync(u => u.Rooms.MoveOutAsync(other.Id, m.TenantId, None)));
+        await Expect.RuleAsync<RoomException>(RoomException.LeaseNotFound,
+            () => RunAsync(u => u.Rooms.EndLeaseAsync(other.Id, m.LeaseId, Nov1, "Moved out", None)));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.MeterNotFound,
+            () => RunAsync(u => u.Invoices.RecordReadingAsync(other.Id, m.MeterId, Nov1, 200, None)));
+    }
+
+    [Fact]
+    public async Task AddRoom_SameNameDifferentCase_IsADuplicate()
+    {
+        var m = await SetUpAsync();
+
+        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomName,
+            () => RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, m.AreaId, "ROOM 1", None)));
+    }
+
+    [Fact]
+    public async Task ReplaceMeter_SharedMeter_PointsBothRoomsToTheNewOne()
+    {
+        var m = await SetUpAsync();
+
+        var replacement = await RunAsync(u => u.Invoices.ReplaceMeterAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 11, 15), 140, 0, None));
+
+        await using var check = postgres.NewDb();
+        foreach (var roomId in new[] { m.RoomId, m.NeighbourId })
+        {
+            var room = await check.Rooms.SingleAsync(item => item.Id == roomId);
+            Assert.Equal(replacement.Id, check.Entry(room).Property<List<Guid>>("_meterIds").CurrentValue[^1]);
+        }
+    }
+
+    [Fact]
+    public async Task MoveOutEndLeaseReturnDeposit_ThroughTheUseCases_AreStored()
+    {
+        var m = await SetUpAsync();
+
+        await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
+        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, new DateOnly(2026, 11, 30), "Moved out", None));
+        await RunAsync(u => u.Rooms.ReturnDepositAsync(m.OwnerId, m.LeaseId, 3_000_000m, new DateOnly(2026, 11, 30), None));
+
+        await using var check = postgres.NewDb();
+        var tenant = await check.People.OfType<Tenant>().SingleAsync(person => person.Id == m.TenantId);
+        var lease = await check.Documents.OfType<Lease>().SingleAsync(document => document.Id == m.LeaseId);
+        Assert.Null(tenant.RoomId);
+        Assert.Equal("Moved out", lease.EndReason);
+        Assert.Equal(3_000_000m, lease.DepositReturn!.Amount);
+    }
+
+    [Fact]
+    public async Task IdentityCardWithFile_BackupAddedThenServerCopyRemoved_KeepsTheBackup()
+    {
+        var m = await SetUpAsync();
+        var card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
+            "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
+        var file = new DocumentFile(Guid.CreateVersion7(), "card.jpg", "image/jpeg", 1_024, "fake-sha256",
+            new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero)));
+
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, m.TenantId, card, None));
+        await RunAsync(u => u.People.AddFileAsync(m.OwnerId, card.Id, file, None));
+        await RunAsync(u => u.People.AddFileLocationAsync(m.OwnerId, card.Id, file.Id,
+            new FileLocation(LocationKind.Backup, "/backup/docs/card.jpg", new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero)), None));
+        await RunAsync(u => u.People.RemoveFileLocationAsync(m.OwnerId, card.Id, file.Id, "/data/docs/card.jpg", None));
+
+        await using var check = postgres.NewDb();
+        var stored = await check.Documents.OfType<IdentityCard>().Include(document => document.Files).SingleAsync(document => document.Id == card.Id);
+        Assert.Equal("Tenant A", stored.FullName);
+        Assert.Equal(LocationKind.Backup, Assert.Single(Assert.Single(stored.Files).Locations).Kind);
+    }
+}

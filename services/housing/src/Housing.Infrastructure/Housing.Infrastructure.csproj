@@ -1,4 +1,4 @@
-<!-- Housing.Infrastructure: the PostgreSQL database (EF Core) and field encryption; the only ring that knows a database (ADR-04, ADR-05, ADR-23). Shared settings: /Directory.Build.props -->
+<!-- Housing.Infrastructure: the PostgreSQL database (EF Core), field encryption and the Application ports built on them; the only ring that knows a database (ADR-04, ADR-05, ADR-23). Shared settings: /Directory.Build.props -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
@@ -14,11 +14,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Housing.Domain\Housing.Domain.csproj" />
+    <ProjectReference Include="..\Housing.Application\Housing.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Microsoft.EntityFrameworkCore" />
+    <Using Include="Housing.Application.Ports" />
+    <Using Include="Housing.Infrastructure.Database" />
     <Using Include="Housing.Domain.Areas" />
     <Using Include="Housing.Domain.Documents" />
     <Using Include="Housing.Domain.Fees" />

@@ -8,8 +8,8 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | --- | --- |
 | Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), fees, meters, monthly invoices, the room tab, payments, deposit | Done, tested |
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
-| Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) and their ports (repositories, unit of work) | Next |
-| Housing gRPC API | After the use cases |
+| Housing use cases (`RoomService`, `PersonService`, `InvoiceService`) and their ports, implemented on PostgreSQL | Done, tested |
+| Housing gRPC API (first migration) | Next |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
@@ -30,10 +30,12 @@ services/housing/
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
 │   ├── Invoices/    Invoice, ChargeItem, ChargeItemStatus, Payment, InvoiceStatus
 │   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
-├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values
+├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService
+├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL
 └── tests/
     ├── Housing.Domain.Tests/
-    └── Housing.Infrastructure.Tests/   against PostgreSQL in Docker (Testcontainers)
+    ├── Housing.Application.Tests/      the use cases with fake ports
+    └── Housing.Infrastructure.Tests/   the mapping and the use cases on PostgreSQL in Docker (Testcontainers)
 ```
 
 ## Run the checks

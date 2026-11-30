@@ -37,6 +37,9 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     /// <summary>Every charge item, whatever its status (ADR-21).</summary>
     public DbSet<ChargeItem> ChargeItems => Set<ChargeItem>();
 
+    /// <summary>The audit log: one line per command that changed data.</summary>
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
     /// <summary>Point the options at a PostgreSQL database with the naming rules of this service.</summary>
     /// <param name="builder">The options builder.</param>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
@@ -63,6 +66,12 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         MapPeople(modelBuilder);
         MapDocuments(modelBuilder);
         MapInvoices(modelBuilder);
+        modelBuilder.Entity<AuditEntry>(entry =>
+        {
+            entry.ToTable("audit_entries");
+            entry.Property(item => item.Id).ValueGeneratedNever();
+            entry.HasIndex(item => new { item.OwnerId, item.At });
+        });
     }
 
     // EF Core maps only properties with a setter by itself; the domain's get-only values (Id, Name, Amount...) are stored too,
@@ -131,6 +140,10 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             person.ToTable("people");
             person.HasDiscriminator<string>("kind").HasValue<Owner>("owner").HasValue<Tenant>("tenant");
             person.Property(item => item.Name).HasConversion(cipher.Text);
+
+            // the owner a person belongs to: a tenant's owner, or an owner's own id; every query filters on it
+            person.Property<Guid>("OwnerId");
+            person.HasIndex("OwnerId");
             person.HasMany(item => item.Documents).WithMany("_holders").UsingEntity(
                 "person_documents",
                 document => document.HasOne(typeof(Document)).WithMany().HasForeignKey("DocumentId"),
