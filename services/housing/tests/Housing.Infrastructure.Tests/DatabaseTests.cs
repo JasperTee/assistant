@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Housing.Application.Tests;
+namespace Housing.Infrastructure.Tests;
 
 // fake people, places and numbers only
 [Collection("postgres")]
@@ -56,7 +56,7 @@ public class DatabaseTests(PostgresFixture postgres)
 
     // what CreateInvoice needs: the area's fees and meters, the room with its leases, residents, open items and the lease's
     // invoices, and the rooms sharing its meters with their residents
-    private static async Task<Room> LoadForInvoiceAsync(HousingDb db, Guid roomId)
+    private static async Task<Room> LoadForInvoiceAsync(HousingDbContext db, Guid roomId)
     {
         var room = await db.Rooms
             .Include(item => item.Leases)
