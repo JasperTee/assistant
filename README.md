@@ -25,7 +25,7 @@ services/housing/
 ├── src/Housing.Domain/
 │   ├── Areas/       Area, Room, Lease, LeaseParty, DepositReturn
 │   ├── People/      Person, Owner, Tenant
-│   ├── Documents/   Document, IdentityCard, ResidenceRegistration, ContactDetail, DocumentFile, FileLocation, LocationKind
+│   ├── Documents/   Document, IdentityCard, ResidenceRegistration, ContactDetail, ContactKind, DocumentFile, FileLocation, LocationKind
 │   ├── Charges/     ChargeType, ChargeMethod, Charge, ChargeStatus
 │   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
 │   ├── Invoices/    Invoice, Payment, InvoiceStatus

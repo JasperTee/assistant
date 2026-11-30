@@ -22,7 +22,7 @@ public class ServiceTests
 
     private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "Area 1", "1 Test Street", 5, 7);
 
-    private static Owner Owner() => new(OwnerId, "Owner A", new ContactDetail(Guid.CreateVersion7(), "0900000001"));
+    private static Owner Owner() => new(OwnerId, "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
 
     [Fact]
     public async Task AddRoom_NewName_SavesWithOneAuditLine()
@@ -141,7 +141,7 @@ public class ServiceTests
     [Fact]
     public async Task AddFileLocation_UnknownFile_Throws()
     {
-        var contact = new ContactDetail(Guid.CreateVersion7(), "0911111111");
+        var contact = new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111");
         _documents.FindAsync<Document>(OwnerId, contact.Id, None).Returns(contact);
 
         await Expect.RuleAsync<PersonException>(PersonException.FileNotFound, () => PersonService.AddFileLocationAsync(

@@ -14,7 +14,7 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError RoomNotFound = new(108, "The owner has no room with this id.");
     public static readonly HousingError DuplicateAreaName = new(109, "An area name must be unique among the owner's areas.");
 
-    public static readonly HousingError HolderNeedsPhone = new(111, "Every tenant on a lease must have a phone number.");
+    public static readonly HousingError HolderNeedsPhone = new(111, "Every tenant on a lease must have a contact detail of kind phone.");
     public static readonly HousingError LeaseEndsBeforeStart = new(112, "A lease must end after the day it starts.");
     public static readonly HousingError LeaseAlreadyEnded = new(113, "The lease has already ended.");
     public static readonly HousingError LeaseNotEnded = new(114, "A deposit can be given back only after the lease has ended.");

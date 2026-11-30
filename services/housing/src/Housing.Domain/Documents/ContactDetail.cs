@@ -1,35 +1,55 @@
+using System.Text.RegularExpressions;
+
 namespace Housing.Domain.Documents;
 
-/// <summary>How to reach a person: a phone number and an email, both stored encrypted (ADR-20). A person may keep several, for example a second phone or a work email.</summary>
-public sealed class ContactDetail : Document
+/// <summary>
+/// One way to reach a person: a kind and a value, such as [Phone] 0911111111 or [Email] a@example.com (ADR-28). A person keeps one
+/// per number or address, so two phones are two contact details. The value is stored encrypted.
+/// </summary>
+public sealed partial class ContactDetail : Document
 {
-    /// <summary>Create a contact detail; it needs a phone number or an email.</summary>
+    /// <summary>Create a contact detail; the value must fit its kind.</summary>
     /// <param name="id">The document's id.</param>
-    /// <param name="phone">The phone number, or null.</param>
-    /// <param name="email">The email address, or null.</param>
-    public ContactDetail(Guid id, string? phone, string? email = null)
+    /// <param name="kind">Phone, email, Zalo or other.</param>
+    /// <param name="value">The number, the address or, for other, any text.</param>
+    public ContactDetail(Guid id, ContactKind kind, string value)
         : base(id)
     {
-        Change(phone, email);
+        Kind = kind;
+        Change(value);
     }
 
-    /// <summary>The phone number, or null if not known.</summary>
-    public string? Phone { get; private set; }
+    /// <summary>What kind of contact it is.</summary>
+    public ContactKind Kind { get; }
 
-    /// <summary>The email address, or null if not known.</summary>
-    public string? Email { get; private set; }
+    /// <summary>The number, the address or the text, as written.</summary>
+    public string Value { get; private set; } = null!;
 
-    /// <summary>Replace the phone number and the email; at least one is needed.</summary>
-    /// <param name="phone">The new phone number, or null.</param>
-    /// <param name="email">The new email address, or null.</param>
-    public void Change(string? phone, string? email)
+    /// <summary>Replace the value, keeping the kind; it must fit the kind.</summary>
+    /// <param name="value">The new number, address or text.</param>
+    public void Change(string value)
     {
-        if (string.IsNullOrWhiteSpace(phone) && string.IsNullOrWhiteSpace(email))
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        var trimmed = value.Trim();
+        var fits = Kind switch
         {
-            throw new ArgumentException("A contact detail needs a phone number or an email.", nameof(phone));
+            ContactKind.Phone or ContactKind.Zalo => PhoneNumber().IsMatch(trimmed),
+            ContactKind.Email => EmailAddress().IsMatch(trimmed),
+            _ => true,
+        };
+        if (!fits)
+        {
+            throw new PersonException(PersonException.ContactValueInvalid, $"\"{trimmed}\" is not a valid {Kind}.");
         }
 
-        Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
-        Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        Value = trimmed;
     }
+
+    // 0 or + first, then digits only: no letters, spaces or dots
+    [GeneratedRegex(@"^[0+]\d+$")]
+    private static partial Regex PhoneNumber();
+
+    // something, an @, then a domain with a dot in it
+    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+    private static partial Regex EmailAddress();
 }

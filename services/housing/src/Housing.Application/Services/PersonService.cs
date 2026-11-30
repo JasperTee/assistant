@@ -13,15 +13,14 @@ public sealed class PersonService(
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
-    /// <summary>Add an owner with their first contact detail, which needs a phone number.</summary>
+    /// <summary>Add an owner with their phone number as their first contact detail; more can be added as documents.</summary>
     /// <param name="name">The owner's full name.</param>
-    /// <param name="phone">The phone number.</param>
-    /// <param name="email">The email, or null.</param>
+    /// <param name="phone">The phone number: 0 or + first, then digits only.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new owner.</returns>
-    public async Task<Owner> AddOwnerAsync(string name, string phone, string? email, CancellationToken cancellationToken)
+    public async Task<Owner> AddOwnerAsync(string name, string phone, CancellationToken cancellationToken)
     {
-        var owner = new Owner(Guid.CreateVersion7(), name, new ContactDetail(Guid.CreateVersion7(), phone, email));
+        var owner = new Owner(Guid.CreateVersion7(), name, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, phone));
         people.Add(owner);
         await SaveAsync(owner.Id, owner.Id, cancellationToken);
         return owner;
@@ -60,18 +59,17 @@ public sealed class PersonService(
         await SaveAsync(ownerId, document.Id, cancellationToken);
     }
 
-    /// <summary>Replace the phone number and the email of a contact detail.</summary>
+    /// <summary>Replace the value of a contact detail, keeping its kind; it must fit the kind (ADR-28).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="contactId">The contact detail.</param>
-    /// <param name="phone">The new phone number, or null.</param>
-    /// <param name="email">The new email, or null.</param>
+    /// <param name="value">The new number, address or text.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>A task that completes when the change is saved.</returns>
-    public async Task ChangeContactAsync(Guid ownerId, Guid contactId, string? phone, string? email, CancellationToken cancellationToken)
+    public async Task ChangeContactAsync(Guid ownerId, Guid contactId, string value, CancellationToken cancellationToken)
     {
         var contact = await documents.FindAsync<ContactDetail>(ownerId, contactId, cancellationToken)
             ?? throw new PersonException(PersonException.DocumentNotFound);
-        contact.Change(phone, email);
+        contact.Change(value);
         await SaveAsync(ownerId, contact.Id, cancellationToken);
     }
 
