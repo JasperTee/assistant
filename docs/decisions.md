@@ -277,7 +277,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:**
 
   ```text
-  abstract Document: id, files (each file: name, type, size, SHA-256, locations: server | backup | cloud)
+  abstract Document: id, files (each file: type, size, SHA-256, locations: server | backup | cloud; no original name, ADR-25)
    ├─ IdentityCard           number, full name, birth date, sex, nationality, place of origin, place of residence, issued on, expires on
    ├─ ResidenceRegistration  full name, ID number, birth date, address, start, expires on, registered by, confirmed on
    ├─ ContactDetail          phone, email
@@ -364,6 +364,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
     - the lines of a replaced draft, which EF Core deletes because the command loaded them.
   - **Owner foreign keys:** `areas.owner_id` and `people.owner_id` point to `people`. An owner's own row points to itself.
   - **Lease parties and the deposit return** are complex values in the lease's row (`ComplexProperty`), not owned entities, so the lease table has one foreign key to `documents`, not two.
+  - **No original file names:** a document's file keeps no original name, which can name a tenant ("nguyen-van-a-cccd.jpg"). Every stored copy is named after the file's id ("0193ab….jpg"), on the server, in backups and in the cloud; the content type gives the extension.
   - **Invoice numbers stay counted, not constrained:** with one owner and one bot, two invoices are almost never issued at the same moment. A unique number per owner can come later with an `owner_id` on invoices.
 
 ## ADR-26 — Billing periods

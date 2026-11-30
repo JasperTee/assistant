@@ -1,26 +1,26 @@
 namespace Housing.Domain.Documents;
 
-/// <summary>One stored file of a document (a photo, a PDF) and every place a copy of it is kept: the server, backups, the cloud (ADR-20).</summary>
+/// <summary>
+/// One stored file of a document (a photo, a PDF) and every place a copy of it is kept: the server, backups, the cloud (ADR-20).
+/// The original name is not kept, since it can name a tenant: every copy is named after the file's id, such as "0193ab….jpg" (ADR-25).
+/// </summary>
 public sealed class DocumentFile
 {
     private readonly List<FileLocation> _locations = [];
 
     /// <summary>Create a file with the place it was first stored.</summary>
     /// <param name="id">The file's id.</param>
-    /// <param name="fileName">The original name, such as "cccd-front.jpg".</param>
     /// <param name="contentType">The media type, such as "image/jpeg" or "application/pdf".</param>
     /// <param name="size">The size in bytes.</param>
     /// <param name="sha256">The SHA-256 hash of the file, used to check that every copy is the same.</param>
-    /// <param name="location">Where it was first stored, usually the server.</param>
-    public DocumentFile(Guid id, string fileName, string contentType, long size, string sha256, FileLocation location)
+    /// <param name="location">Where it was first stored, usually the server, under a name made from the file's id.</param>
+    public DocumentFile(Guid id, string contentType, long size, string sha256, FileLocation location)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
         ArgumentException.ThrowIfNullOrWhiteSpace(sha256);
         ArgumentNullException.ThrowIfNull(location);
         Id = id;
-        FileName = fileName.Trim();
         ContentType = contentType.Trim();
         Size = size;
         Sha256 = sha256.Trim();
@@ -28,10 +28,9 @@ public sealed class DocumentFile
     }
 
     // for EF Core, which loads the locations
-    private DocumentFile(Guid id, string fileName, string contentType, long size, string sha256)
+    private DocumentFile(Guid id, string contentType, long size, string sha256)
     {
         Id = id;
-        FileName = fileName;
         ContentType = contentType;
         Size = size;
         Sha256 = sha256;
@@ -39,9 +38,6 @@ public sealed class DocumentFile
 
     /// <summary>The file's id; never shown to users.</summary>
     public Guid Id { get; }
-
-    /// <summary>The original name.</summary>
-    public string FileName { get; }
 
     /// <summary>The media type.</summary>
     public string ContentType { get; }

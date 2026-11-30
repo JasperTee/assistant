@@ -4,7 +4,7 @@ namespace Housing.Domain.Tests;
 public class DocumentTests
 {
     private static DocumentFile File(string path = "/data/docs/a.jpg") =>
-        new(Guid.CreateVersion7(), "a.jpg", "image/jpeg", 1_024, "fake-sha256",
+        new(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, path, new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero)));
 
     private static IdentityCard Card(DateOnly? expiresOn = null) =>
