@@ -9,7 +9,7 @@ internal static class Fake
 
     public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
-    public static ContactDetail Contact(string phone = "0900000000") => new(Guid.CreateVersion7(), phone);
+    public static ContactDetail Contact(string phone = "0900000000") => new(Guid.CreateVersion7(), ContactKind.Phone, phone);
 
     // a room with its own rent, through the area's per-room "Rent" charge type
     public static (Room Room, ChargeType Rent) RentedRoom(decimal rent = 3_000_000m)

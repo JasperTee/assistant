@@ -17,7 +17,7 @@ public class DatabaseTests(PostgresFixture postgres)
     // a room let on 20/11 with a shared meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
     private async Task<Saved> SaveAMonthAsync()
     {
-        var owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), "0900000001", "owner@example.com"));
+        var owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
         var area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
         var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
         var deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
@@ -34,7 +34,7 @@ public class DatabaseTests(PostgresFixture postgres)
         room.Exempt(trash.Id, 50m);
 
         var tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
-        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), "0911111111"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
         var card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         card.AddFile(new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",

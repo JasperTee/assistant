@@ -1,6 +1,5 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Housing.Infrastructure.Database;
 
@@ -206,8 +205,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<ContactDetail>(contact =>
         {
             contact.ToTable("contact_details");
-            contact.Property(item => item.Phone).HasConversion((ValueConverter)cipher.Text);
-            contact.Property(item => item.Email).HasConversion((ValueConverter)cipher.Text);
+            contact.Property(item => item.Value).HasConversion(cipher.Text);
         });
 
         model.Entity<Lease>(lease =>

@@ -5,7 +5,7 @@ namespace Housing.Domain.Exceptions;
 /// <param name="message">Facts the caller may not know; null to use the rule's explanation.</param>
 public sealed class PersonException(HousingError error, string? message = null) : HousingException(error, message, 200)
 {
-    public static readonly HousingError OwnerNeedsPhone = new(201, "An owner must have a phone number.");
+    public static readonly HousingError OwnerNeedsPhone = new(201, "An owner must have a contact detail of kind phone.");
     public static readonly HousingError PersonNotFound = new(203, "The owner has no tenant with this id, or there is no such owner.");
 
     public static readonly HousingError DocumentExpiresBeforeStart = new(211, "A document must expire after the day it starts.");
@@ -13,4 +13,5 @@ public sealed class PersonException(HousingError error, string? message = null) 
     public static readonly HousingError LastFileLocation = new(213, "A file must keep at least one stored copy.");
     public static readonly HousingError DocumentNotFound = new(214, "Neither the owner nor their tenants keep a document of this kind with this id.");
     public static readonly HousingError FileNotFound = new(215, "The document has no file with this id.");
+    public static readonly HousingError ContactValueInvalid = new(216, "A phone or Zalo number starts with 0 or + and has digits only; an email has an @ and a dot after it.");
 }

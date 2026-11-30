@@ -12,16 +12,43 @@ public class DocumentTests
             "Test Province", "3 Test Street", new DateOnly(2021, 6, 1), expiresOn ?? new DateOnly(2038, 3, 15));
 
     [Fact]
-    public void Owner_WithoutPhone_Throws()
+    public void Owner_FirstContactNotAPhone_Throws()
     {
         Expect.Rule<PersonException>(PersonException.OwnerNeedsPhone,
-            () => new Owner(Guid.CreateVersion7(), "Owner", new ContactDetail(Guid.CreateVersion7(), null, "owner@example.com")));
+            () => new Owner(Guid.CreateVersion7(), "Owner", new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "owner@example.com")));
+    }
+
+    [Theory]
+    [InlineData(ContactKind.Phone, "0911111111")]
+    [InlineData(ContactKind.Phone, "+84911111111")]
+    [InlineData(ContactKind.Zalo, "0911111111")]
+    [InlineData(ContactKind.Email, "tenant@example.com")]
+    [InlineData(ContactKind.Other, "facebook.com/tenant.a")]
+    public void ContactDetail_ValueFitsItsKind_Kept(ContactKind kind, string value)
+    {
+        var contact = new ContactDetail(Guid.CreateVersion7(), kind, $" {value} ");
+
+        Assert.Equal(kind, contact.Kind);
+        Assert.Equal(value, contact.Value);
+    }
+
+    [Theory]
+    [InlineData(ContactKind.Phone, "0911 111 111")]  // spaces
+    [InlineData(ContactKind.Phone, "0911.111.111")]  // dots
+    [InlineData(ContactKind.Phone, "09abc11111")]    // letters
+    [InlineData(ContactKind.Phone, "911111111")]     // starts with neither 0 nor +
+    [InlineData(ContactKind.Zalo, "tenant.a")]       // Zalo is a phone number
+    [InlineData(ContactKind.Email, "tenant.example.com")]
+    [InlineData(ContactKind.Email, "tenant@example")]
+    public void ContactDetail_ValueDoesNotFitItsKind_Throws(ContactKind kind, string value)
+    {
+        Expect.Rule<PersonException>(PersonException.ContactValueInvalid, () => new ContactDetail(Guid.CreateVersion7(), kind, value));
     }
 
     [Fact]
-    public void ContactDetail_NoPhoneNoEmail_Throws()
+    public void ContactDetail_EmptyValue_Throws()
     {
-        Assert.Throws<ArgumentException>(() => new ContactDetail(Guid.CreateVersion7(), " ", null));
+        Assert.Throws<ArgumentException>(() => new ContactDetail(Guid.CreateVersion7(), ContactKind.Other, " "));
     }
 
     [Fact]
@@ -30,24 +57,25 @@ public class DocumentTests
         var tenant = Fake.Tenant();
 
         tenant.AddDocument(Fake.Contact("0911111111"));
-        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "home@example.com"));
-        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "work@example.com"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "home@example.com"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "work@example.com"));
 
         var contacts = tenant.Documents.OfType<ContactDetail>().ToList();
         Assert.Equal(4, contacts.Count);
-        Assert.Equal(2, contacts.Count(contact => contact.Email is not null));
+        Assert.Equal(2, contacts.Count(contact => contact.Kind == ContactKind.Phone));
         Assert.All(contacts, contact => Assert.Equal([tenant.Id], contact.HolderIds));
     }
 
     [Fact]
-    public void ContactDetail_Change_ReplacesPhoneAndEmail()
+    public void ContactDetail_Change_ReplacesTheValueAndKeepsTheKind()
     {
         var contact = Fake.Contact();
 
-        contact.Change("0922222222", "tenant@example.com");
+        contact.Change("0922222222");
 
-        Assert.Equal("0922222222", contact.Phone);
-        Assert.Equal("tenant@example.com", contact.Email);
+        Assert.Equal("0922222222", contact.Value);
+        Assert.Equal(ContactKind.Phone, contact.Kind);
+        Expect.Rule<PersonException>(PersonException.ContactValueInvalid, () => contact.Change("tenant@example.com"));
     }
 
     [Fact]

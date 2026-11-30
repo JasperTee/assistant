@@ -3,15 +3,15 @@ namespace Housing.Domain.People;
 /// <summary>A landlord. Every area belongs to one owner, and each owner sees only their own data (ADR-11).</summary>
 public sealed class Owner : Person
 {
-    /// <summary>Create an owner with their first contact detail, which needs a phone number; more can be added later.</summary>
+    /// <summary>Create an owner with their first contact detail, which must be a phone; more can be added later.</summary>
     /// <param name="id">The owner's id.</param>
     /// <param name="name">The owner's full name.</param>
-    /// <param name="contact">The owner's contact detail, with a phone number.</param>
+    /// <param name="contact">The owner's contact detail of kind phone.</param>
     public Owner(Guid id, string name, ContactDetail contact)
         : base(id, name)
     {
         ArgumentNullException.ThrowIfNull(contact);
-        if (contact.Phone is null)
+        if (contact.Kind != ContactKind.Phone)
         {
             throw new PersonException(PersonException.OwnerNeedsPhone);
         }
@@ -30,7 +30,7 @@ public sealed class Owner : Person
     /// have no lease in force, and a new lease cannot start before the room's last lease ended.
     /// </summary>
     /// <param name="room">The room let.</param>
-    /// <param name="tenants">The people renting it; each needs a contact detail with a phone number. They may not live there.</param>
+    /// <param name="tenants">The people renting it; each needs a contact detail of kind phone. They may not live there.</param>
     /// <param name="lease">The contract, copied from the paper.</param>
     public void SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease)
     {
@@ -42,7 +42,7 @@ public sealed class Owner : Person
             throw new ArgumentException("A lease needs at least one tenant.", nameof(tenants));
         }
 
-        if (tenants.Any(tenant => tenant.Documents.OfType<ContactDetail>().All(contact => contact.Phone is null)))
+        if (tenants.Any(tenant => !tenant.Documents.OfType<ContactDetail>().Any(contact => contact.Kind == ContactKind.Phone)))
         {
             throw new RoomException(RoomException.HolderNeedsPhone);
         }

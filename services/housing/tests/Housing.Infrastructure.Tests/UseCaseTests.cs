@@ -31,9 +31,9 @@ public class UseCaseTests(PostgresFixture postgres)
     // an owner with two rooms at 3,000,000 on one shared electricity meter, a lease for Room 1, and one resident moving into each room on 20/11
     private async Task<Month> SetUpAsync()
     {
-        var owner = await RunAsync(u => u.People.AddOwnerAsync("Owner A", "0900000001", "owner@example.com", None));
+        var owner = await RunAsync(u => u.People.AddOwnerAsync("Owner A", "0900000001", None));
         var tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant A", None));
-        await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), "0911111111"), None));
+        await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
         var neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant B", None));
         var area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, None));
         var rent = area.ChargeTypes.Single(type => type.Name == "Tiền phòng");
@@ -91,7 +91,7 @@ public class UseCaseTests(PostgresFixture postgres)
     public async Task AnotherOwner_CannotSeeTheRoomTheTenantOrTheLease()
     {
         var m = await SetUpAsync();
-        var other = await RunAsync(u => u.People.AddOwnerAsync("Owner B", "0900000002", null, None));
+        var other = await RunAsync(u => u.People.AddOwnerAsync("Owner B", "0900000002", None));
 
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
             () => RunAsync(u => u.Rooms.AddChargeAsync(other.Id, m.RoomId, m.PenaltyTypeId, 100_000m, Nov1, null, None)));

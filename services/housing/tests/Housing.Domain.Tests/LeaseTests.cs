@@ -38,7 +38,7 @@ public class LeaseTests
         var room = Fake.Area().AddRoom("Room 1");
         var owner = Fake.Owner();
         var tenant = Fake.Tenant(withPhone: false);
-        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), null, "tenant@example.com"));
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "tenant@example.com"));
 
         Expect.Rule<RoomException>(RoomException.HolderNeedsPhone, () => owner.SignLease(room, [tenant], Fake.Lease(Jan1)));
 

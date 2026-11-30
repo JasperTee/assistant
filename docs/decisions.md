@@ -31,6 +31,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [25](#adr-25--the-database-protects-its-data) | The database protects its data | 2026-11-30 |
 | [26](#adr-26--billing-periods) | Billing periods | 2026-11-30 |
 | [27](#adr-27--charge-types-one-list-for-every-kind-of-money) | Charge types: one list for every kind of money | 2026-11-30 |
+| [28](#adr-28--one-contact-per-contact-detail) | One contact per contact detail | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -280,7 +281,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   abstract Document: id, files (each file: type, size, SHA-256, locations: server | backup | cloud; no original name, ADR-25)
    ├─ IdentityCard           number, full name, birth date, sex, nationality, place of origin, place of residence, issued on, expires on
    ├─ ResidenceRegistration  full name, ID number, birth date, address, start, expires on, registered by, confirmed on
-   ├─ ContactDetail          phone, email
+   ├─ ContactDetail          one kind and one value (ADR-28)
    └─ Lease                  the paper: number, signed on, landlord and renter (name, ID number, phone, address, birth date),
                              premises, start, contract end, monthly rent, deposit, payment day, most occupants, other terms
                              and after signing: room, real move-in day, ended on and why, deposit given back
@@ -397,3 +398,19 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **A new area** starts with "Tiền phòng" (per room, no price), "Tiền cọc", "Phí giấy tờ" and "Phạt trễ hạn" (manual, no price); the owner adds electricity, water and the rest, and sets each room's rent.
   - **Stored:** a room's own prices are stored like its exemptions, one amount per charge type as protobuf bytes (`rooms.prices`).
   - Rules: 311 to 315 now speak of charge types; new 316 (metered and per-person types need a price), 317 (no price for a per-room charge), 318 (no amount and no default), 319 (only per-room types take a room's price).
+
+## ADR-28 — One contact per contact detail
+
+- **Context:** a contact detail held a phone and an email side by side. The owner wants each one to hold a single contact under one general name, so a person with two phones and an email keeps three contact details.
+- **Chosen:**
+  - `ContactDetail` has a `Kind` and a `Value`, such as [Phone] 0911111111 or [Email] a@example.com; `Change(value)` keeps the kind. The value is stored encrypted, like every personal field.
+  - **Kinds and checks** (rule 216 when a value does not fit):
+
+    | Kind | Check | Accepted | Refused |
+    | --- | --- | --- | --- |
+    | `Phone` | 0 or + first, then digits only | `0911111111`, `+84911111111` | `0911 111 111`, `09abc`, `911111111` |
+    | `Zalo` | the phone number it was registered with, same check | `0911111111` | `tenant.a` |
+    | `Email` | an @ and a dot after it | `a@example.com` | `a.example.com`, `a@example` |
+    | `Other` | not empty | anything | |
+
+  - The owner, and every tenant on a lease, needs a contact detail of kind phone (rules 201 and 111). A new owner is added with their phone; other contacts are added as documents.
