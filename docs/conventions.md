@@ -62,7 +62,13 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ## 7. Classes
 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `Payment`, `LeaseParty`).
-- An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Documents/`, `Charges/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
+- The domain is split by **branch** first, the same three as the services and the exceptions (ADR-29): `Rooms/` (`RoomService`, `RoomException`), `People/` (`PersonService`, `PersonException`), `Billing/` (`InvoiceService`, `InvoiceException`). Inside a branch, by **kind**: `Entities/` (things with an id that change: `Room`, `Invoice`), `ValueObjects/` (values without an id: `MeterReading`, `LeaseParty`), `Enums/` (fixed choices: `ContactKind`). A branch's exception sits at its root; `HousingException` and `HousingError` sit at the root of the domain.
+- Every folder is a namespace (`Housing.Domain.People.Entities`); projects import them with global usings in the `.csproj`.
+
+### Declaring variables (ADR-29)
+
+- **No `var`.** Every variable says its type, and so does the right-hand side: `Room room = new Room(...)`, not `var room = ...` or `Room room = new(...)`. The build fails on `var` (`.editorconfig`).
+- **A local variable whose class has an abstract parent is declared as that parent:** `Person tenant = new Tenant(...)`, `Document lease = Fake.Sign(...)`, `HousingException error = ...`. To use what only the subclass has, cast: `((Tenant)tenant).MoveIn(room)`. Parameters, properties and return types keep the concrete class (`SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease)`).
 - Interfaces (ports) are `I` + the role: `ILlmProvider`, `IRoomRepository`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`, `PostgresRoomRepository`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 

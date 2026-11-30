@@ -20,10 +20,10 @@ public sealed class PersonService(
     /// <returns>The new owner.</returns>
     public async Task<Owner> AddOwnerAsync(string name, string phone, CancellationToken cancellationToken)
     {
-        var owner = new Owner(Guid.CreateVersion7(), name, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, phone));
-        people.Add(owner);
+        Person owner = new Owner(Guid.CreateVersion7(), name, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, phone));
+        people.Add((Owner)owner);
         await SaveAsync(owner.Id, owner.Id, cancellationToken);
-        return owner;
+        return (Owner)owner;
     }
 
     /// <summary>Add a tenant for an owner; the tenant belongs to that owner.</summary>
@@ -34,10 +34,10 @@ public sealed class PersonService(
     public async Task<Tenant> AddTenantAsync(Guid ownerId, string name, CancellationToken cancellationToken)
     {
         _ = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        var tenant = new Tenant(Guid.CreateVersion7(), name);
-        people.Add(ownerId, tenant);
+        Person tenant = new Tenant(Guid.CreateVersion7(), name);
+        people.Add(ownerId, (Tenant)tenant);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
-        return tenant;
+        return (Tenant)tenant;
     }
 
     /// <summary>Give the owner or one of their tenants a new document: an ID card, a residence registration or a contact detail.</summary>
@@ -54,7 +54,7 @@ public sealed class PersonService(
             throw new ArgumentException("A lease is added by signing it.", nameof(document));
         }
 
-        var person = await people.FindAsync(ownerId, personId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        Person person = await people.FindAsync(ownerId, personId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
         person.AddDocument(document);
         await SaveAsync(ownerId, document.Id, cancellationToken);
     }
@@ -67,9 +67,9 @@ public sealed class PersonService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task ChangeContactAsync(Guid ownerId, Guid contactId, string value, CancellationToken cancellationToken)
     {
-        var contact = await documents.FindAsync<ContactDetail>(ownerId, contactId, cancellationToken)
+        Document contact = await documents.FindAsync<ContactDetail>(ownerId, contactId, cancellationToken)
             ?? throw new PersonException(PersonException.DocumentNotFound);
-        contact.Change(value);
+        ((ContactDetail)contact).Change(value);
         await SaveAsync(ownerId, contact.Id, cancellationToken);
     }
 
@@ -81,7 +81,7 @@ public sealed class PersonService(
     /// <returns>A task that completes when the link is saved.</returns>
     public async Task AddFileAsync(Guid ownerId, Guid documentId, DocumentFile file, CancellationToken cancellationToken)
     {
-        var document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
+        Document document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
         document.AddFile(file);
         await SaveAsync(ownerId, document.Id, cancellationToken);
     }
@@ -95,7 +95,7 @@ public sealed class PersonService(
     /// <returns>A task that completes when the copy is recorded.</returns>
     public async Task AddFileLocationAsync(Guid ownerId, Guid documentId, Guid fileId, FileLocation location, CancellationToken cancellationToken)
     {
-        var file = await FindFileAsync(ownerId, documentId, fileId, cancellationToken);
+        DocumentFile file = await FindFileAsync(ownerId, documentId, fileId, cancellationToken);
         file.AddLocation(location);
         await SaveAsync(ownerId, file.Id, cancellationToken);
     }
@@ -109,7 +109,7 @@ public sealed class PersonService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RemoveFileLocationAsync(Guid ownerId, Guid documentId, Guid fileId, string path, CancellationToken cancellationToken)
     {
-        var file = await FindFileAsync(ownerId, documentId, fileId, cancellationToken);
+        DocumentFile file = await FindFileAsync(ownerId, documentId, fileId, cancellationToken);
         file.RemoveLocation(path);
         await SaveAsync(ownerId, file.Id, cancellationToken);
     }
@@ -119,7 +119,7 @@ public sealed class PersonService(
 
     private async Task<DocumentFile> FindFileAsync(Guid ownerId, Guid documentId, Guid fileId, CancellationToken cancellationToken)
     {
-        var document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
+        Document document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
         return document.Files.FirstOrDefault(file => file.Id == fileId) ?? throw new PersonException(PersonException.FileNotFound);
     }
 }

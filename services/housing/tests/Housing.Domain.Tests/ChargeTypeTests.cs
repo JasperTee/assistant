@@ -18,9 +18,9 @@ public class ChargeTypeTests
     [Fact]
     public void AddChargeType_NewName_Added()
     {
-        var area = NewArea();
+        Area area = NewArea();
 
-        var water = area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
+        ChargeType water = area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
 
         Assert.Same(water, Assert.Single(area.ChargeTypes));
     }
@@ -28,7 +28,7 @@ public class ChargeTypeTests
     [Fact]
     public void AddChargeType_SameNameDifferentCase_Throws()
     {
-        var area = NewArea();
+        Area area = NewArea();
         area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
 
         Expect.Rule<InvoiceException>(InvoiceException.DuplicateChargeType, () => area.AddChargeType("internet", ChargeMethod.PerRoom, 50_000m));
@@ -52,10 +52,10 @@ public class ChargeTypeTests
     [Fact]
     public void AddChargeType_PerRoomOrManualWithoutPrice_Added()
     {
-        var area = NewArea();
+        Area area = NewArea();
 
-        var rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        var deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
 
         Assert.Null(rent.UnitPrice);
         Assert.Null(deposit.UnitPrice);
@@ -64,8 +64,8 @@ public class ChargeTypeTests
     [Fact]
     public void SetPrice_NotPerRoom_Throws()
     {
-        var area = NewArea();
-        var water = area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
+        Area area = NewArea();
+        ChargeType water = area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
 
         Expect.Rule<InvoiceException>(InvoiceException.PriceNotPerRoom, () => area.AddRoom("Room 1").SetPrice(water.Id, 50_000m));
     }
@@ -73,8 +73,8 @@ public class ChargeTypeTests
     [Fact]
     public void AddCharge_NoAmountAndNoPrice_Throws()
     {
-        var area = NewArea();
-        var penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
+        Area area = NewArea();
+        ChargeType penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
 
         Expect.Rule<InvoiceException>(InvoiceException.AmountNeeded,
             () => area.AddRoom("Room 1").AddCharge(penalty.Id, amount: null, new DateOnly(2026, 11, 20)));
@@ -83,10 +83,10 @@ public class ChargeTypeTests
     [Fact]
     public void AddCharge_NoAmount_UsesTheTypesPriceAndName()
     {
-        var area = NewArea();
-        var papers = area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
+        Area area = NewArea();
+        ChargeType papers = area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
 
-        var charge = area.AddRoom("Room 1").AddCharge(papers.Id, amount: null, new DateOnly(2026, 11, 20));
+        Charge charge = area.AddRoom("Room 1").AddCharge(papers.Id, amount: null, new DateOnly(2026, 11, 20));
 
         Assert.Equal(200_000m, charge.Amount);
         Assert.Equal("Papers", charge.Name);

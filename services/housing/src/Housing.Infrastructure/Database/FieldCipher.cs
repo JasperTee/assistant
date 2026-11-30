@@ -44,11 +44,11 @@ public sealed class FieldCipher
     /// <returns>Nonce, cipher text and tag.</returns>
     public byte[] Encrypt(string text)
     {
-        var plain = Encoding.UTF8.GetBytes(text);
-        var stored = new byte[NonceSize + plain.Length + TagSize];
-        var nonce = stored.AsSpan(0, NonceSize);
+        byte[] plain = Encoding.UTF8.GetBytes(text);
+        byte[] stored = new byte[NonceSize + plain.Length + TagSize];
+        Span<byte> nonce = stored.AsSpan(0, NonceSize);
         RandomNumberGenerator.Fill(nonce);
-        using var aes = new AesGcm(_key, TagSize);
+        using AesGcm aes = new AesGcm(_key, TagSize);
         aes.Encrypt(nonce, plain, stored.AsSpan(NonceSize, plain.Length), stored.AsSpan(NonceSize + plain.Length));
         return stored;
     }
@@ -59,8 +59,8 @@ public sealed class FieldCipher
     public string Decrypt(byte[] stored)
     {
         ArgumentNullException.ThrowIfNull(stored);
-        var plain = new byte[stored.Length - NonceSize - TagSize];
-        using var aes = new AesGcm(_key, TagSize);
+        byte[] plain = new byte[stored.Length - NonceSize - TagSize];
+        using AesGcm aes = new AesGcm(_key, TagSize);
         aes.Decrypt(stored.AsSpan(0, NonceSize), stored.AsSpan(NonceSize, plain.Length), stored.AsSpan(NonceSize + plain.Length), plain);
         return Encoding.UTF8.GetString(plain);
     }

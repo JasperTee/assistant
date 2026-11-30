@@ -10,21 +10,21 @@ internal static class StoredValues
 {
     /// <summary>A charge item's meter segments.</summary>
     public static readonly ValueConverter<IReadOnlyList<MeterSegment>, byte[]> MeterSegments =
-        new(segments => ToBytes(segments), data => ToMeterSegments(data));
+        new ValueConverter<IReadOnlyList<MeterSegment>, byte[]>(segments => ToBytes(segments), data => ToMeterSegments(data));
 
     /// <summary>An amount per charge type: a room's exemptions (percent) and its own prices.</summary>
     public static readonly ValueConverter<Dictionary<Guid, decimal>, byte[]> AmountsByType =
-        new(amounts => ToBytes(amounts), data => ToAmounts(data));
+        new ValueConverter<Dictionary<Guid, decimal>, byte[]>(amounts => ToBytes(amounts), data => ToAmounts(data));
 
     /// <summary>These dictionaries change in place, so EF Core compares their contents, not the reference.</summary>
-    public static readonly ValueComparer<Dictionary<Guid, decimal>> AmountsByTypeComparer = new(
+    public static readonly ValueComparer<Dictionary<Guid, decimal>> AmountsByTypeComparer = new ValueComparer<Dictionary<Guid, decimal>>(
         (left, right) => left!.Count == right!.Count && !left.Except(right).Any(),
         amounts => amounts.Aggregate(0, (hash, pair) => HashCode.Combine(hash, pair.Key, pair.Value)),
         amounts => new Dictionary<Guid, decimal>(amounts));
 
     private static byte[] ToBytes(IReadOnlyList<MeterSegment> segments)
     {
-        var rows = new MeterSegmentRows();
+        MeterSegmentRows rows = new MeterSegmentRows();
         rows.Segments.AddRange(segments.Select(segment => new MeterSegmentRow
         {
             MeterId = ByteString.CopyFrom(segment.MeterId.ToByteArray()),
@@ -48,7 +48,7 @@ internal static class StoredValues
 
     private static byte[] ToBytes(Dictionary<Guid, decimal> amounts)
     {
-        var rows = new AmountRows();
+        AmountRows rows = new AmountRows();
         rows.Rows.AddRange(amounts.Select(pair => new AmountRow
         {
             ChargeTypeId = ByteString.CopyFrom(pair.Key.ToByteArray()),

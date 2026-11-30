@@ -8,12 +8,12 @@ internal sealed class UseCases : IAsyncDisposable
     public UseCases(PostgresFixture postgres)
     {
         _db = postgres.NewDb();
-        var areas = new PostgresAreaRepository(_db);
-        var rooms = new PostgresRoomRepository(_db);
-        var people = new PostgresPersonRepository(_db);
-        var documents = new PostgresDocumentRepository(_db);
-        var auditLog = new PostgresAuditLog(_db);
-        var unitOfWork = new PostgresUnitOfWork(_db);
+        PostgresAreaRepository areas = new PostgresAreaRepository(_db);
+        PostgresRoomRepository rooms = new PostgresRoomRepository(_db);
+        PostgresPersonRepository people = new PostgresPersonRepository(_db);
+        PostgresDocumentRepository documents = new PostgresDocumentRepository(_db);
+        PostgresAuditLog auditLog = new PostgresAuditLog(_db);
+        PostgresUnitOfWork unitOfWork = new PostgresUnitOfWork(_db);
         Rooms = new RoomService(areas, rooms, people, documents, auditLog, unitOfWork, TimeProvider.System);
         People = new PersonService(people, documents, auditLog, unitOfWork, TimeProvider.System);
         Invoices = new InvoiceService(areas, rooms, new PostgresInvoiceRepository(_db), auditLog, unitOfWork, TimeProvider.System);

@@ -6,7 +6,7 @@ internal static class Expect
     public static async Task<TException> RuleAsync<TException>(HousingError error, Func<Task> action)
         where TException : HousingException
     {
-        var thrown = await Assert.ThrowsAsync<TException>(action);
+        TException thrown = await Assert.ThrowsAsync<TException>(action);
         Assert.Equal(error, thrown.Error);
         return thrown;
     }

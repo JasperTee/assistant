@@ -32,6 +32,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [26](#adr-26--billing-periods) | Billing periods | 2026-11-30 |
 | [27](#adr-27--charge-types-one-list-for-every-kind-of-money) | Charge types: one list for every kind of money | 2026-11-30 |
 | [28](#adr-28--one-contact-per-contact-detail) | One contact per contact detail | 2026-11-30 |
+| [29](#adr-29--domain-folders-and-explicit-types) | Domain folders and explicit types | 2026-11-30 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -414,3 +415,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
     | `Other` | not empty | anything | |
 
   - The owner, and every tenant on a lease, needs a contact detail of kind phone (rules 201 and 111). A new owner is added with their phone; other contacts are added as documents.
+
+## ADR-29 — Domain folders and explicit types
+
+- **Context:** the domain had seven folders side by side (`Areas/`, `People/`, `Documents/`, `Charges/`, `Meters/`, `Invoices/`, `Exceptions/`) with no visible structure, and a lease, a document, sat in `Areas/`. The owner also wants every variable to say its type: `var` is not specific.
+- **Chosen:**
+  - **Folders by branch, then by kind:** `Rooms/`, `People/` and `Billing/`, the three branches of the services and the exceptions, each with `Entities/`, `ValueObjects/` and `Enums/` and its own exception at its root; `HousingException` and `HousingError` at the root. Documents, leases included, are under `People/`; charge types, meters and invoices under `Billing/`. Every folder is a namespace.
+  - **No `var`:** every variable is declared with its type, and `new` repeats it (`Room room = new Room(...)`). The build refuses `var` (IDE0008 as an error).
+  - **Abstract parents for locals:** a local variable whose class has an abstract parent (`Person`, `Document`, `HousingException`) is declared as the parent, and cast where a subclass member is needed: `Person owner = ...; ((Owner)owner).SignLease(...)`. Parameters, properties and return types keep the concrete class.

@@ -3,9 +3,9 @@ namespace Housing.Domain.Tests;
 // fake people, papers and numbers only
 internal static class Fake
 {
-    public static readonly LeaseParty Landlord = new("Owner A", "000000000001", "0900000001", "1 Test Street");
+    public static readonly LeaseParty Landlord = new LeaseParty("Owner A", "000000000001", "0900000001", "1 Test Street");
 
-    public static readonly LeaseParty Renter = new("Tenant A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
+    public static readonly LeaseParty Renter = new LeaseParty("Tenant A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
 
     public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
@@ -14,9 +14,9 @@ internal static class Fake
     // a room with its own rent, through the area's per-room "Rent" charge type
     public static (Room Room, ChargeType Rent) RentedRoom(decimal rent = 3_000_000m)
     {
-        var area = Area();
-        var rentType = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        var room = area.AddRoom("Room 1");
+        Area area = Area();
+        ChargeType rentType = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        Room room = area.AddRoom("Room 1");
         room.SetPrice(rentType.Id, rent);
         return (room, rentType);
     }
@@ -25,13 +25,13 @@ internal static class Fake
 
     public static Tenant Tenant(string name = "Tenant A", bool withPhone = true)
     {
-        var tenant = new Tenant(Guid.CreateVersion7(), name);
+        Person tenant = new Tenant(Guid.CreateVersion7(), name);
         if (withPhone)
         {
             tenant.AddDocument(Contact());
         }
 
-        return tenant;
+        return (Tenant)tenant;
     }
 
     public static Lease Lease(DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m) =>
@@ -41,8 +41,8 @@ internal static class Fake
     // the owner signs a lease for the room with one tenant
     public static Lease Sign(Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
     {
-        var lease = Lease(startOn, contractEndOn, rent);
-        Owner().SignLease(room, [Tenant()], lease);
-        return lease;
+        Document lease = Lease(startOn, contractEndOn, rent);
+        Owner().SignLease(room, [Tenant()], (Lease)lease);
+        return (Lease)lease;
     }
 }

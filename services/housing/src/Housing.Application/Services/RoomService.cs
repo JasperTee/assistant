@@ -47,8 +47,8 @@ public sealed class RoomService(
             throw new RoomException(RoomException.DuplicateAreaName);
         }
 
-        var area = new Area(Guid.CreateVersion7(), ownerId, name, address, collectionDay, dueDays);
-        foreach (var (typeName, method) in DefaultChargeTypes)
+        Area area = new Area(Guid.CreateVersion7(), ownerId, name, address, collectionDay, dueDays);
+        foreach ((string? typeName, ChargeMethod method) in DefaultChargeTypes)
         {
             area.AddChargeType(typeName, method, unitPrice: null);
         }
@@ -67,13 +67,13 @@ public sealed class RoomService(
     public async Task<Room> AddRoomAsync(Guid ownerId, Guid areaId, string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
+        Area area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
         if (await rooms.NameExistsAsync(areaId, name.Trim(), cancellationToken))
         {
             throw new RoomException(RoomException.DuplicateRoomName);
         }
 
-        var room = area.AddRoom(name);
+        Room room = area.AddRoom(name);
         await SaveAsync(ownerId, room.Id, cancellationToken);
         return room;
     }
@@ -87,7 +87,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the price is saved.</returns>
     public async Task SetRoomPriceAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal price, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
         room.SetPrice(chargeTypeId, price);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
@@ -104,16 +104,16 @@ public sealed class RoomService(
     {
         ArgumentNullException.ThrowIfNull(tenantIds);
         ArgumentNullException.ThrowIfNull(lease);
-        var owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        var tenants = new List<Tenant>();
-        foreach (var tenantId in tenantIds.Distinct())
+        Person owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        List<Tenant> tenants = new List<Tenant>();
+        foreach (Guid tenantId in tenantIds.Distinct())
         {
             tenants.Add(await people.FindTenantAsync(ownerId, tenantId, cancellationToken)
                 ?? throw new PersonException(PersonException.PersonNotFound));
         }
 
-        owner.SignLease(room, tenants, lease);
+        ((Owner)owner).SignLease(room, tenants, lease);
         await SaveAsync(ownerId, lease.Id, cancellationToken);
         return lease;
     }
@@ -127,8 +127,8 @@ public sealed class RoomService(
     /// <returns>A task that completes when the lease is ended and saved.</returns>
     public async Task EndLeaseAsync(Guid ownerId, Guid leaseId, DateOnly endedOn, string reason, CancellationToken cancellationToken)
     {
-        var lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
-        lease.End(endedOn, reason);
+        Document lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
+        ((Lease)lease).End(endedOn, reason);
         await SaveAsync(ownerId, lease.Id, cancellationToken);
     }
 
@@ -141,8 +141,8 @@ public sealed class RoomService(
     /// <returns>A task that completes when the refund is recorded and saved.</returns>
     public async Task ReturnDepositAsync(Guid ownerId, Guid leaseId, decimal amount, DateOnly returnedOn, CancellationToken cancellationToken)
     {
-        var lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
-        lease.ReturnDeposit(amount, returnedOn);
+        Document lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
+        ((Lease)lease).ReturnDeposit(amount, returnedOn);
         await SaveAsync(ownerId, lease.Id, cancellationToken);
     }
 
@@ -154,9 +154,9 @@ public sealed class RoomService(
     /// <returns>A task that completes when the move is saved.</returns>
     public async Task MoveInAsync(Guid ownerId, Guid tenantId, Guid roomId, CancellationToken cancellationToken)
     {
-        var tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        tenant.MoveIn(room);
+        Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        ((Tenant)tenant).MoveIn(room);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
     }
 
@@ -167,10 +167,10 @@ public sealed class RoomService(
     /// <returns>A task that completes when the move is saved.</returns>
     public async Task MoveOutAsync(Guid ownerId, Guid tenantId, CancellationToken cancellationToken)
     {
-        var tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        var roomId = tenant.RoomId ?? throw new RoomException(RoomException.ResidentNotFound);
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        tenant.MoveOut(room);
+        Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        Guid roomId = ((Tenant)tenant).RoomId ?? throw new RoomException(RoomException.ResidentNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        ((Tenant)tenant).MoveOut(room);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
     }
 
@@ -186,8 +186,8 @@ public sealed class RoomService(
     public async Task<Charge> AddChargeAsync(
         Guid ownerId, Guid roomId, Guid chargeTypeId, decimal? amount, DateOnly addedOn, string? note, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        var item = room.AddCharge(chargeTypeId, amount, addedOn, note);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Charge item = room.AddCharge(chargeTypeId, amount, addedOn, note);
         await SaveAsync(ownerId, item.Id, cancellationToken);
         return item;
     }
@@ -201,7 +201,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the cancel is saved.</returns>
     public async Task CancelChargeAsync(Guid ownerId, Guid roomId, Guid itemId, string reason, CancellationToken cancellationToken)
     {
-        var room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
         await rooms.LoadTabAsync(room, cancellationToken);
         room.CancelCharge(itemId, reason);
         await SaveAsync(ownerId, itemId, cancellationToken);

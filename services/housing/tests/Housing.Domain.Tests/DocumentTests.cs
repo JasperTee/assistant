@@ -26,10 +26,10 @@ public class DocumentTests
     [InlineData(ContactKind.Other, "facebook.com/tenant.a")]
     public void ContactDetail_ValueFitsItsKind_Kept(ContactKind kind, string value)
     {
-        var contact = new ContactDetail(Guid.CreateVersion7(), kind, $" {value} ");
+        Document contact = new ContactDetail(Guid.CreateVersion7(), kind, $" {value} ");
 
-        Assert.Equal(kind, contact.Kind);
-        Assert.Equal(value, contact.Value);
+        Assert.Equal(kind, ((ContactDetail)contact).Kind);
+        Assert.Equal(value, ((ContactDetail)contact).Value);
     }
 
     [Theory]
@@ -54,13 +54,13 @@ public class DocumentTests
     [Fact]
     public void AddDocument_TwoPhonesAndTwoEmails_KeepsAll()
     {
-        var tenant = Fake.Tenant();
+        Person tenant = Fake.Tenant();
 
         tenant.AddDocument(Fake.Contact("0911111111"));
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "home@example.com"));
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "work@example.com"));
 
-        var contacts = tenant.Documents.OfType<ContactDetail>().ToList();
+        List<ContactDetail> contacts = tenant.Documents.OfType<ContactDetail>().ToList();
         Assert.Equal(4, contacts.Count);
         Assert.Equal(2, contacts.Count(contact => contact.Kind == ContactKind.Phone));
         Assert.All(contacts, contact => Assert.Equal([tenant.Id], contact.HolderIds));
@@ -69,19 +69,19 @@ public class DocumentTests
     [Fact]
     public void ContactDetail_Change_ReplacesTheValueAndKeepsTheKind()
     {
-        var contact = Fake.Contact();
+        Document contact = Fake.Contact();
 
-        contact.Change("0922222222");
+        ((ContactDetail)contact).Change("0922222222");
 
-        Assert.Equal("0922222222", contact.Value);
-        Assert.Equal(ContactKind.Phone, contact.Kind);
-        Expect.Rule<PersonException>(PersonException.ContactValueInvalid, () => contact.Change("tenant@example.com"));
+        Assert.Equal("0922222222", ((ContactDetail)contact).Value);
+        Assert.Equal(ContactKind.Phone, ((ContactDetail)contact).Kind);
+        Expect.Rule<PersonException>(PersonException.ContactValueInvalid, () => ((ContactDetail)contact).Change("tenant@example.com"));
     }
 
     [Fact]
     public void AddDocument_IdentityCardOfAnotherPerson_Throws()
     {
-        var card = Card();
+        Document card = Card();
         Fake.Tenant("Tenant C").AddDocument(card);
 
         Expect.Rule<PersonException>(PersonException.DocumentHasHolder, () => Fake.Tenant("Tenant D").AddDocument(card));
@@ -104,10 +104,10 @@ public class DocumentTests
     [Fact]
     public void AddLocation_BackupAndCloud_KeepsEveryCopyOnce()
     {
-        var card = Card();
-        var file = File();
+        Document card = Card();
+        DocumentFile file = File();
         card.AddFile(file);
-        var savedAt = new DateTimeOffset(2026, 12, 1, 2, 0, 0, TimeSpan.Zero);
+        DateTimeOffset savedAt = new DateTimeOffset(2026, 12, 1, 2, 0, 0, TimeSpan.Zero);
 
         file.AddLocation(new FileLocation(LocationKind.Backup, "/mnt/backup/a.jpg", savedAt));
         file.AddLocation(new FileLocation(LocationKind.Cloud, "https://cloud.example.com/a.jpg", savedAt));
@@ -120,7 +120,7 @@ public class DocumentTests
     [Fact]
     public void RemoveLocation_LastCopy_Throws()
     {
-        var file = File();
+        DocumentFile file = File();
 
         Expect.Rule<PersonException>(PersonException.LastFileLocation, () => file.RemoveLocation("/data/docs/a.jpg"));
     }

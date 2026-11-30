@@ -23,13 +23,20 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 services/housing/
 ├── Housing.slnx
 ├── src/Housing.Domain/
-│   ├── Areas/       Area, Room, Lease, LeaseParty, DepositReturn
-│   ├── People/      Person, Owner, Tenant
-│   ├── Documents/   Document, IdentityCard, ResidenceRegistration, ContactDetail, ContactKind, DocumentFile, FileLocation, LocationKind
-│   ├── Charges/     ChargeType, ChargeMethod, Charge, ChargeStatus
-│   ├── Meters/      Meter, MeterReading, MeterSegment, SplitMode
-│   ├── Invoices/    Invoice, Payment, InvoiceStatus
-│   └── Exceptions/  HousingException, RoomException, PersonException, InvoiceException, HousingError
+│   ├── HousingException, HousingError
+│   ├── Rooms/
+│   │   ├── Entities/      Area, Room
+│   │   └── RoomException
+│   ├── People/
+│   │   ├── Entities/      Person, Owner, Tenant, Document, IdentityCard, ResidenceRegistration, ContactDetail, Lease, DocumentFile
+│   │   ├── ValueObjects/  LeaseParty, DepositReturn, FileLocation
+│   │   ├── Enums/         ContactKind, LocationKind
+│   │   └── PersonException
+│   └── Billing/
+│       ├── Entities/      ChargeType, Charge, Meter, Invoice
+│       ├── ValueObjects/  MeterReading, MeterSegment, Payment
+│       ├── Enums/         ChargeMethod, ChargeStatus, InvoiceStatus, SplitMode
+│       └── InvoiceException
 ├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService
 ├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL
 └── tests/

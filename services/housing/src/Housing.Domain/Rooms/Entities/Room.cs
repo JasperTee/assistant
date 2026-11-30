@@ -1,0 +1,343 @@
+namespace Housing.Domain.Rooms.Entities;
+
+/// <summary>A room for rent with its own prices, its leases (the papers), its current residents, its meters, its tab and its invoices (ADR-12, ADR-20, ADR-26, ADR-27).</summary>
+public sealed class Room
+{
+    private readonly List<Lease> _leases = [];
+    private readonly List<Tenant> _residents = [];
+    private readonly List<Guid> _meterIds = [];
+    private readonly Dictionary<Guid, decimal> _exemptions = [];
+    private readonly Dictionary<Guid, decimal> _prices = [];
+    private readonly List<Charge> _charges = [];
+    private readonly List<Invoice> _invoices = [];
+    private Area _area;
+
+    internal Room(Area area, Guid id, string name)
+        : this(id, name)
+    {
+        _area = area;
+    }
+
+    // for EF Core, which sets the area
+    private Room(Guid id, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Id = id;
+        Name = name.Trim();
+        _area = null!;
+    }
+
+    /// <summary>The room's id; never shown to users.</summary>
+    public Guid Id { get; }
+
+    /// <summary>The room's name, printed on invoices; unique within its area.</summary>
+    public string Name { get; }
+
+    /// <summary>Every lease of this room, oldest first.</summary>
+    public IReadOnlyList<Lease> Leases => _leases.AsReadOnly();
+
+    /// <summary>The people living here now.</summary>
+    public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
+
+    /// <summary>The meters in use for this room, one per metered item.</summary>
+    public IReadOnlyList<Meter> Meters =>
+        MeterHistory().GroupBy(meter => meter.ChargeTypeId).Select(group => group.Last()).Where(meter => meter.IsInUse).ToList();
+
+    /// <summary>Exemptions by charge type, in percent: 100 means the room does not pay that charge.</summary>
+    public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
+
+    /// <summary>The room's own prices by per-room charge type, such as its rent; other types use the area's price (ADR-27).</summary>
+    public IReadOnlyDictionary<Guid, decimal> Prices => _prices.AsReadOnly();
+
+    /// <summary>The room's tab: the owner's items not issued yet (a penalty, a repair, a credit), on the tab or on a draft, oldest first (ADR-18, ADR-21).</summary>
+    public IReadOnlyList<Charge> Tab =>
+        _charges.Where(item => item.Status is ChargeStatus.OnTab or ChargeStatus.Draft).ToList();
+
+    /// <summary>What the room still owes on its issued invoices.</summary>
+    public decimal Owed => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.Balance);
+
+    /// <summary>Every invoice of this room: drafts, issued and voided, oldest first.</summary>
+    public IReadOnlyList<Invoice> Invoices => _invoices.AsReadOnly();
+
+    /// <summary>The lease in force, or null if the room is not let.</summary>
+    public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
+
+    internal void AddLease(Lease lease)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        if (CurrentLease is not null)
+        {
+            throw new RoomException(RoomException.RoomAlreadyLet);
+        }
+
+        if (_leases.Count > 0 && lease.StartOn < _leases[^1].EndedOn)
+        {
+            throw new RoomException(RoomException.LeaseStartsBeforeLastEnded, $"{Name}: a new lease cannot start before the last one ended on {_leases[^1].EndedOn}.");
+        }
+
+        lease.LetRoom(Id);
+        _leases.Add(lease);
+    }
+
+    internal void AddResident(Tenant tenant) => _residents.Add(tenant);
+
+    internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
+
+    /// <summary>Point this room to a meter for its item; it replaces the room's earlier meter for that item. A shared meter is attached to each of its rooms.</summary>
+    /// <param name="meter">A meter in use in this room's area.</param>
+    public void AttachMeter(Meter meter)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+        if (!_area.Meters.Contains(meter))
+        {
+            throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meter.Id]);
+        }
+
+        if (!meter.IsInUse)
+        {
+            throw new InvoiceException(InvoiceException.MeterRetired, meterIds: [meter.Id]);
+        }
+
+        if (CurrentMeter(meter.ChargeTypeId) == meter)
+        {
+            return;
+        }
+
+        _meterIds.Add(meter.Id);
+    }
+
+    internal Meter? CurrentMeter(Guid chargeTypeId) => MeterHistory().LastOrDefault(meter => meter.ChargeTypeId == chargeTypeId);
+
+    // every meter this room has used for the item, oldest first, retired ones included
+    internal IEnumerable<Meter> MeterHistory(Guid chargeTypeId) => MeterHistory().Where(meter => meter.ChargeTypeId == chargeTypeId).Distinct();
+
+    // every meter this room has used, in the order they were attached; the area's meters are looked up by id
+    private IEnumerable<Meter> MeterHistory() => _meterIds.Select(id => _area.Meters.First(meter => meter.Id == id));
+
+    /// <summary>Exempt this room from a charge type, fully (100) or partly; 0 removes the exemption.</summary>
+    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="percent">0 to 100.</param>
+    public void Exempt(Guid chargeTypeId, decimal percent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100m);
+        _area.GetChargeType(chargeTypeId);
+        if (percent == 0m)
+        {
+            _exemptions.Remove(chargeTypeId);
+            return;
+        }
+
+        _exemptions[chargeTypeId] = percent;
+    }
+
+    /// <summary>Set the room's own price for a per-room charge type, such as its rent; invoices made from now on use it.</summary>
+    /// <param name="chargeTypeId">A per-room charge type of the area.</param>
+    /// <param name="price">The price for one period.</param>
+    public void SetPrice(Guid chargeTypeId, decimal price)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(price);
+        if (_area.GetChargeType(chargeTypeId).Method != ChargeMethod.PerRoom)
+        {
+            throw new InvoiceException(InvoiceException.PriceNotPerRoom);
+        }
+
+        _prices[chargeTypeId] = price;
+    }
+
+    /// <summary>
+    /// Put one of the owner's amounts on the room's tab: a deposit, the papers at move-in, a late penalty, a repair, a credit. It goes on
+    /// the next invoice made for the room (ADR-26, ADR-27).
+    /// </summary>
+    /// <param name="chargeTypeId">The kind of money, one of the area's charge types.</param>
+    /// <param name="amount">The amount, negative for a credit; null to use the type's price.</param>
+    /// <param name="addedOn">The day the owner added it.</param>
+    /// <param name="note">A note printed on the invoice, such as "3 days late".</param>
+    /// <returns>The charge on the tab.</returns>
+    public Charge AddCharge(Guid chargeTypeId, decimal? amount, DateOnly addedOn, string? note = null)
+    {
+        ChargeType type = _area.GetChargeType(chargeTypeId);
+        decimal value = amount ?? type.UnitPrice ?? throw new InvoiceException(InvoiceException.AmountNeeded);
+        if (value == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "An amount of 0 adds nothing.");
+        }
+
+        Charge item = new Charge(
+            Guid.CreateVersion7(), type.Id, type.Name, value, string.IsNullOrWhiteSpace(note) ? null : note.Trim(), addedOn: addedOn);
+        _charges.Add(item);
+        return item;
+    }
+
+    /// <summary>Cancel one of the owner's items that is not issued yet; if it is on a draft, it leaves the draft (ADR-21).</summary>
+    /// <param name="itemId">The item on the tab.</param>
+    /// <param name="reason">Why it is cancelled; required.</param>
+    public void CancelCharge(Guid itemId, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Charge item = _charges.Find(item => item.Id == itemId && item.Status is ChargeStatus.OnTab or ChargeStatus.Draft)
+            ?? throw new InvoiceException(InvoiceException.ChargeNotOnTab);
+        if (item.InvoiceId is { } draftId)
+        {
+            _invoices.Find(invoice => invoice.Id == draftId)?.RemoveItem(item);
+        }
+
+        item.Cancel(reason.Trim());
+    }
+
+    internal decimal ExemptionPercent(Guid chargeTypeId) => _exemptions.GetValueOrDefault(chargeTypeId);
+
+    /// <summary>
+    /// Make a draft invoice for one billing period of this room (ADR-26). The period starts on the area's collection day in the given
+    /// month and ends the day before the next one. The draft holds:
+    /// <list type="bullet">
+    /// <item>every per-room and per-person charge (rent, internet, water by head) for the period ahead; on a move-in invoice only from
+    /// <paramref name="movedInOn"/>, as a share of the period's days;</item>
+    /// <item>metered usage since the last issued reading; a move-in invoice bills none and marks the reading on the move-in day as
+    /// where the tenant's usage starts;</item>
+    /// <item>every item waiting on the tab.</item>
+    /// </list>
+    /// A period's per-room and per-person charges are billed once. A new draft for the same period replaces the old one; the owner's items on it go back
+    /// to the tab first.
+    /// </summary>
+    /// <param name="year">The year the period starts in.</param>
+    /// <param name="month">The month the period starts in, 1 to 12.</param>
+    /// <param name="movedInOn">For a move-in invoice, the day the tenant moved in, inside the period; null for a regular invoice.</param>
+    /// <returns>The draft invoice.</returns>
+    /// <exception cref="InvoiceException">A meter has no reading since the last invoice, or none on the move-in day
+    /// (<see cref="InvoiceException.MissingReading"/>); a per-room charge has no price (<see cref="InvoiceException.PriceMissing"/>).</exception>
+    public Invoice CreateInvoice(int year, int month, DateOnly? movedInOn = null)
+    {
+        DateOnly periodStart = new DateOnly(year, month, _area.CollectionDay);
+        DateOnly periodEnd = periodStart.AddMonths(1).AddDays(-1);
+        if (movedInOn < periodStart || movedInOn > periodEnd)
+        {
+            throw new InvoiceException(InvoiceException.MoveInOutsidePeriod, $"The period of {month}/{year} runs from {periodStart} to {periodEnd}.");
+        }
+
+        Invoice? oldDraft = _invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft && invoice.Year == year && invoice.Month == month);
+        if (oldDraft is not null)
+        {
+            oldDraft.Discard();
+            _invoices.Remove(oldDraft);
+        }
+
+        List<Charge> billed = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).SelectMany(invoice => invoice.Items).ToList();
+        List<Charge> items = PeriodCharges(movedInOn ?? periodStart, periodStart, periodEnd, billed);
+        items.AddRange(MeteredItems(movedInOn, billed));
+        items.AddRange(_charges.Where(item => item.Status == ChargeStatus.OnTab));
+
+        Invoice draft = new Invoice(this, Guid.CreateVersion7(), year, month, _area.DueDays, items);
+        _invoices.Add(draft);
+        return draft;
+    }
+
+    // per-room and per-person charges from the first day to the end of the period, as a share of its days; a period is billed once
+    private List<Charge> PeriodCharges(DateOnly from, DateOnly periodStart, DateOnly periodEnd, List<Charge> billed)
+    {
+        int days = periodEnd.DayNumber - from.DayNumber + 1;
+        int periodDays = periodEnd.DayNumber - periodStart.DayNumber + 1;
+        List<Charge> items = new List<Charge>();
+        foreach (ChargeType? type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson))
+        {
+            int quantity = type.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
+            decimal payable = (100m - ExemptionPercent(type.Id)) / 100m;
+            bool paid = billed.Exists(item =>
+                item.ChargeTypeId == type.Id && item.AddedOn is null && item.StartOn >= periodStart && item.StartOn <= periodEnd);
+            if (paid || quantity == 0 || payable == 0)
+            {
+                continue;
+            }
+
+            decimal price = _prices.TryGetValue(type.Id, out decimal own) ? own
+                : type.UnitPrice ?? throw new InvoiceException(InvoiceException.PriceMissing, $"{Name} has no price for {type.Name}.");
+            items.Add(new Charge(
+                Guid.CreateVersion7(), type.Id, type.Name, quantity * price * days / periodDays * payable,
+                startOn: from, endOn: periodEnd, quantity: quantity, unitPrice: price));
+        }
+
+        return items;
+    }
+
+    private List<Charge> MeteredItems(DateOnly? movedInOn, List<Charge> billed)
+    {
+        List<Guid> missing = new List<Guid>();
+        List<Charge> items = new List<Charge>();
+        foreach (ChargeType? type in _area.ChargeTypes.Where(type => type.Method == ChargeMethod.Metered))
+        {
+            List<MeterSegment> segments = new List<MeterSegment>();
+            foreach (Meter meter in MeterHistory(type.Id))
+            {
+                bool isCurrent = meter == CurrentMeter(type.Id) && meter.IsInUse;
+                if (movedInOn is { } day)
+                {
+                    // nothing to bill yet: the reading on the move-in day is where this tenant's usage starts
+                    MeterReading? mark = meter.Readings.LastOrDefault(reading => reading.ReadOn == day);
+                    if (isCurrent && mark is null)
+                    {
+                        missing.Add(meter.Id);
+                    }
+                    else if (isCurrent)
+                    {
+                        segments.Add(new MeterSegment(meter.Id, mark!, mark!, ShareOf(meter)));
+                    }
+
+                    continue;
+                }
+
+                MeterReading from = Baseline(meter, billed);
+                MeterReading to = meter.Readings[^1];
+                if (to == from)
+                {
+                    if (isCurrent)
+                    {
+                        missing.Add(meter.Id);
+                    }
+
+                    continue;
+                }
+
+                segments.Add(new MeterSegment(meter.Id, from, to, ShareOf(meter)));
+            }
+
+            if (segments.Count == 0)
+            {
+                continue;
+            }
+
+            decimal usage = segments.Sum(segment => segment.Usage);
+            decimal unitPrice = type.UnitPrice!.Value;
+            items.Add(new Charge(
+                Guid.CreateVersion7(), type.Id, type.Name, usage * unitPrice * (100m - ExemptionPercent(type.Id)) / 100m,
+                startOn: segments.Min(segment => segment.From.ReadOn), endOn: segments.Max(segment => segment.To.ReadOn),
+                quantity: usage, unit: type.Unit, unitPrice: unitPrice, meterSegments: segments));
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvoiceException(
+                InvoiceException.MissingReading, $"{Name}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
+        }
+
+        return items;
+    }
+
+    // where usage on the meter starts: the newest reading already billed for this room (a move-in mark included), else its first reading
+    private static MeterReading Baseline(Meter meter, List<Charge> billed) =>
+        billed.SelectMany(item => item.MeterSegments ?? [])
+            .Where(segment => segment.MeterId == meter.Id)
+            .MaxBy(segment => segment.To.ReadOn)?.To
+        ?? meter.Readings[0];
+
+    private decimal ShareOf(Meter meter)
+    {
+        List<Room> rooms = _area.Rooms.Where(room => room.MeterHistory(meter.ChargeTypeId).Contains(meter)).ToList();
+        int residents = rooms.Sum(room => room._residents.Count);
+        if (meter.SplitMode == SplitMode.ByResidents && residents > 0)
+        {
+            return (decimal)_residents.Count / residents;
+        }
+
+        return 1m / rooms.Count;
+    }
+}
