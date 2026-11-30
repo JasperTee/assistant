@@ -125,14 +125,12 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
                 .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.Property<Dictionary<Guid, decimal>>("_prices").HasColumnName("prices")
                 .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
-            room.HasMany(item => item.Leases).WithOne().HasForeignKey(lease => lease.RoomId);
             room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);
             room.HasMany<Charge>("_charges").WithOne().HasForeignKey("RoomId");
             // EF Core deletes a replaced draft it has loaded; the database itself refuses to delete a room's invoices
             room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
                 .OnDelete(DeleteBehavior.ClientCascade);
             room.Ignore(item => item.Tab);
-            room.Ignore(item => item.CurrentLease);
             room.Ignore(item => item.Exemptions);
             room.Ignore(item => item.Prices);
         });
@@ -209,6 +207,10 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Lease>(lease =>
         {
             lease.ToTable("leases");
+            lease.HasOne<Room>().WithMany().HasForeignKey(item => item.RoomId);
+
+            // a room has one lease in force at a time; the Application ring checks it first, the database refuses the rest (ADR-32)
+            lease.HasIndex(item => item.RoomId).IsUnique().HasFilter("ended_on IS NULL");
             // the parties are values in the lease's row, not rows of their own
             lease.ComplexProperty(item => item.Landlord, MapParty);
             lease.ComplexProperty(item => item.Renter, MapParty);

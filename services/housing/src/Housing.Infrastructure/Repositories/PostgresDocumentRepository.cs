@@ -12,4 +12,12 @@ public sealed class PostgresDocumentRepository(HousingDbContext db) : IDocumentR
                 document => document.Id == documentId
                     && EF.Property<List<Person>>(document, "_holders").Any(holder => EF.Property<Guid>(holder, "OwnerId") == ownerId),
                 cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<Lease?> FindLastLeaseAsync(Guid roomId, CancellationToken cancellationToken) =>
+        db.Documents.OfType<Lease>()
+            .Where(lease => lease.RoomId == roomId)
+            .OrderBy(lease => lease.EndedOn == null ? 0 : 1)
+            .ThenByDescending(lease => lease.EndedOn)
+            .FirstOrDefaultAsync(cancellationToken);
 }

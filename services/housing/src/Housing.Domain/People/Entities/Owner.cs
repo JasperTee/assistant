@@ -26,8 +26,9 @@ public sealed class Owner : Person
     }
 
     /// <summary>
-    /// Sign a lease for a room with one or more tenants (ADR-20). The lease is kept by this owner and by every tenant on it. The room must
-    /// have no lease in force, and a new lease cannot start before the room's last lease ended.
+    /// Sign a lease for a room with one or more tenants (ADR-20). The lease is kept by this owner and by every tenant on it, and points to
+    /// the room. The rules about the room's other leases (one in force at a time, none starting before the last one ended) are checked by
+    /// the Application ring against the database, since the room does not hold its leases (ADR-32).
     /// </summary>
     /// <param name="room">The room let.</param>
     /// <param name="tenants">The people renting it; each needs a contact detail of kind phone. They may not live there.</param>
@@ -47,7 +48,7 @@ public sealed class Owner : Person
             throw new RoomException(RoomException.HolderNeedsPhone);
         }
 
-        room.AddLease(lease);
+        lease.LetRoom(room.Id);
         AddDocument(lease);
         foreach (Person tenant in tenants)
         {

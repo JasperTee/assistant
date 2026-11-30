@@ -73,7 +73,6 @@ public class DatabaseTests(PostgresFixture postgres)
     private static async Task<Room> LoadForInvoiceAsync(HousingDbContext db, Guid roomId)
     {
         Room room = await db.Rooms
-            .Include(item => item.Leases)
             .Include(item => item.Residents)
             .Include(item => item.Invoices).ThenInclude(invoice => invoice.Items)
             .Include(item => item.Meters)
@@ -92,7 +91,7 @@ public class DatabaseTests(PostgresFixture postgres)
         await using HousingDbContext db = postgres.NewDb();
         Room room = await LoadForInvoiceAsync(db, saved.RoomId);
 
-        Document lease = Assert.Single(room.Leases);
+        Document lease = await db.Documents.OfType<Lease>().SingleAsync(item => item.RoomId == saved.RoomId);
         Assert.Equal("Tenant A", ((Lease)lease).Renter.Name);
         Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Renter.BirthDate);
         Assert.Equal("Tenant A", Assert.Single(room.Residents).Name);
@@ -167,6 +166,24 @@ public class DatabaseTests(PostgresFixture postgres)
             PostgresException refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(delete);
             Assert.Contains(refused.SqlState, Refusals);
         }
+    }
+
+    [Fact]
+    public async Task Save_SecondLeaseInForceForARoom_IsRefusedByTheDatabase()
+    {
+        Saved saved = await SaveAMonthAsync();
+
+        await using HousingDbContext db = postgres.NewDb();
+        Room room = await db.Rooms.SingleAsync(item => item.Id == saved.RoomId);
+        Person owner = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.OwnerId);
+        Person tenant = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.TenantId);
+        Document second = new Lease(Guid.CreateVersion7(), "L-002", Nov1,
+            new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
+            new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+            "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 
     [Fact]

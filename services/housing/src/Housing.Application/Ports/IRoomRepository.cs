@@ -1,7 +1,7 @@
 namespace Housing.Application.Ports;
 
 /// <summary>
-/// An owner's rooms. A room comes with its area (charge types), its meters (with their readings) and its leases; the <c>Load…</c> methods add what one command
+/// An owner's rooms. A room comes with its area (charge types) and its meters (with their readings); the <c>Load…</c> methods add what one command
 /// needs on top, so a command never loads more than it uses (ADR-23).
 /// </summary>
 public interface IRoomRepository

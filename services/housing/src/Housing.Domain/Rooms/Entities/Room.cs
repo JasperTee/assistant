@@ -1,9 +1,11 @@
 namespace Housing.Domain.Rooms.Entities;
 
-/// <summary>A room for rent with its own prices, its leases (the papers), its current residents, its meters, its tab and its invoices (ADR-12, ADR-20, ADR-26, ADR-27, ADR-31).</summary>
+/// <summary>
+/// A room for rent with its own prices, its current residents, its meters, its tab and its invoices (ADR-12, ADR-26, ADR-27, ADR-31). Its
+/// leases are papers that point to it (<see cref="Lease.RoomId"/>); the room does not hold them (ADR-32).
+/// </summary>
 public sealed class Room
 {
-    private readonly List<Lease> _leases = [];
     private readonly List<Tenant> _residents = [];
     private readonly List<Meter> _meters = [];
     private readonly Dictionary<Guid, decimal> _exemptions = [];
@@ -33,9 +35,6 @@ public sealed class Room
     /// <summary>The room's name, printed on invoices; unique within its area.</summary>
     public string Name { get; }
 
-    /// <summary>Every lease of this room, oldest first.</summary>
-    public IReadOnlyList<Lease> Leases => _leases.AsReadOnly();
-
     /// <summary>The people living here now.</summary>
     public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
 
@@ -57,26 +56,6 @@ public sealed class Room
 
     /// <summary>Every invoice of this room: drafts, issued and voided, oldest first.</summary>
     public IReadOnlyList<Invoice> Invoices => _invoices.AsReadOnly();
-
-    /// <summary>The lease in force, or null if the room is not let.</summary>
-    public Lease? CurrentLease => _leases.Find(lease => lease.IsActive);
-
-    internal void AddLease(Lease lease)
-    {
-        ArgumentNullException.ThrowIfNull(lease);
-        if (CurrentLease is not null)
-        {
-            throw new RoomException(RoomException.RoomAlreadyLet);
-        }
-
-        if (_leases.Count > 0 && lease.StartOn < _leases[^1].EndedOn)
-        {
-            throw new RoomException(RoomException.LeaseStartsBeforeLastEnded, $"{Name}: a new lease cannot start before the last one ended on {_leases[^1].EndedOn}.");
-        }
-
-        lease.LetRoom(Id);
-        _leases.Add(lease);
-    }
 
     internal void AddResident(Tenant tenant) => _residents.Add(tenant);
 
