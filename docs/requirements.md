@@ -69,7 +69,7 @@ The housing service only does what it is told, like a brush that does not paint 
 | Does one action per call: one invoice for one room | Loops over the rooms: "make December's invoices" is one call per room |
 | | Asks the owner about an overpayment, then adds a credit to the tab |
 | | After a void, asks which owner's items to add again |
-| | At move-out, reads the deposit on the lease and adds it back as a negative deposit charge on the final invoice |
+| | Moves a tenant out in this order: read the meters on the last day; add the deposit written on the lease back as a negative deposit charge; make, issue and settle the final invoice; only then move the tenant out and end the lease. A shared meter split by residents counts the people living there when the invoice is made, so moving out first would bill the tenant's last usage to no one |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |
 
 ### MVP is done when
