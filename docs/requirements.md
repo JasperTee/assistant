@@ -26,23 +26,23 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 ## Housing (MVP)
 
-Status: **domain** = rules done and tested in `services/housing`; **next** = database, gRPC API and the Telegram bot still to build.
+Status: **use case** = rules, database and a use case done and tested in `services/housing`; **next** = the gRPC API and the Telegram bot still to build.
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
-| HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to An Tây 1" | domain |
-| HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It holds the rent, the deposit, the dates and the real move-in day; either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | domain |
-| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "Chị C moves into room 2" | domain |
-| HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (several phones and emails). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | domain (reading the photo, storing files: next) |
-| HOUSE-05 | Keep each area's fees: metered (electricity, water), per person, or per room; one price each; a new price applies from the next invoice | "An Tây 1: water 100k per person" | domain |
-| HOUSE-06 | Keep meters: one per room or shared by several rooms (split equally or by residents); replace a broken meter | "Room 3's meter was replaced today: old 1,040, new 0" | domain |
-| HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | domain (reading the photo: next) |
-| HOUSE-08 | Exempt a room from a fee, fully or by a percentage | "Room 1 pays half the internet" | domain |
-| HOUSE-09 | Put an amount on a room's tab: a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | domain |
-| HOUSE-10 | Make the month's invoices as drafts, review them (Excel file + list in chat), then issue them | "Make December's invoices" | domain (Excel and chat: next) |
-| HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | domain |
-| HOUSE-12 | Record payments, also partial ones | "Room 3 paid 2 million" | domain |
-| HOUSE-13 | Move out: final invoice, the deposit pays what is owed, record the refund | "Room 3 moves out on the 30th" | domain |
+| HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to An Tây 1" | use case |
+| HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). It holds the rent, the deposit, the dates and the real move-in day; either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
+| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "Chị C moves into room 2" | use case |
+| HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (several phones and emails). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
+| HOUSE-05 | Keep each area's fees: metered (electricity, water), per person, or per room; one price each; a new price applies from the next invoice | "An Tây 1: water 100k per person" | use case |
+| HOUSE-06 | Keep meters: one per room or shared by several rooms (split equally or by residents); replace a broken meter | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
+| HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
+| HOUSE-08 | Exempt a room from a fee, fully or by a percentage | "Room 1 pays half the internet" | use case |
+| HOUSE-09 | Put an amount on a room's tab: a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
+| HOUSE-10 | Make the month's invoices as drafts, review them (Excel file + list in chat), then issue them | "Make December's invoices" | use case (Excel and chat: next) |
+| HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
+| HOUSE-12 | Record payments, also partial ones | "Room 3 paid 2 million" | use case |
+| HOUSE-13 | Move out: final invoice, the deposit pays what is owed, record the refund | "Room 3 moves out on the 30th" | use case |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
 | HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 

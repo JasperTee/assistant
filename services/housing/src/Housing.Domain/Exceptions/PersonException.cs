@@ -6,8 +6,11 @@ namespace Housing.Domain.Exceptions;
 public sealed class PersonException(HousingError error, string? message = null) : HousingException(error, message, 200)
 {
     public static readonly HousingError OwnerNeedsPhone = new(201, "An owner must have a phone number.");
+    public static readonly HousingError PersonNotFound = new(203, "The owner has no tenant with this id, or there is no such owner.");
 
     public static readonly HousingError DocumentExpiresBeforeStart = new(211, "A document must expire after the day it starts.");
     public static readonly HousingError DocumentHasHolder = new(212, "An ID card, a residence registration or a contact detail is kept by one person only.");
     public static readonly HousingError LastFileLocation = new(213, "A file must keep at least one stored copy.");
+    public static readonly HousingError DocumentNotFound = new(214, "Neither the owner nor their tenants keep a document of this kind with this id.");
+    public static readonly HousingError FileNotFound = new(215, "The document has no file with this id.");
 }

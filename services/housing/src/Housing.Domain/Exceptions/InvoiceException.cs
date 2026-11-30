@@ -10,6 +10,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError InvoiceHasPayments = new(305, "An invoice that has payments cannot be voided.");
     public static readonly HousingError PaymentOverBalance = new(306, "A payment cannot be more than what the invoice still owes.");
     public static readonly HousingError ChargeNotOnTab = new(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");
+    public static readonly HousingError InvoiceNotFound = new(308, "The owner has no invoice with this id.");
 
     public static readonly HousingError DuplicateFee = new(311, "A charge name must be unique within its area.");
     public static readonly HousingError FeeNotFound = new(312, "The fee does not belong to this area.");

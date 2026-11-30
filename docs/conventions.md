@@ -63,7 +63,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `ChargeItem`, `Payment`).
 - An area of the domain is a folder with its own namespace: `Areas/`, `People/`, `Documents/`, `Fees/`, `Meters/`, `Invoices/`, `Exceptions/`. Projects import them with global usings in the `.csproj`.
-- Interfaces (ports) are `I` + the role: `ILlmProvider`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`.
+- Interfaces (ports) are `I` + the role: `ILlmProvider`, `IRoomRepository`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`, `PostgresRoomRepository`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 
 ## 8. Errors (ADR-15)
