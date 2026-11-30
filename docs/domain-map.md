@@ -248,7 +248,7 @@ sequenceDiagram
     participant Billing as InvoiceService
 
     Owner->>App: "B moves into room 2 today, deposit 3,000,000"
-    App->>People: AddTenantAsync, AddDocumentAsync (phone; ID card read from a photo)
+    App->>People: AddTenantAsync, AddDocumentAsync (phone, and the ID card read from a photo)
     App->>Rooms: SignLeaseAsync(room, [tenant], lease)
     Note right of Rooms: refused if the room has a lease in force (102)
     App->>Billing: RecordReadingAsync(each meter of the room, move-in day)
