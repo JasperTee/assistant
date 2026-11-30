@@ -1,6 +1,6 @@
 namespace Housing.Domain.People.Entities;
 
-/// <summary>An ID card (căn cước công dân): every field printed on it, all stored encrypted (ADR-20). Kept by one person.</summary>
+/// <summary>A citizen identity card: every field printed on it, all stored encrypted (ADR-20). Kept by one person.</summary>
 public sealed class IdentityCard : Document
 {
     /// <summary>Copy an ID card.</summary>
@@ -8,10 +8,10 @@ public sealed class IdentityCard : Document
     /// <param name="number">The 12-digit ID number.</param>
     /// <param name="fullName">The full name as printed.</param>
     /// <param name="birthDate">The date of birth.</param>
-    /// <param name="sex">The sex as printed, such as "Nữ".</param>
+    /// <param name="sex">The sex as printed, such as "Female".</param>
     /// <param name="nationality">The nationality as printed.</param>
-    /// <param name="placeOfOrigin">The place of origin (quê quán).</param>
-    /// <param name="placeOfResidence">The place of permanent residence (nơi thường trú).</param>
+    /// <param name="placeOfOrigin">The place of origin, where the family comes from.</param>
+    /// <param name="placeOfResidence">The place of permanent residence.</param>
     /// <param name="issuedOn">The day it was issued.</param>
     /// <param name="expiresOn">The last day it is valid, or null if it has no end.</param>
     public IdentityCard(
@@ -60,10 +60,10 @@ public sealed class IdentityCard : Document
     /// <summary>The nationality as printed.</summary>
     public string Nationality { get; }
 
-    /// <summary>The place of origin (quê quán).</summary>
+    /// <summary>The place of origin, where the family comes from.</summary>
     public string PlaceOfOrigin { get; }
 
-    /// <summary>The place of permanent residence (nơi thường trú).</summary>
+    /// <summary>The place of permanent residence.</summary>
     public string PlaceOfResidence { get; }
 
     /// <summary>The day it was issued.</summary>

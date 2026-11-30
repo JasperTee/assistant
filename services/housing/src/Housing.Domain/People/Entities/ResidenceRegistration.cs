@@ -1,7 +1,7 @@
 namespace Housing.Domain.People.Entities;
 
 /// <summary>
-/// A temporary residence registration (giấy tạm trú): every field on the paper (ADR-20). Kept by one person. Personal fields are
+/// A temporary residence registration: every field on the paper (ADR-20). Kept by one person. Personal fields are
 /// stored encrypted; the end date stays readable so the app can list registrations that expire soon.
 /// </summary>
 public sealed class ResidenceRegistration : Document
@@ -14,7 +14,7 @@ public sealed class ResidenceRegistration : Document
     /// <param name="address">The registered address.</param>
     /// <param name="startOn">The first day of the registration.</param>
     /// <param name="expiresOn">The last day it is valid; after the first day.</param>
-    /// <param name="registeredBy">The office that registered it, such as "Công an phường An Tây".</param>
+    /// <param name="registeredBy">The office that registered it, such as the ward police.</param>
     /// <param name="confirmedOn">The day the office confirmed it.</param>
     public ResidenceRegistration(
         Guid id,

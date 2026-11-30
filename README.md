@@ -29,7 +29,7 @@ services/housing/
 │   │   └── RoomException
 │   ├── People/
 │   │   ├── Entities/      Person, Owner, Tenant, Document, IdentityCard, ResidenceRegistration, ContactDetail, Lease, DocumentFile
-│   │   ├── ValueObjects/  LeaseParty, DepositReturn, FileLocation
+│   │   ├── ValueObjects/  LeaseParty, FileLocation
 │   │   ├── Enums/         ContactKind, LocationKind
 │   │   └── PersonException
 │   └── Billing/

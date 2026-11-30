@@ -20,7 +20,7 @@ public sealed class InvoiceService(
     /// <summary>Add a kind of money to one of the owner's areas, such as electricity or internet; its name must be new in the area (ADR-27).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area.</param>
-    /// <param name="name">The name printed on invoices, such as "Điện".</param>
+    /// <param name="name">The name printed on invoices, such as "Electricity".</param>
     /// <param name="method">Metered, per person, per room or manual.</param>
     /// <param name="unitPrice">The area's price, or a manual charge's default; null where the method allows none.</param>
     /// <param name="unit">The unit of a metered type, such as "kWh"; null for the others.</param>
@@ -179,21 +179,35 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
 
-    /// <summary>Record a payment on one of the owner's issued invoices, never more than its balance.</summary>
+    /// <summary>
+    /// Record a payment on one of the owner's issued invoices: from the tenant (positive), or back to the tenant when the invoice is
+    /// negative, such as a final invoice that gives the deposit back (negative). Never past the balance (ADR-30).
+    /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="invoiceId">The invoice.</param>
-    /// <param name="amount">The amount paid.</param>
+    /// <param name="amount">The amount: positive from the tenant, negative back to the tenant.</param>
     /// <param name="paidOn">The day it was paid.</param>
-    /// <param name="fromDeposit">Whether it was taken from the deposit.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The payment.</returns>
-    public async Task<Payment> PayAsync(
-        Guid ownerId, Guid invoiceId, decimal amount, DateOnly paidOn, bool fromDeposit, CancellationToken cancellationToken)
+    public async Task<Payment> PayAsync(Guid ownerId, Guid invoiceId, decimal amount, DateOnly paidOn, CancellationToken cancellationToken)
     {
         Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
-        Payment payment = invoice.Pay(amount, paidOn, fromDeposit);
+        Payment payment = invoice.Pay(amount, paidOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return payment;
+    }
+
+    /// <summary>Write the owner's note on one of their invoices, at any time; it replaces the earlier note (ADR-30).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="invoiceId">The invoice.</param>
+    /// <param name="note">The note, or null or blank to remove it.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the note is saved.</returns>
+    public async Task WriteNoteAsync(Guid ownerId, Guid invoiceId, string? note, CancellationToken cancellationToken)
+    {
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        invoice.WriteNote(note);
+        await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
 
     private async Task<Meter> FindMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken)

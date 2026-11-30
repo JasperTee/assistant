@@ -17,13 +17,13 @@ public sealed class RoomService(
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
-    // the charge types every new area starts with (ADR-27); names are the owner's words, printed on invoices
+    // the charge types every new area starts with (ADR-27); the app shows the names in the owner's language
     private static readonly (string Name, ChargeMethod Method)[] DefaultChargeTypes =
     [
-        ("Tiền phòng", ChargeMethod.PerRoom),
-        ("Tiền cọc", ChargeMethod.Manual),
-        ("Phí giấy tờ", ChargeMethod.Manual),
-        ("Phạt trễ hạn", ChargeMethod.Manual),
+        ("Rent", ChargeMethod.PerRoom),
+        ("Deposit", ChargeMethod.Manual),
+        ("Paperwork", ChargeMethod.Manual),
+        ("Late payment", ChargeMethod.Manual),
     ];
 
     /// <summary>
@@ -31,7 +31,7 @@ public sealed class RoomService(
     /// each room sets its price), deposit, papers and late penalty (manual, no price yet).
     /// </summary>
     /// <param name="ownerId">The owner.</param>
-    /// <param name="name">The name, such as "An Tây 1".</param>
+    /// <param name="name">The name, such as "Riverside 1".</param>
     /// <param name="address">The street address.</param>
     /// <param name="collectionDay">The day of the month rent is collected, 1 to 28.</param>
     /// <param name="dueDays">Days after an invoice is issued before it is late.</param>
@@ -61,7 +61,7 @@ public sealed class RoomService(
     /// <summary>Add a room to one of the owner's areas; its name must be new in the area.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area.</param>
-    /// <param name="name">The room's name, such as "Phòng 1".</param>
+    /// <param name="name">The room's name, such as "Room 1".</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new room.</returns>
     public async Task<Room> AddRoomAsync(Guid ownerId, Guid areaId, string name, CancellationToken cancellationToken)
@@ -129,20 +129,6 @@ public sealed class RoomService(
     {
         Document lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
         ((Lease)lease).End(endedOn, reason);
-        await SaveAsync(ownerId, lease.Id, cancellationToken);
-    }
-
-    /// <summary>Record the deposit given back on one of the owner's ended leases.</summary>
-    /// <param name="ownerId">The owner.</param>
-    /// <param name="leaseId">The lease.</param>
-    /// <param name="amount">What was given back.</param>
-    /// <param name="returnedOn">The day it was given back.</param>
-    /// <param name="cancellationToken">Stops the command.</param>
-    /// <returns>A task that completes when the refund is recorded and saved.</returns>
-    public async Task ReturnDepositAsync(Guid ownerId, Guid leaseId, decimal amount, DateOnly returnedOn, CancellationToken cancellationToken)
-    {
-        Document lease = await FindLeaseAsync(ownerId, leaseId, cancellationToken);
-        ((Lease)lease).ReturnDeposit(amount, returnedOn);
         await SaveAsync(ownerId, lease.Id, cancellationToken);
     }
 

@@ -9,11 +9,11 @@ public sealed class Lease : Document
 {
     /// <summary>Copy a contract from the paper; <see cref="Owner.SignLease"/> then attaches it to its room and its people.</summary>
     /// <param name="id">The lease's id.</param>
-    /// <param name="number">The contract number, such as "HĐ-2026-012".</param>
+    /// <param name="number">The contract number, such as "L-2026-012".</param>
     /// <param name="signedOn">The day it was signed.</param>
-    /// <param name="landlord">The landlord as written (bên A).</param>
-    /// <param name="renter">The renter as written (bên B).</param>
-    /// <param name="premises">The room and address as written, such as "P2, 12 An Tây".</param>
+    /// <param name="landlord">The landlord as written (party A).</param>
+    /// <param name="renter">The renter as written (party B).</param>
+    /// <param name="premises">The room and address as written, such as "Room 2, 12 Riverside Street".</param>
     /// <param name="startOn">The first day written in the contract.</param>
     /// <param name="contractEndOn">The last day written in the contract; after the first day.</param>
     /// <param name="monthlyRent">The monthly rent.</param>
@@ -77,10 +77,10 @@ public sealed class Lease : Document
     /// <summary>The day it was signed.</summary>
     public DateOnly SignedOn { get; }
 
-    /// <summary>The landlord as written (bên A).</summary>
+    /// <summary>The landlord as written (party A).</summary>
     public LeaseParty Landlord { get; }
 
-    /// <summary>The renter as written (bên B).</summary>
+    /// <summary>The renter as written (party B).</summary>
     public LeaseParty Renter { get; }
 
     /// <summary>The room and address as written.</summary>
@@ -118,8 +118,6 @@ public sealed class Lease : Document
     public string? EndReason { get; private set; }
 
 
-    /// <summary>The part of the deposit given back at move-out, or null until it is recorded (ADR-18).</summary>
-    public DepositReturn? DepositReturn { get; private set; }
 
     /// <summary>True until the lease ends.</summary>
     public bool IsActive => EndedOn is null;
@@ -147,28 +145,6 @@ public sealed class Lease : Document
         EndReason = reason.Trim();
     }
 
-    /// <summary>
-    /// Record what was given back from the deposit after the lease ended. Paying unpaid invoices from the deposit is done first with
-    /// <see cref="Invoice.Pay"/> (fromDeposit); working out the amount is the app's job (ADR-18).
-    /// </summary>
-    /// <param name="amount">The amount given back, 0 to the deposit.</param>
-    /// <param name="returnedOn">The day it was given back.</param>
-    public void ReturnDeposit(decimal amount, DateOnly returnedOn)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, Deposit);
-        if (IsActive)
-        {
-            throw new RoomException(RoomException.LeaseNotEnded);
-        }
-
-        if (DepositReturn is not null)
-        {
-            throw new RoomException(RoomException.DepositAlreadyReturned, $"{DepositReturn.Amount} was given back on {DepositReturn.ReturnedOn}.");
-        }
-
-        DepositReturn = new DepositReturn(amount, returnedOn);
-    }
 
     internal void LetRoom(Guid roomId)
     {

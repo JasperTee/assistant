@@ -36,7 +36,7 @@ public class DatabaseTests(PostgresFixture postgres)
 
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
-        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Nam", "Việt Nam",
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         card.AddFile(new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero))));

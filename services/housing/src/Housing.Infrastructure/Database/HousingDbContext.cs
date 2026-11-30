@@ -211,10 +211,9 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Lease>(lease =>
         {
             lease.ToTable("leases");
-            // the parties and the deposit return are values in the lease's row, not rows of their own
+            // the parties are values in the lease's row, not rows of their own
             lease.ComplexProperty(item => item.Landlord, MapParty);
             lease.ComplexProperty(item => item.Renter, MapParty);
-            lease.ComplexProperty(item => item.DepositReturn);
         });
     }
 

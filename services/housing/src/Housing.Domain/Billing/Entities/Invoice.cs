@@ -77,6 +77,9 @@ public sealed class Invoice
     /// <summary>Why it was voided, if it was.</summary>
     public string? VoidReason { get; private set; }
 
+    /// <summary>The owner's note on the invoice, or null.</summary>
+    public string? Note { get; private set; }
+
     /// <summary>Issue the draft after the owner confirms it; its items leave the room's tab, and nothing on it can change after this.</summary>
     /// <param name="number">The printed number, such as "2026-11-001".</param>
     /// <param name="issuedOn">The day it is issued.</param>
@@ -125,30 +128,43 @@ public sealed class Invoice
     }
 
     /// <summary>
-    /// Record money paid against this issued invoice. It cannot exceed the balance: choosing which invoice to pay, and what to do
-    /// with an overpayment, is the app's job (ADR-18).
+    /// Record money paid on this issued invoice, either way (ADR-30): the tenant pays what the invoice still owes (a positive amount),
+    /// or, when the invoice is negative (a deposit given back on the final invoice), the owner pays the tenant back (a negative
+    /// amount). A payment goes the way the balance does and never past it: choosing which invoice to pay, and what to do with an
+    /// overpayment, is the app's job (ADR-18).
     /// </summary>
-    /// <param name="amount">The amount; more than 0 and at most the balance.</param>
+    /// <param name="amount">The amount, not 0: positive from the tenant, negative back to the tenant.</param>
     /// <param name="paidOn">The day it was paid.</param>
-    /// <param name="fromDeposit">True when the deposit pays it at move-out.</param>
     /// <returns>The payment.</returns>
-    public Payment Pay(decimal amount, DateOnly paidOn, bool fromDeposit = false)
+    public Payment Pay(decimal amount, DateOnly paidOn)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        if (amount == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A payment of 0 pays nothing.");
+        }
+
         if (Status != InvoiceStatus.Issued)
         {
             throw new InvoiceException(InvoiceException.InvoiceNotIssued);
         }
 
-        if (amount > Balance)
+        bool sameWay = Math.Sign(amount) == Math.Sign(Balance);
+        if (!sameWay || Math.Abs(amount) > Math.Abs(Balance))
         {
-            throw new InvoiceException(InvoiceException.PaymentOverBalance, $"Invoice {Number}: {amount} is more than the {Balance} still owed.");
+            throw new InvoiceException(InvoiceException.PaymentOverBalance, $"Invoice {Number}: {amount} does not fit the balance of {Balance}.");
         }
 
-        Payment payment = new Payment(Guid.CreateVersion7(), amount, paidOn, fromDeposit);
+        Payment payment = new Payment(Guid.CreateVersion7(), amount, paidOn);
         _payments.Add(payment);
         return payment;
     }
+
+    /// <summary>
+    /// Write a note on the invoice, such as "deposit sent back by bank transfer on 5/1"; it replaces the earlier note. A note never
+    /// changes an amount, so it can be written at any time, even after the invoice is issued or voided (ADR-30).
+    /// </summary>
+    /// <param name="note">The note, or null or blank to remove it.</param>
+    public void WriteNote(string? note) => Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
     internal void RemoveItem(Charge item)
     {

@@ -24,7 +24,7 @@ public sealed class ChargeType
     /// <summary>The type's id; never shown to users.</summary>
     public Guid Id { get; }
 
-    /// <summary>The name printed on invoices, such as "Tiền phòng" or "Điện".</summary>
+    /// <summary>The name printed on invoices, such as "Rent" or "Electricity".</summary>
     public string Name { get; }
 
     /// <summary>How the charge is worked out.</summary>
