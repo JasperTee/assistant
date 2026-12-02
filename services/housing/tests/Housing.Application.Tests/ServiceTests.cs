@@ -139,9 +139,10 @@ public class ServiceTests
     public async Task IssueInvoice_TwoAlreadyNumbered_GetsTheThirdNumberOfItsMonth()
     {
         Area area = Area();
-        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
         Room room = area.AddRoom("Room 1");
-        room.SetPrice(rent.Id, 3_000_000m);
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
+        Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
         Invoice draft = room.CreateInvoice(2026, 11);
         _invoices.FindAsync(OwnerId, draft.Id, None).Returns(draft);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(2);

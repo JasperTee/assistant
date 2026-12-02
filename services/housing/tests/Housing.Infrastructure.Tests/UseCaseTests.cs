@@ -36,11 +36,8 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
         Person neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "B", None));
         Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, None));
-        ChargeType rent = area.ChargeTypes.Single(type => type.Name == "Rent");
         Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 1", None));
         Room room2 = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 2", None));
-        await RunAsync(u => u.Rooms.SetRoomPriceAsync(owner.Id, room.Id, rent.Id, 3_000_000m, None));
-        await RunAsync(u => u.Rooms.SetRoomPriceAsync(owner.Id, room2.Id, rent.Id, 3_000_000m, None));
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
@@ -81,7 +78,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Charge cancelled = await check.Charges.SingleAsync(item => item.Id == late.Id);
         Assert.Equal(ChargeStatus.Cancelled, cancelled.Status);
         Assert.Null(cancelled.InvoiceId);
-        Assert.Equal(25, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId));
+        Assert.Equal(23, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId));
     }
 
     [Fact]

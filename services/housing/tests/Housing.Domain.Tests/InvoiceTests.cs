@@ -15,16 +15,16 @@ public class InvoiceTests
         public Setup()
         {
             Area = Fake.Area();
-            Rent = Area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+            Rent = Area.ChargeTypes.Single(type => type.Id == Area.RentTypeId);
             Electricity = Area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
             Water = Area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
             Internet = Area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
-            Deposit = Area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+            Deposit = Area.ChargeTypes.Single(type => type.Id == Area.DepositTypeId);
             Papers = Area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
-            Penalty = Area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
+            Penalty = Area.ChargeTypes.Single(type => type.Name == "Late payment");
             Repair = Area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
             Room = Area.AddRoom("Room 1");
-            Room.SetPrice(Rent.Id, RentPrice);
+            Fake.Sign(Room, new DateOnly(2026, 11, 20), rent: RentPrice);
             Meter = Room.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
         }
 
@@ -223,11 +223,11 @@ public class InvoiceTests
         moveIn.Issue("2026-11-001", MoveInDay);
         setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
 
-        setup.Room.SetPrice(setup.Rent.Id, 3_200_000m);
+        setup.Room.SetPrice(setup.Internet.Id, 80_000m);
         Invoice december = setup.Room.CreateInvoice(2026, 12);
 
-        Assert.Equal(1_500_000m, ChargeLine(moveIn, setup.Rent).Amount);
-        Assert.Equal(3_200_000m, ChargeLine(december, setup.Rent).Amount);
+        Assert.Equal(50_000m, ChargeLine(moveIn, setup.Internet).Amount);    // half a period at the area's 100,000
+        Assert.Equal(80_000m, ChargeLine(december, setup.Internet).Amount);
     }
 
     [Fact]

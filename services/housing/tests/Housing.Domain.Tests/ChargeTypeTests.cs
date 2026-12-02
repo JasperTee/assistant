@@ -22,7 +22,8 @@ public class ChargeTypeTests
 
         ChargeType water = area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
 
-        Assert.Same(water, Assert.Single(area.ChargeTypes));
+        Assert.Same(water, area.ChargeTypes[^1]);
+        Assert.Equal(5, area.ChargeTypes.Count);   // after the four defaults
     }
 
     [Fact]
@@ -54,11 +55,45 @@ public class ChargeTypeTests
     {
         Area area = NewArea();
 
-        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, unitPrice: null);
+        ChargeType repair = area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
 
-        Assert.Null(rent.UnitPrice);
-        Assert.Null(deposit.UnitPrice);
+        Assert.Null(internet.UnitPrice);
+        Assert.Null(repair.UnitPrice);
+    }
+
+    [Fact]
+    public void NewArea_StartsWithTheDefaultTypes_RentAndDepositKnown()
+    {
+        Area area = NewArea();
+
+        Assert.Equal(["Rent", "Deposit", "Paperwork", "Late payment"], area.ChargeTypes.Select(type => type.Name));
+        Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes.Single(type => type.Id == area.RentTypeId).Method);
+        Assert.Equal(ChargeMethod.Manual, area.ChargeTypes.Single(type => type.Id == area.DepositTypeId).Method);
+        Assert.All(area.ChargeTypes, type => Assert.Null(type.UnitPrice));
+    }
+
+    [Fact]
+    public void SetPrice_ManualType_BecomesTheRoomsDefaultAmount()
+    {
+        Area area = NewArea();
+        ChargeType repair = area.AddChargeType("Repair", ChargeMethod.Manual, 100_000m);
+        Room room = area.AddRoom("Room 1");
+
+        room.SetPrice(repair.Id, 150_000m);
+
+        Assert.Equal(150_000m, room.AddCharge(repair.Id, amount: null, new DateOnly(2026, 11, 20)).Amount);
+        Assert.Equal(100_000m, area.AddRoom("Room 2").AddCharge(repair.Id, amount: null, new DateOnly(2026, 11, 20)).Amount);
+    }
+
+    [Fact]
+    public void SetPrice_RentOrDeposit_ThrowsBecauseTheLeaseSetsThem()
+    {
+        Area area = NewArea();
+        Room room = area.AddRoom("Room 1");
+
+        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(area.RentTypeId, 3_200_000m));
+        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(area.DepositTypeId, 3_200_000m));
     }
 
     [Fact]
@@ -74,7 +109,7 @@ public class ChargeTypeTests
     public void AddCharge_NoAmountAndNoPrice_Throws()
     {
         Area area = NewArea();
-        ChargeType penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
+        ChargeType penalty = area.ChargeTypes.Single(type => type.Name == "Late payment");
 
         Expect.Rule<InvoiceException>(InvoiceException.AmountNeeded,
             () => area.AddRoom("Room 1").AddCharge(penalty.Id, amount: null, new DateOnly(2026, 11, 20)));

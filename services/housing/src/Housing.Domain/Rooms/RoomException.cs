@@ -19,4 +19,5 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError LeaseAlreadyEnded = new HousingError(113, "The lease has already ended.");
     public static readonly HousingError LeaseAlreadySigned = new HousingError(116, "A lease lets one room and is signed only once.");
     public static readonly HousingError LeaseNotFound = new HousingError(117, "The owner has no lease with this id.");
+    public static readonly HousingError PriceFromLease = new HousingError(119, "A room's rent and deposit come from its lease; sign a new lease to change them.");
 }

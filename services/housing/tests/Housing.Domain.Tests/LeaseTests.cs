@@ -78,6 +78,23 @@ public class LeaseTests
     }
 
     [Fact]
+    public void SignLease_SetsTheRoomsRentAndDeposit_ARenewalReplacesThem()
+    {
+        Area area = Fake.Area();
+        Room room = area.AddRoom("Room 1");
+
+        Document first = Fake.Sign(room, Jan1, Dec31, rent: 3_000_000m);
+        Assert.Equal(3_000_000m, room.Prices[area.RentTypeId]);
+        Assert.Equal(3_000_000m, room.Prices[area.DepositTypeId]);
+        Assert.Equal(3_000_000m, room.AddCharge(area.DepositTypeId, amount: null, Jan1).Amount);
+
+        ((Lease)first).End(Dec31, "Renewed at a new price");
+        Fake.Sign(room, new DateOnly(2027, 1, 1), rent: 3_200_000m);
+
+        Assert.Equal(3_200_000m, room.Prices[area.RentTypeId]);
+    }
+
+    [Fact]
     public void SignLease_SameTenantForTwoRooms_Allowed()
     {
         Area area = Fake.Area();
