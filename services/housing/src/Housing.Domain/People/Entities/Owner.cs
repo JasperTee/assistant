@@ -49,6 +49,7 @@ public sealed class Owner : Person
             throw new RoomException(RoomException.HolderNeedsPhone);
         }
 
+        room.EnsureInUse();
         lease.LetRoom(room.Id);
         room.TakePricesFrom(lease);
         AddDocument(lease);

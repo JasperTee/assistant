@@ -17,8 +17,14 @@ public interface IRoomRepository
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
     /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>The room with its area and leases, or null if the owner has none with this id.</returns>
+    /// <returns>The room with its area and meters, or null if the owner has none with this id.</returns>
     Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken);
+
+    /// <summary>Load the people living in the room.</summary>
+    /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>A task that completes when the residents are loaded.</returns>
+    Task LoadResidentsAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>Load the room's tab: the owner's items on the tab or on a draft, and the drafts they are on.</summary>
     /// <param name="room">A room found with <see cref="FindAsync"/>.</param>

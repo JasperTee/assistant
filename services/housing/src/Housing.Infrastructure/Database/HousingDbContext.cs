@@ -120,7 +120,9 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.ToTable("rooms");
             room.Property(item => item.Name).HasColumnType("citext");
             room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
-            room.HasMany(item => item.Meters).WithOne().HasForeignKey("RoomId").IsRequired().OnDelete(DeleteBehavior.Restrict);
+            // a removed room's meters go with it (ADR-37): EF Core deletes the meters a command took off a room, with their readings;
+            // the database itself never deletes them on its own
+            room.HasMany(item => item.Meters).WithOne().HasForeignKey("RoomId").IsRequired().OnDelete(DeleteBehavior.ClientCascade);
             room.Property<Dictionary<Guid, decimal>>("_prices").HasColumnName("prices")
                 .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);

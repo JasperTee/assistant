@@ -64,6 +64,23 @@ public sealed class RoomService(
         return room;
     }
 
+    /// <summary>
+    /// Take one of the owner's rooms out of use, such as when it is pulled down; nobody may live in it. Its meters are deleted; its
+    /// invoices, charges and leases are kept (ADR-37).
+    /// </summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="roomId">The room.</param>
+    /// <param name="removedOn">The day it was taken out of use.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveRoomAsync(Guid ownerId, Guid roomId, DateOnly removedOn, CancellationToken cancellationToken)
+    {
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        await rooms.LoadResidentsAsync(room, cancellationToken);
+        room.Remove(removedOn);
+        await SaveAsync(ownerId, room.Id, cancellationToken);
+    }
+
     /// <summary>Set one of the owner's rooms' own price for a per-room or manual charge type, such as its internet; the rent and the deposit come from its lease.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>

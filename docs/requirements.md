@@ -30,7 +30,7 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
-| HOUSE-01 | Keep rental areas (name, address) and their rooms (name) | "Add room 5 to Riverside 1" | use case |
+| HOUSE-01 | Keep rental areas (name, address) and their rooms (name); take a room out of use when nobody lives in it: its meters are deleted, its invoices, charges and leases are kept (ADR-37) | "Add room 5 to Riverside 1", "Room 5 was pulled down today" | use case |
 | HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). Signing it sets the room's rent and deposit to the lease's; only a new lease changes them (ADR-36). Either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
 | HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "C moves into room 2" | use case |
 | HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |

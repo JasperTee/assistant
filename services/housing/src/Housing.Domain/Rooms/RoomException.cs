@@ -20,4 +20,6 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError LeaseAlreadySigned = new HousingError(116, "A lease lets one room and is signed only once.");
     public static readonly HousingError LeaseNotFound = new HousingError(117, "The owner has no lease with this id.");
     public static readonly HousingError PriceFromLease = new HousingError(119, "A room's rent and deposit come from its lease; sign a new lease to change them.");
+    public static readonly HousingError RoomHasResidents = new HousingError(120, "A room can be removed only when nobody lives in it.");
+    public static readonly HousingError RoomRemoved = new HousingError(121, "A removed room takes no new lease, resident, meter, price, charge or invoice.");
 }
