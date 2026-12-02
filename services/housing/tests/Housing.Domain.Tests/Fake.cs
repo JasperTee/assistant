@@ -3,9 +3,9 @@ namespace Housing.Domain.Tests;
 // fake people, papers and numbers only
 internal static class Fake
 {
-    public static readonly LeaseParty Landlord = new LeaseParty("Owner", "A", "000000000001", "0900000001", "1 Test Street");
+    public static readonly LeaseParty OwnerParty = new LeaseParty("Owner", "A", "000000000001", "0900000001", "1 Test Street");
 
-    public static readonly LeaseParty Renter = new LeaseParty("Tenant", "A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
+    public static readonly LeaseParty TenantParty = new LeaseParty("Tenant", "A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
 
     public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
@@ -36,7 +36,7 @@ internal static class Fake
     }
 
     public static Lease Lease(DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m) =>
-        new(Guid.CreateVersion7(), "HD-TEST-001", startOn, Landlord, Renter, "Room 1, 1 Test Street",
+        new(Guid.CreateVersion7(), "HD-TEST-001", startOn, OwnerParty, TenantParty,
             startOn, contractEndOn ?? startOn.AddYears(1).AddDays(-1), rent, 3_000_000m);
 
     // the owner signs a lease for the room with one tenant

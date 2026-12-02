@@ -38,6 +38,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [32](#adr-32--rooms-do-not-hold-their-leases) | Rooms do not hold their leases | 2026-12-01 |
 | [33](#adr-33--a-discount-is-a-charge-not-an-exemption) | A discount is a charge, not an exemption | 2026-12-02 |
 | [34](#adr-34--names-in-two-parts) | Names in two parts | 2026-12-02 |
+| [35](#adr-35--a-lease-names-its-owner-and-tenant-and-points-to-its-room) | A lease names its owner and tenant and points to its room | 2026-12-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -482,3 +483,10 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Two parts everywhere a person is named:** `LastName` (the family name, such as "Tran") and `FirstName` (the given name with any middle name, such as "Van An"). This holds for `Person`, `IdentityCard`, `ResidenceRegistration` and `LeaseParty`. Both parts are required and stored encrypted, each in its own column (`last_name`, `first_name`). Names of areas, rooms and charge types are not people's names and keep one `Name`.
   - **`person.Rename(lastName, firstName)`** (`PersonService.RenameAsync`) changes the name the owner uses for a person. The papers they keep do not change: an ID card, a registration and a lease keep the name printed on them.
   - **`Owner` and `Tenant` are declared the same way:** each has an ordinary constructor that passes the id and both name parts to `Person`.
+
+## ADR-35 — A lease names its owner and tenant and points to its room
+
+- **Context:** a lease called its two parties `Landlord` and `Renter`, while the rest of the project says owner and tenant. It also kept the room as text (`Premises`, such as "Room 2, 12 Riverside Street") next to the room's id, so the same fact was stored twice and the text could not be looked up.
+- **Chosen:**
+  - **One word for each role:** the parties written on a lease are `Owner` (party A) and `Tenant` (party B), in code, in columns (`owner_last_name`, `tenant_phone`…) and in docs. "Landlord" and "renter" are not used.
+  - **The room is a link, not text:** `Premises` is removed. A lease points to its room with `RoomId`, set when it is signed; the room's name and the area's address come from the room.

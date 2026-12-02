@@ -43,7 +43,7 @@ public class DatabaseTests(PostgresFixture postgres)
         Document lease = new Lease(Guid.CreateVersion7(), "HD-001", Nov1,
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
-            "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
+            Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
         ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
         ((Tenant)tenant).MoveIn(room);
         ((Tenant)neighbourTenant).MoveIn(neighbour);
@@ -91,8 +91,8 @@ public class DatabaseTests(PostgresFixture postgres)
         Room room = await LoadForInvoiceAsync(db, saved.RoomId);
 
         Document lease = await db.Documents.OfType<Lease>().SingleAsync(item => item.RoomId == saved.RoomId);
-        Assert.Equal(("Tenant", "A"), (((Lease)lease).Renter.LastName, ((Lease)lease).Renter.FirstName));
-        Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Renter.BirthDate);
+        Assert.Equal(("Tenant", "A"), (((Lease)lease).Tenant.LastName, ((Lease)lease).Tenant.FirstName));
+        Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Tenant.BirthDate);
         Assert.Equal("A", Assert.Single(room.Residents).FirstName);
         Assert.Equal(saved.MeterId, Assert.Single(room.Meters).Id);
         Assert.Equal(3, room.Meters[0].Readings.Count);
@@ -136,11 +136,11 @@ public class DatabaseTests(PostgresFixture postgres)
 
         await using HousingDbContext db = postgres.NewDb();
         byte[] name = await db.Database.SqlQuery<byte[]>($"SELECT last_name AS \"Value\" FROM people WHERE id = {saved.TenantId}").SingleAsync();
-        byte[] renter = await db.Database.SqlQuery<byte[]>($"SELECT renter_last_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
+        byte[] party = await db.Database.SqlQuery<byte[]>($"SELECT tenant_last_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
         Person tenant = await db.People.Include(person => person.Documents).ThenInclude(document => document.Files).SingleAsync(person => person.Id == saved.TenantId);
 
         Assert.DoesNotContain("Tenant", Encoding.UTF8.GetString(name), StringComparison.Ordinal);
-        Assert.DoesNotContain("Tenant", Encoding.UTF8.GetString(renter), StringComparison.Ordinal);
+        Assert.DoesNotContain("Tenant", Encoding.UTF8.GetString(party), StringComparison.Ordinal);
         Assert.Equal(("Tenant", "A"), (tenant.LastName, tenant.FirstName));
         Assert.Equal("000000000001", tenant.Documents.OfType<IdentityCard>().Single().Number);
         Assert.Equal("/data/docs/card.jpg", tenant.Documents.OfType<IdentityCard>().Single().Files.Single().Locations.Single().Path);
@@ -178,7 +178,7 @@ public class DatabaseTests(PostgresFixture postgres)
         Document second = new Lease(Guid.CreateVersion7(), "L-002", Nov1,
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
-            "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
+            Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
         ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());

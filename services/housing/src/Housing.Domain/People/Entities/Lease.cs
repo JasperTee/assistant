@@ -2,8 +2,8 @@ namespace Housing.Domain.People.Entities;
 
 /// <summary>
 /// A rental contract: the electronic copy of the paper, kept by the owner and by every tenant on it (ADR-20), plus what happened
-/// after signing (the day it really ended, the deposit given back). It is only the paper: invoices read the rent from the room and
-/// the days from what the app asks for (ADR-26). A renewal is a new lease.
+/// after signing: the room it lets (<see cref="RoomId"/>, ADR-35), and the day it really ended and why. It is only the paper:
+/// invoices read the rent from the room and the days from what the app asks for (ADR-26). A renewal is a new lease.
 /// </summary>
 public sealed class Lease : Document
 {
@@ -11,9 +11,8 @@ public sealed class Lease : Document
     /// <param name="id">The lease's id.</param>
     /// <param name="number">The contract number, such as "L-2026-012".</param>
     /// <param name="signedOn">The day it was signed.</param>
-    /// <param name="landlord">The landlord as written (party A).</param>
-    /// <param name="renter">The renter as written (party B).</param>
-    /// <param name="premises">The room and address as written, such as "Room 2, 12 Riverside Street".</param>
+    /// <param name="owner">The owner as written (party A).</param>
+    /// <param name="tenant">The tenant as written (party B).</param>
     /// <param name="startOn">The first day written in the contract.</param>
     /// <param name="contractEndOn">The last day written in the contract; after the first day.</param>
     /// <param name="monthlyRent">The monthly rent.</param>
@@ -25,9 +24,8 @@ public sealed class Lease : Document
         Guid id,
         string number,
         DateOnly signedOn,
-        LeaseParty landlord,
-        LeaseParty renter,
-        string premises,
+        LeaseParty owner,
+        LeaseParty tenant,
         DateOnly startOn,
         DateOnly contractEndOn,
         decimal monthlyRent,
@@ -38,8 +36,8 @@ public sealed class Lease : Document
         : base(id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
-        ArgumentNullException.ThrowIfNull(landlord);
-        ArgumentNullException.ThrowIfNull(renter);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(tenant);
         if (contractEndOn <= startOn)
         {
             throw new RoomException(RoomException.LeaseEndsBeforeStart);
@@ -49,9 +47,8 @@ public sealed class Lease : Document
         ArgumentOutOfRangeException.ThrowIfNegative(deposit);
         Number = number.Trim();
         SignedOn = signedOn;
-        Landlord = landlord;
-        Renter = renter;
-        Premises = premises?.Trim() ?? string.Empty;
+        Owner = owner;
+        Tenant = tenant;
         StartOn = startOn;
         ContractEndOn = contractEndOn;
         MonthlyRent = monthlyRent;
@@ -66,9 +63,8 @@ public sealed class Lease : Document
         : base(id)
     {
         Number = null!;
-        Landlord = null!;
-        Renter = null!;
-        Premises = null!;
+        Owner = null!;
+        Tenant = null!;
     }
 
     /// <summary>The contract number.</summary>
@@ -77,14 +73,11 @@ public sealed class Lease : Document
     /// <summary>The day it was signed.</summary>
     public DateOnly SignedOn { get; }
 
-    /// <summary>The landlord as written (party A).</summary>
-    public LeaseParty Landlord { get; }
+    /// <summary>The owner as written (party A).</summary>
+    public LeaseParty Owner { get; }
 
-    /// <summary>The renter as written (party B).</summary>
-    public LeaseParty Renter { get; }
-
-    /// <summary>The room and address as written.</summary>
-    public string Premises { get; }
+    /// <summary>The tenant as written (party B).</summary>
+    public LeaseParty Tenant { get; }
 
     /// <summary>The first day written in the contract.</summary>
     public DateOnly StartOn { get; }
@@ -110,14 +103,11 @@ public sealed class Lease : Document
     /// <summary>The room it lets, once signed.</summary>
     public Guid? RoomId { get; private set; }
 
-
     /// <summary>The day the lease actually ended (moved out, ended early or renewed), or null while it runs.</summary>
     public DateOnly? EndedOn { get; private set; }
 
     /// <summary>Why it ended, such as "the tenant moved out" or "ended by the owner".</summary>
     public string? EndReason { get; private set; }
-
-
 
     /// <summary>True until the lease ends.</summary>
     public bool IsActive => EndedOn is null;
@@ -133,7 +123,7 @@ public sealed class Lease : Document
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (!IsActive)
         {
-            throw new RoomException(RoomException.LeaseAlreadyEnded, $"The lease of {Renter.LastName} {Renter.FirstName} ended on {EndedOn}.");
+            throw new RoomException(RoomException.LeaseAlreadyEnded, $"The lease of {Tenant.LastName} {Tenant.FirstName} ended on {EndedOn}.");
         }
 
         if (endedOn < StartOn)
@@ -144,7 +134,6 @@ public sealed class Lease : Document
         EndedOn = endedOn;
         EndReason = reason.Trim();
     }
-
 
     internal void LetRoom(Guid roomId)
     {

@@ -26,7 +26,7 @@ public class UseCaseTests(PostgresFixture postgres)
     private static Lease Lease(DateOnly startOn) => new(Guid.CreateVersion7(), "HD-001", startOn,
         new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
         new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
-        "Room 1, 1 Test Street", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
+        startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
     // an owner with two rooms at 3,000,000 on its own electricity meter in Room 1, a lease for Room 1, and one resident moving into each room on 20/11
     private async Task<Month> SetUpAsync()
