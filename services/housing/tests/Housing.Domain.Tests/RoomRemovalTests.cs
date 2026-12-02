@@ -11,7 +11,7 @@ public class RoomRemovalTests
         Area area = Fake.Area();
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
         Room room = area.AddRoom("Room 5");
-        Fake.Sign(area, room, new DateOnly(2026, 11, 1));
+        Fake.Sign(room, new DateOnly(2026, 11, 1));
         Meter meter = room.AddMeter(electricity.Id, new DateOnly(2026, 11, 1), 100);
         meter.Record(new DateOnly(2026, 12, 4), 120);
         Invoice invoice = room.CreateInvoice(2026, 11);
@@ -52,7 +52,7 @@ public class RoomRemovalTests
         room.Remove(PulledDown);
 
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => Fake.Tenant().MoveIn(room));
-        Expect.Rule<RoomException>(RoomException.RoomRemoved, () => Fake.Sign(area, room, PulledDown));
+        Expect.Rule<RoomException>(RoomException.RoomRemoved, () => Fake.Sign(room, PulledDown));
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => room.AddMeter(electricity.Id, PulledDown, 0));
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => room.SetPrice(internet.Id, 80_000m));
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => room.AddCharge(internet.Id, 10_000m, PulledDown));

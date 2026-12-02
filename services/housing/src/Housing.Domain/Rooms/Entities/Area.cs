@@ -6,10 +6,14 @@ public sealed class Area
     private readonly List<Room> _rooms = [];
     private readonly List<ChargeType> _chargeTypes = [];
 
+    // the charge types a signed lease fills in for each room, found by name (ADR-40)
+    internal const string RentName = "Rent";
+    internal const string DepositName = "Deposit";
+
     /// <summary>
     /// Create an area with no rooms yet. It starts with the default charge types (ADR-27): "Rent" (per room), "Deposit", "Paperwork"
-    /// and "Late payment" (manual), none with a price; signing a lease sets a room's rent and deposit (ADR-38). The app shows these
-    /// names in the owner's language.
+    /// and "Late payment" (manual), none with a price; signing a lease sets a room's prices for the types named "Rent" and "Deposit"
+    /// (ADR-40). The app shows these names in the owner's language.
     /// </summary>
     /// <param name="id">The area's id.</param>
     /// <param name="ownerId">The owner it belongs to.</param>
@@ -36,8 +40,8 @@ public sealed class Area
         OwnerId = ownerId;
         Name = name.Trim();
         Address = address.Trim();
-        AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
+        AddChargeType(RentName, ChargeMethod.PerRoom, unitPrice: null);
+        AddChargeType(DepositName, ChargeMethod.Manual, unitPrice: null);
         AddChargeType("Paperwork", ChargeMethod.Manual, unitPrice: null);
         AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
     }
@@ -156,6 +160,10 @@ public sealed class Area
             throw new RoomException(RoomException.AreaRemoved, $"{Name} was removed on {RemovedOn}.");
         }
     }
+
+    // a type by name, case ignored, as names are unique that way
+    internal ChargeType? FindChargeType(string name) =>
+        _chargeTypes.Find(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
 
     internal ChargeType GetChargeType(Guid chargeTypeId) =>
         _chargeTypes.Find(item => item.Id == chargeTypeId) ?? throw new InvoiceException(InvoiceException.ChargeTypeNotFound);

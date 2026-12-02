@@ -51,7 +51,7 @@ public class RemovalTests
         Area area = Fake.Area();
         ChargeType repair = area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
         Room room = area.AddRoom("Room 1");
-        Fake.Sign(area, room, Nov1);
+        Fake.Sign(room, Nov1);
         room.AddCharge(repair.Id, 50_000m, Nov1);
         Invoice invoice = room.CreateInvoice(2026, 11);
         invoice.Issue("2026-11-001", Nov1);
@@ -109,7 +109,7 @@ public class RemovalTests
         Area area = Fake.Area();
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
         Room room = area.AddRoom("Room 1");
-        Fake.Sign(area, room, Nov1);
+        Fake.Sign(room, Nov1);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
         meter.Record(Dec4, 150);
         room.CreateInvoice(2026, 11);
@@ -138,7 +138,7 @@ public class RemovalTests
         Area area = Fake.Area();
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
         Room room = area.AddRoom("Room 1");
-        Fake.Sign(area, room, Nov1);
+        Fake.Sign(room, Nov1);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
 
         Expect.Rule<InvoiceException>(InvoiceException.ReadingNotRemovable, () => room.RemoveLastReading(meter.Id));
@@ -217,7 +217,7 @@ public class RemovalTests
         Area area = Fake.Area();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        Fake.Owner().SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        Fake.Owner().SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
         Document phone = tenant.Documents.OfType<ContactDetail>().Single();
 
         Expect.Rule<RoomException>(RoomException.HolderNeedsPhone, () => tenant.RemoveDocument(phone));
@@ -234,7 +234,7 @@ public class RemovalTests
         Person owner = Fake.Owner();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
 
         Expect.Rule<RoomException>(RoomException.LeaseInForce, () => owner.RemoveDocument(lease));
         ((Lease)lease).End(Dec4, "The tenant moved out");
@@ -266,7 +266,7 @@ public class RemovalTests
         Room room = area.AddRoom("Room 1");
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        Fake.Owner().SignLease(room, [(Tenant)tenant], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        Fake.Owner().SignLease(room, [(Tenant)tenant], (Lease)lease);
         ((Tenant)tenant).MoveIn(room);
 
         Expect.Rule<PersonException>(PersonException.TenantLivesInRoom, () => ((Tenant)tenant).Remove());
@@ -281,7 +281,7 @@ public class RemovalTests
         Person owner = Fake.Owner();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
         ((Lease)lease).End(Dec4, "The tenant moved out");
         Document phone = tenant.Documents.OfType<ContactDetail>().Single();
 

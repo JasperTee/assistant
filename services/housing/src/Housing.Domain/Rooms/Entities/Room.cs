@@ -41,7 +41,7 @@ public sealed class Room
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
     /// <summary>
-    /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-38), and any own price for another per-room
+    /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-40), and any own price for another per-room
     /// or manual type; other types use the area's price (ADR-27). A price for a type the area removed is not shown (ADR-39).
     /// </summary>
     public IReadOnlyDictionary<Guid, decimal> Prices =>
@@ -169,10 +169,10 @@ public sealed class Room
     }
 
     /// <summary>
-    /// Set the room's own price for a per-room charge type, such as its rent or internet, or its own default for a manual one, such
-    /// as its deposit; invoices and charges made from now on use it. Signing a lease sets the rent and the deposit (ADR-38).
+    /// Set the room's own price for a per-room charge type, such as its internet, or its own default for a manual one; invoices and
+    /// charges made from now on use it. The rent and the deposit come only from a signed lease (ADR-40).
     /// </summary>
-    /// <param name="chargeTypeId">A per-room or manual charge type of the area.</param>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the area, other than "Rent" and "Deposit".</param>
     /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     public void SetPrice(Guid chargeTypeId, decimal price)
     {
@@ -183,15 +183,34 @@ public sealed class Room
             throw new InvoiceException(InvoiceException.PriceNotPerRoom);
         }
 
+        EnsureNotFromLease(chargeTypeId);
         _prices[chargeTypeId] = price;
     }
 
     /// <summary>Remove the room's own price for a charge type; invoices and charges made from now on use the area's price (ADR-39).</summary>
-    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="chargeTypeId">The charge type, other than "Rent" and "Deposit", which come from the lease.</param>
     public void RemovePrice(Guid chargeTypeId)
     {
         EnsureInUse();
+        EnsureNotFromLease(chargeTypeId);
         _prices.Remove(chargeTypeId);
+    }
+
+    // a signed lease gives the room its rent and its deposit, for the area's types named "Rent" and "Deposit" (ADR-40)
+    internal void TakePricesFrom(Lease lease)
+    {
+        ChargeType rent = _area.FindChargeType(Area.RentName) ?? throw new RoomException(RoomException.LeaseTypeMissing);
+        ChargeType deposit = _area.FindChargeType(Area.DepositName) ?? throw new RoomException(RoomException.LeaseTypeMissing);
+        _prices[rent.Id] = lease.MonthlyRent;
+        _prices[deposit.Id] = lease.Deposit;
+    }
+
+    private void EnsureNotFromLease(Guid chargeTypeId)
+    {
+        if (chargeTypeId == _area.FindChargeType(Area.RentName)?.Id || chargeTypeId == _area.FindChargeType(Area.DepositName)?.Id)
+        {
+            throw new RoomException(RoomException.PriceFromLease);
+        }
     }
 
     /// <summary>

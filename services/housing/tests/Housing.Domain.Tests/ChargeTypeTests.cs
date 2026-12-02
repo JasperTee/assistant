@@ -86,6 +86,17 @@ public class ChargeTypeTests
     }
 
     [Fact]
+    public void SetOrRemovePrice_RentOrDeposit_ThrowsBecauseTheLeaseSetsThem()
+    {
+        Area area = NewArea();
+        Room room = area.AddRoom("Room 1");
+
+        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(Fake.Type(area, "Rent").Id, 3_200_000m));
+        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(Fake.Type(area, "Deposit").Id, 3_200_000m));
+        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.RemovePrice(Fake.Type(area, "Rent").Id));
+    }
+
+    [Fact]
     public void SetPrice_NotPerRoom_Throws()
     {
         Area area = NewArea();

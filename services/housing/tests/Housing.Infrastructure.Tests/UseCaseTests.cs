@@ -41,7 +41,7 @@ public class UseCaseTests(PostgresFixture postgres)
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
-        Document lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), Type(area, "Rent"), Type(area, "Deposit"), None));
+        Document lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, MoveInDay, 110, None));
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, tenant.Id, room.Id, None));
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, neighbour.Id, room2.Id, None));
@@ -91,7 +91,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 5", None));
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "A", None));
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
-        await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), Type(area, "Rent"), Type(area, "Deposit"), None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, new DateOnly(2026, 12, 4), 150, None));
@@ -131,7 +131,9 @@ public class UseCaseTests(PostgresFixture postgres)
         ChargeType water = await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, m.AreaId, "Water", ChargeMethod.Metered, 15_000m, "m3", None));
         Meter mistake = await RunAsync(u => u.Invoices.AddMeterAsync(m.OwnerId, m.NeighbourId, water.Id, Nov1, 0, None));
         await RunAsync(u => u.Invoices.RemoveMeterAsync(m.OwnerId, mistake.Id, None));
-        await RunAsync(u => u.Rooms.RemoveRoomPriceAsync(m.OwnerId, m.RoomId, m.DepositTypeId, None));
+        ChargeType internet = await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, m.AreaId, "Internet", ChargeMethod.PerRoom, 100_000m, null, None));
+        await RunAsync(u => u.Rooms.SetRoomPriceAsync(m.OwnerId, m.RoomId, internet.Id, 80_000m, None));
+        await RunAsync(u => u.Rooms.RemoveRoomPriceAsync(m.OwnerId, m.RoomId, internet.Id, None));
 
         await using HousingDbContext check = postgres.NewDb();
         Assert.Empty((await check.Invoices.SingleAsync(invoice => invoice.Id == november.Id)).Payments);
@@ -142,7 +144,9 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.False(await check.Invoices.AnyAsync(invoice => invoice.Id == december.Id));
         Assert.False(await check.Meters.AnyAsync(meter => meter.Id == mistake.Id));
         Room room = await check.Rooms.Include("_area.ChargeTypes").SingleAsync(item => item.Id == m.RoomId);
-        Assert.Equal([3_000_000m], room.Prices.Values);
+        Assert.Equal([3_000_000m, 3_000_000m], room.Prices.Values);
+        await Expect.RuleAsync<RoomException>(RoomException.PriceFromLease,
+            () => RunAsync(u => u.Rooms.RemoveRoomPriceAsync(m.OwnerId, m.RoomId, m.DepositTypeId, None)));
         await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeInUse,
             () => RunAsync(u => u.Invoices.RemoveChargeTypeAsync(m.OwnerId, room.Meters[0].ChargeTypeId, None)));
     }

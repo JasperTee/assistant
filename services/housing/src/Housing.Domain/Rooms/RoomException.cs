@@ -24,4 +24,6 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError RoomRemoved = new HousingError(121, "A removed room takes no new lease, resident, meter, price, charge or invoice.");
     public static readonly HousingError AreaHasRoomsInUse = new HousingError(122, "An area can be removed only when every room in it is removed.");
     public static readonly HousingError AreaRemoved = new HousingError(123, "A removed area takes no new room or charge type.");
+    public static readonly HousingError LeaseTypeMissing = new HousingError(124, "Signing a lease needs the area's charge types named Rent and Deposit, which take the lease's rent and deposit.");
+    public static readonly HousingError PriceFromLease = new HousingError(125, "A room's rent and deposit come only from its lease; sign a new lease to change them.");
 }
