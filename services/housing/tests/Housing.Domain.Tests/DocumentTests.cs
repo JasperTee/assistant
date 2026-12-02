@@ -8,14 +8,14 @@ public class DocumentTests
             new FileLocation(LocationKind.Server, path, new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero)));
 
     private static IdentityCard Card(DateOnly? expiresOn = null) =>
-        new(Guid.CreateVersion7(), "000000000003", "Tenant C", new DateOnly(1998, 3, 15), "Female", "Vietnam",
+        new(Guid.CreateVersion7(), "000000000003", "Tenant", "C", new DateOnly(1998, 3, 15), "Female", "Vietnam",
             "Test Province", "3 Test Street", new DateOnly(2021, 6, 1), expiresOn ?? new DateOnly(2038, 3, 15));
 
     [Fact]
     public void Owner_FirstContactNotAPhone_Throws()
     {
         Expect.Rule<PersonException>(PersonException.OwnerNeedsPhone,
-            () => new Owner(Guid.CreateVersion7(), "Owner", new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "owner@example.com")));
+            () => new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "owner@example.com")));
     }
 
     [Theory]
@@ -82,9 +82,9 @@ public class DocumentTests
     public void AddDocument_IdentityCardOfAnotherPerson_Throws()
     {
         Document card = Card();
-        Fake.Tenant("Tenant C").AddDocument(card);
+        Fake.Tenant("C").AddDocument(card);
 
-        Expect.Rule<PersonException>(PersonException.DocumentHasHolder, () => Fake.Tenant("Tenant D").AddDocument(card));
+        Expect.Rule<PersonException>(PersonException.DocumentHasHolder, () => Fake.Tenant("D").AddDocument(card));
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class DocumentTests
     public void ResidenceRegistration_ExpiresBeforeStart_Throws()
     {
         Expect.Rule<PersonException>(PersonException.DocumentExpiresBeforeStart,
-            () => new ResidenceRegistration(Guid.CreateVersion7(), "Tenant C", "000000000003", new DateOnly(1998, 3, 15),
+            () => new ResidenceRegistration(Guid.CreateVersion7(), "Tenant", "C", "000000000003", new DateOnly(1998, 3, 15),
                 "Room 2, 1 Test Street", new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 1), "Test Ward Police", new DateOnly(2026, 12, 20)));
     }
 

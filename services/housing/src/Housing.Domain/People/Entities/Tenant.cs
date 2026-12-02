@@ -1,10 +1,17 @@
 namespace Housing.Domain.People.Entities;
 
 /// <summary>A person who rents a room or lives in one. A person on a lease needs a phone number; other residents do not (ADR-12).</summary>
-/// <param name="id">The tenant's id.</param>
-/// <param name="name">The tenant's full name.</param>
-public sealed class Tenant(Guid id, string name) : Person(id, name)
+public sealed class Tenant : Person
 {
+    /// <summary>Create a tenant who lives nowhere yet.</summary>
+    /// <param name="id">The tenant's id.</param>
+    /// <param name="lastName">The tenant's family name.</param>
+    /// <param name="firstName">The tenant's given name with any middle name.</param>
+    public Tenant(Guid id, string lastName, string firstName)
+        : base(id, lastName, firstName)
+    {
+    }
+
     /// <summary>The room this person lives in now, or null if none.</summary>
     public Guid? RoomId { get; private set; }
 
@@ -15,7 +22,7 @@ public sealed class Tenant(Guid id, string name) : Person(id, name)
         ArgumentNullException.ThrowIfNull(room);
         if (RoomId is not null)
         {
-            throw new RoomException(RoomException.ResidentLivesElsewhere, $"{Name} already lives in another room.");
+            throw new RoomException(RoomException.ResidentLivesElsewhere, $"{LastName} {FirstName} already lives in another room.");
         }
 
         room.AddResident(this);

@@ -8,7 +8,8 @@ public sealed class ResidenceRegistration : Document
 {
     /// <summary>Copy a residence registration.</summary>
     /// <param name="id">The document's id.</param>
-    /// <param name="fullName">The registered person's full name.</param>
+    /// <param name="lastName">The registered person's family name.</param>
+    /// <param name="firstName">The registered person's given name with any middle name.</param>
     /// <param name="identityNumber">The person's ID number.</param>
     /// <param name="birthDate">The person's date of birth.</param>
     /// <param name="address">The registered address.</param>
@@ -18,7 +19,8 @@ public sealed class ResidenceRegistration : Document
     /// <param name="confirmedOn">The day the office confirmed it.</param>
     public ResidenceRegistration(
         Guid id,
-        string fullName,
+        string lastName,
+        string firstName,
         string identityNumber,
         DateOnly birthDate,
         string address,
@@ -28,14 +30,16 @@ public sealed class ResidenceRegistration : Document
         DateOnly confirmedOn)
         : base(id)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(lastName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstName);
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
         if (expiresOn <= startOn)
         {
             throw new PersonException(PersonException.DocumentExpiresBeforeStart);
         }
 
-        FullName = fullName.Trim();
+        LastName = lastName.Trim();
+        FirstName = firstName.Trim();
         IdentityNumber = identityNumber?.Trim() ?? string.Empty;
         BirthDate = birthDate;
         Address = address.Trim();
@@ -45,8 +49,11 @@ public sealed class ResidenceRegistration : Document
         ConfirmedOn = confirmedOn;
     }
 
-    /// <summary>The registered person's full name.</summary>
-    public string FullName { get; }
+    /// <summary>The registered person's family name.</summary>
+    public string LastName { get; }
+
+    /// <summary>The registered person's given name with any middle name.</summary>
+    public string FirstName { get; }
 
     /// <summary>The person's ID number.</summary>
     public string IdentityNumber { get; }

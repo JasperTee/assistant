@@ -22,7 +22,7 @@ public class ServiceTests
 
     private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "Area 1", "1 Test Street", 5, 7);
 
-    private static Owner Owner() => new(OwnerId, "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
+    private static Owner Owner() => new(OwnerId, "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
 
     [Fact]
     public async Task AddRoom_NewName_SavesWithOneAuditLine()
@@ -87,8 +87,8 @@ public class ServiceTests
     }
 
     private static Lease Lease(DateOnly startOn) => new Lease(Guid.CreateVersion7(), "L-001", startOn,
-        new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-        new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+        new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
+        new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
         "Room 1", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
     [Fact]
@@ -121,7 +121,7 @@ public class ServiceTests
     [Fact]
     public async Task MoveOut_TenantLivesNowhere_Throws()
     {
-        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
         _people.FindTenantAsync(OwnerId, tenant.Id, None).Returns((Tenant)tenant);
 
         await Expect.RuleAsync<RoomException>(RoomException.ResidentNotFound, () => RoomService.MoveOutAsync(OwnerId, tenant.Id, None));
@@ -160,11 +160,19 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task Rename_PersonOfAnotherOwner_ThrowsAndSavesNothing()
+    {
+        await Expect.RuleAsync<PersonException>(PersonException.PersonNotFound,
+            () => PersonService.RenameAsync(OwnerId, Guid.CreateVersion7(), "Tenant", "B", None));
+        await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task AddDocument_Lease_ThrowsBecauseALeaseIsSigned()
     {
         Document lease = new Lease(Guid.CreateVersion7(), "HD-001", new DateOnly(2026, 11, 1),
-            new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-            new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+            new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
+            new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
             "Room 1", new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
 
         await Assert.ThrowsAsync<ArgumentException>(() => PersonService.AddDocumentAsync(OwnerId, OwnerId, lease, None));

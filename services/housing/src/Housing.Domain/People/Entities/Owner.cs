@@ -5,10 +5,11 @@ public sealed class Owner : Person
 {
     /// <summary>Create an owner with their first contact detail, which must be a phone; more can be added later.</summary>
     /// <param name="id">The owner's id.</param>
-    /// <param name="name">The owner's full name.</param>
+    /// <param name="lastName">The owner's family name.</param>
+    /// <param name="firstName">The owner's given name with any middle name.</param>
     /// <param name="contact">The owner's contact detail of kind phone.</param>
-    public Owner(Guid id, string name, ContactDetail contact)
-        : base(id, name)
+    public Owner(Guid id, string lastName, string firstName, ContactDetail contact)
+        : base(id, lastName, firstName)
     {
         ArgumentNullException.ThrowIfNull(contact);
         if (contact.Kind != ContactKind.Phone)
@@ -20,8 +21,8 @@ public sealed class Owner : Person
     }
 
     // for EF Core, which loads the documents
-    private Owner(Guid id, string name)
-        : base(id, name)
+    private Owner(Guid id, string lastName, string firstName)
+        : base(id, lastName, firstName)
     {
     }
 

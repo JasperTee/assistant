@@ -3,9 +3,9 @@ namespace Housing.Domain.Tests;
 // fake people, papers and numbers only
 internal static class Fake
 {
-    public static readonly LeaseParty Landlord = new LeaseParty("Owner A", "000000000001", "0900000001", "1 Test Street");
+    public static readonly LeaseParty Landlord = new LeaseParty("Owner", "A", "000000000001", "0900000001", "1 Test Street");
 
-    public static readonly LeaseParty Renter = new LeaseParty("Tenant A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
+    public static readonly LeaseParty Renter = new LeaseParty("Tenant", "A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
 
     public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
 
@@ -22,11 +22,11 @@ internal static class Fake
         return (room, rentType, deposit);
     }
 
-    public static Owner Owner() => new(Guid.CreateVersion7(), "Owner A", Contact("0900000001"));
+    public static Owner Owner() => new(Guid.CreateVersion7(), "Owner", "A", Contact("0900000001"));
 
-    public static Tenant Tenant(string name = "Tenant A", bool withPhone = true)
+    public static Tenant Tenant(string firstName = "A", bool withPhone = true)
     {
-        Person tenant = new Tenant(Guid.CreateVersion7(), name);
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", firstName);
         if (withPhone)
         {
             tenant.AddDocument(Contact());
