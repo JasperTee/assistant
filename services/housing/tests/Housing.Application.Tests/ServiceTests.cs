@@ -89,7 +89,7 @@ public class ServiceTests
     private static Lease Lease(DateOnly startOn) => new Lease(Guid.CreateVersion7(), "L-001", startOn,
         new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
         new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
-        "Room 1", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
+        startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
     [Fact]
     public async Task SignLease_RoomHasALeaseInForce_ThrowsAndSavesNothing()
@@ -173,7 +173,7 @@ public class ServiceTests
         Document lease = new Lease(Guid.CreateVersion7(), "HD-001", new DateOnly(2026, 11, 1),
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
-            "Room 1", new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
+            new DateOnly(2026, 11, 1), new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
 
         await Assert.ThrowsAsync<ArgumentException>(() => PersonService.AddDocumentAsync(OwnerId, OwnerId, lease, None));
     }

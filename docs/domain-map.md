@@ -145,7 +145,7 @@ classDiagram
     Document <|-- ContactDetail
     Document <|-- Lease
     Lease --> Room : RoomId
-    Lease "1" *-- "2" LeaseParty : landlord, renter
+    Lease "1" *-- "2" LeaseParty : owner, tenant
     Document "1" *-- "*" DocumentFile
     DocumentFile "1" *-- "*" FileLocation
 ```

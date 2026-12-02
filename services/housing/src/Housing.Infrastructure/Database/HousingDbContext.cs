@@ -211,8 +211,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             // a room has one lease in force at a time; the Application ring checks it first, the database refuses the rest (ADR-32)
             lease.HasIndex(item => item.RoomId).IsUnique().HasFilter("ended_on IS NULL");
             // the parties are values in the lease's row, not rows of their own
-            lease.ComplexProperty(item => item.Landlord, MapParty);
-            lease.ComplexProperty(item => item.Renter, MapParty);
+            lease.ComplexProperty(item => item.Owner, MapParty);
+            lease.ComplexProperty(item => item.Tenant, MapParty);
         });
     }
 

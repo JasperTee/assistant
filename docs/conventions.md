@@ -92,7 +92,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
   | charge type | one kind of money in an area's list: rent, electricity, deposit, late penalty (`ChargeType`) |
   | charge | one amount of a charge type for one room, on its tab or an invoice; negative for a credit (`Charge`) |
   | document | the electronic copy of a paper a person keeps: ID card, residence registration, contact detail, lease (`Document`) |
-  | lease | the rental contract, a document (`Lease`); landlord and renter are its two parties as written |
+  | lease | the rental contract, a document (`Lease`); its two parties as written are the owner (party A) and the tenant (party B), never "landlord" or "renter" |
   | tab | a room's list of the owner's charges waiting for its next invoice |
   | message / reply | what the owner sends / what the bot sends back |
 

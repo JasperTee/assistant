@@ -96,7 +96,7 @@ public sealed class RoomService(
     /// Sign a lease for one of the owner's rooms with one or more of the owner's tenants (ADR-20). The room must have no lease in force (102),
     /// and the new lease cannot start before the room's last lease ended (104); both are checked against the database (ADR-32).
     /// </summary>
-    /// <param name="ownerId">The owner, who signs as the landlord.</param>
+    /// <param name="ownerId">The owner, who signs as party A.</param>
     /// <param name="roomId">The room let.</param>
     /// <param name="tenantIds">The tenants renting it; each needs a phone number.</param>
     /// <param name="lease">The contract, copied from the paper.</param>

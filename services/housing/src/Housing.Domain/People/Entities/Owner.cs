@@ -1,6 +1,6 @@
 namespace Housing.Domain.People.Entities;
 
-/// <summary>A landlord. Every area belongs to one owner, and each owner sees only their own data (ADR-11).</summary>
+/// <summary>An owner: the person who lets rooms. Every area belongs to one owner, and each owner sees only their own data (ADR-11).</summary>
 public sealed class Owner : Person
 {
     /// <summary>Create an owner with their first contact detail, which must be a phone; more can be added later.</summary>
