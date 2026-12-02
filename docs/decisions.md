@@ -40,6 +40,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [34](#adr-34--names-in-two-parts) | Names in two parts | 2026-12-02 |
 | [35](#adr-35--a-lease-names-its-owner-and-tenant-and-points-to-its-room) | A lease names its owner and tenant and points to its room | 2026-12-02 |
 | [36](#adr-36--a-lease-sets-the-rooms-rent-and-deposit) | A lease sets the room's rent and deposit | 2026-12-02 |
+| [37](#adr-37--removing-a-room) | Removing a room | 2026-12-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -372,6 +373,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-25 — The database protects its data
 
+> A removed room's meters and their readings are deleted with it, by EF Core, not by the database (ADR-37).
+
 - **Context:** a review of the database found that deleting an area deleted its rooms, invoices and payments with it, and that an area or a tenant could point to an owner who does not exist. The Application ring checks these things first, but the database is the last guard against a new command that forgets a check, or a manual fix in SQL.
 - **Chosen:**
   - **No cascade over business data.** An owner, an area, a room, a fee or a lease that other rows depend on cannot be deleted (`RESTRICT` or no action). Only pieces that mean nothing alone go with their parent:
@@ -505,3 +508,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **No hand-set rent or deposit:** `room.SetPrice` refuses the rent and deposit types (rule 119). It still sets a room's own price for other per-room types (internet) and now also a room's own default for manual types.
   - **A manual charge without an amount** takes the room's own amount first, then the type's price: adding the deposit with no amount bills the lease's deposit; nothing at all is rule 318.
   - Rule 319 now reads "only a per-room or manual charge type can have a room's own price".
+
+## ADR-37 — Removing a room
+
+- **Context:** a room can be pulled down or merged into another, and there was no way to take it out of use. Its invoices, charges and leases still matter, and the database refuses to delete a room that other rows point to (ADR-25).
+- **Chosen:**
+  - **A room is removed, not deleted:** `room.Remove(removedOn)` (`RoomService.RemoveRoomAsync`) sets `RemovedOn` (`rooms.removed_on`). Its invoices, charges, payments and leases stay as they are and still show the room.
+  - **Only when nobody lives there** (rule 120). Moving out settles the room and ends its lease, so an empty room has nothing waiting.
+  - **Its meters go with it:** the room's meters and their readings are deleted. Invoices keep the readings they billed in their meter segments.
+  - **A removed room takes nothing new** (rule 121): no lease, resident, meter, price, charge or invoice. Paying its invoices, writing notes on them and cancelling a charge still work.
+  - The room's name stays taken in its area.

@@ -41,7 +41,8 @@ classDiagram
         Name
         Prices : own price per PerRoom or Manual type; rent and deposit from the lease
         Tab : the owner's charges waiting
-        SetPrice()
+        RemovedOn? : taken out of use
+        SetPrice() Remove(removedOn)
         AddMeter() ReplaceMeter()
         AddCharge() CancelCharge()
         CreateInvoice(year, month, movedInOn?)
@@ -199,6 +200,7 @@ erDiagram
         uuid area_id
         citext name
         bytea prices "protobuf: price per charge type"
+        date removed_on
     }
     charge_types {
         uuid id

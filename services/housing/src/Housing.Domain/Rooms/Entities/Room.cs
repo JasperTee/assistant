@@ -40,7 +40,10 @@ public sealed class Room
     /// <summary>Every meter of this room, in use or retired, oldest first; at most one in use per metered charge type (ADR-31).</summary>
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
-    /// <summary>The room's own prices by per-room charge type, such as its rent; other types use the area's price (ADR-27).</summary>
+    /// <summary>
+    /// The room's own prices by charge type: its rent and deposit from its lease (ADR-36), and any own price for another per-room or
+    /// manual type; other types use the area's price (ADR-27).
+    /// </summary>
     public IReadOnlyDictionary<Guid, decimal> Prices => _prices.AsReadOnly();
 
     /// <summary>The room's tab: the owner's items not issued yet (a penalty, a repair, a credit), on the tab or on a draft, oldest first (ADR-18, ADR-21).</summary>
@@ -53,7 +56,40 @@ public sealed class Room
     /// <summary>Every invoice of this room: drafts, issued and voided, oldest first.</summary>
     public IReadOnlyList<Invoice> Invoices => _invoices.AsReadOnly();
 
-    internal void AddResident(Tenant tenant) => _residents.Add(tenant);
+    /// <summary>The day the room was taken out of use (pulled down, merged), or null while it is in use (ADR-37).</summary>
+    public DateOnly? RemovedOn { get; private set; }
+
+    /// <summary>
+    /// Take the room out of use, such as when it is pulled down. Nobody may live in it. Its meters and their readings are deleted; its
+    /// invoices, charges and leases are kept and still show it. A removed room takes no new lease, resident, meter, price, charge or
+    /// invoice (ADR-37).
+    /// </summary>
+    /// <param name="removedOn">The day it was taken out of use.</param>
+    public void Remove(DateOnly removedOn)
+    {
+        EnsureInUse();
+        if (_residents.Count > 0)
+        {
+            throw new RoomException(RoomException.RoomHasResidents, $"{Name} still has {_residents.Count} resident(s).");
+        }
+
+        _meters.Clear();
+        RemovedOn = removedOn;
+    }
+
+    internal void EnsureInUse()
+    {
+        if (RemovedOn is not null)
+        {
+            throw new RoomException(RoomException.RoomRemoved, $"{Name} was removed on {RemovedOn}.");
+        }
+    }
+
+    internal void AddResident(Tenant tenant)
+    {
+        EnsureInUse();
+        _residents.Add(tenant);
+    }
 
     // a signed lease gives the room its rent and its deposit (ADR-36)
     internal void TakePricesFrom(Lease lease)
@@ -72,6 +108,7 @@ public sealed class Room
     /// <exception cref="InvoiceException">The room already has a meter in use for that type (<see cref="InvoiceException.MeterAlreadyInUse"/>).</exception>
     public Meter AddMeter(Guid chargeTypeId, DateOnly installedOn, int startValue)
     {
+        EnsureInUse();
         if (_area.GetChargeType(chargeTypeId).Method != ChargeMethod.Metered)
         {
             throw new InvoiceException(InvoiceException.ChargeTypeNotMetered);
@@ -109,6 +146,7 @@ public sealed class Room
     /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     public void SetPrice(Guid chargeTypeId, decimal price)
     {
+        EnsureInUse();
         ArgumentOutOfRangeException.ThrowIfNegative(price);
         if (_area.GetChargeType(chargeTypeId).Method is not (ChargeMethod.PerRoom or ChargeMethod.Manual))
         {
@@ -134,6 +172,7 @@ public sealed class Room
     /// <returns>The charge on the tab.</returns>
     public Charge AddCharge(Guid chargeTypeId, decimal? amount, DateOnly addedOn, string? note = null)
     {
+        EnsureInUse();
         ChargeType type = _area.GetChargeType(chargeTypeId);
         decimal? price = _prices.TryGetValue(type.Id, out decimal own) ? own : type.UnitPrice;
         decimal value = amount ?? price ?? throw new InvoiceException(InvoiceException.AmountNeeded);
@@ -185,6 +224,7 @@ public sealed class Room
     /// (<see cref="InvoiceException.MissingReading"/>); a per-room charge has no price (<see cref="InvoiceException.PriceMissing"/>).</exception>
     public Invoice CreateInvoice(int year, int month, DateOnly? movedInOn = null)
     {
+        EnsureInUse();
         DateOnly periodStart = new DateOnly(year, month, _area.CollectionDay);
         DateOnly periodEnd = periodStart.AddMonths(1).AddDays(-1);
         if (movedInOn < periodStart || movedInOn > periodEnd)

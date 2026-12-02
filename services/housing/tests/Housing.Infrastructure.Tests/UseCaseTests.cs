@@ -82,6 +82,34 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task RemoveRoom_ThroughTheUseCases_DeletesItsMetersKeepsItsInvoices()
+    {
+        Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));
+        Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, None));
+        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 5", None));
+        Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "A", None));
+        await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
+        ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
+        Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, new DateOnly(2026, 12, 4), 150, None));
+        Guid lateTypeId = area.ChargeTypes.Single(type => type.Name == "Late payment").Id;
+        await RunAsync(u => u.Rooms.AddChargeAsync(owner.Id, room.Id, lateTypeId, 50_000m, Nov1, null, None));
+        Invoice invoice = await RunAsync(u => u.Invoices.CreateInvoiceAsync(owner.Id, room.Id, 2026, 11, null, None));
+
+        await RunAsync(u => u.Rooms.RemoveRoomAsync(owner.Id, room.Id, new DateOnly(2027, 1, 15), None));
+
+        await using HousingDbContext check = postgres.NewDb();
+        Room removed = await check.Rooms.SingleAsync(item => item.Id == room.Id);
+        Assert.Equal(new DateOnly(2027, 1, 15), removed.RemovedOn);
+        Assert.False(await check.Meters.AnyAsync(item => item.Id == meter.Id));
+        Assert.Equal(0, await check.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM meter_readings WHERE meter_id = {meter.Id}").SingleAsync());
+        Assert.True(await check.Invoices.AnyAsync(item => item.Id == invoice.Id));
+        await Expect.RuleAsync<RoomException>(RoomException.RoomRemoved,
+            () => RunAsync(u => u.Rooms.AddChargeAsync(owner.Id, room.Id, lateTypeId, 10_000m, Nov1, null, None)));
+    }
+
+    [Fact]
     public async Task AnotherOwner_CannotSeeTheRoomTheTenantOrTheLease()
     {
         Month m = await SetUpAsync();

@@ -20,6 +20,13 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Meters.Any(meter => meter.Id == meterId), cancellationToken);
 
     /// <inheritdoc/>
+    public Task LoadResidentsAsync(Room room, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        return db.Entry(room).Collection(item => item.Residents).LoadAsync(cancellationToken);
+    }
+
+    /// <inheritdoc/>
     public async Task LoadTabAsync(Room room, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(room);
@@ -38,7 +45,6 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         await db.Invoices.Include(invoice => invoice.Items)
             .Where(invoice => invoice.RoomId == room.Id && invoice.Status != InvoiceStatus.Voided)
             .LoadAsync(cancellationToken);
-
     }
 
     private IQueryable<Room> WithAreaAndMeters(Guid ownerId) =>

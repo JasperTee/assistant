@@ -119,6 +119,14 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task RemoveRoom_RoomOfAnotherOwner_ThrowsAndLoadsNothingMore()
+    {
+        await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
+            () => RoomService.RemoveRoomAsync(OwnerId, Guid.CreateVersion7(), new DateOnly(2027, 1, 15), None));
+        await _rooms.DidNotReceive().LoadResidentsAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task MoveOut_TenantLivesNowhere_Throws()
     {
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
