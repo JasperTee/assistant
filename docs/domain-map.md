@@ -33,13 +33,12 @@ classDiagram
         OwnerId
         Name, Address
         CollectionDay, DueDays
-        RentTypeId, DepositTypeId : default types the lease fills in
         AddRoom(name)
         AddChargeType(name, method, unitPrice?, unit?)
     }
     class Room {
         Name
-        Prices : own price per PerRoom or Manual type; rent and deposit from the lease
+        Prices : own price per PerRoom or Manual type; signing sets rent and deposit
         Tab : the owner's charges waiting
         RemovedOn? : taken out of use
         SetPrice() Remove(removedOn)
@@ -91,7 +90,7 @@ classDiagram
         AddDocument() Rename()
     }
     class Owner {
-        SignLease(room, tenants, lease)
+        SignLease(room, tenants, lease, rentTypeId, depositTypeId)
     }
     class Tenant {
         RoomId? : where they live now
@@ -192,8 +191,6 @@ erDiagram
         citext name
         int collection_day
         int due_days
-        uuid rent_type_id
-        uuid deposit_type_id
     }
     rooms {
         uuid id
@@ -253,10 +250,10 @@ sequenceDiagram
 
     Owner->>App: "B moves into room 2 today, deposit 3,000,000"
     App->>People: AddTenantAsync, AddDocumentAsync (phone, and the ID card read from a photo)
-    App->>Rooms: SignLeaseAsync(room, [tenant], lease)
+    App->>Rooms: SignLeaseAsync(room, [tenant], lease, Rent, Deposit)
     Note right of Rooms: refused if the room has a lease in force (102)
     App->>Billing: RecordReadingAsync(each meter of the room, move-in day)
-    Note right of Rooms: the room's rent and deposit become the lease's (ADR-36)
+    Note right of Rooms: the room's prices for the Rent and Deposit types become the lease's (ADR-38)
     App->>Rooms: AddChargeAsync(Deposit, no amount: the lease's deposit), AddChargeAsync(Paperwork)
     App->>Rooms: MoveInAsync(tenant, room)
     App->>Billing: CreateInvoiceAsync(room, year, month, movedInOn)

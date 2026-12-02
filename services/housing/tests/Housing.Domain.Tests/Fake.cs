@@ -16,9 +16,12 @@ internal static class Fake
     {
         Area area = Area();
         Room room = area.AddRoom("Room 1");
-        Sign(room, new DateOnly(2026, 11, 1), rent: rent);
-        return (room, area.ChargeTypes.Single(type => type.Id == area.RentTypeId), area.ChargeTypes.Single(type => type.Id == area.DepositTypeId));
+        Sign(area, room, new DateOnly(2026, 11, 1), rent: rent);
+        return (room, Type(area, "Rent"), Type(area, "Deposit"));
     }
+
+    // one of the area's charge types by name, such as the default "Rent" and "Deposit"
+    public static ChargeType Type(Area area, string name) => area.ChargeTypes.Single(type => type.Name == name);
 
     public static Owner Owner() => new(Guid.CreateVersion7(), "Owner", "A", Contact("0900000001"));
 
@@ -37,11 +40,11 @@ internal static class Fake
         new(Guid.CreateVersion7(), "HD-TEST-001", startOn, OwnerParty, TenantParty,
             startOn, contractEndOn ?? startOn.AddYears(1).AddDays(-1), rent, 3_000_000m);
 
-    // the owner signs a lease for the room with one tenant
-    public static Lease Sign(Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
+    // the owner signs a lease for a room of the area with one tenant; the rent and deposit go to the area's default types
+    public static Lease Sign(Area area, Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
     {
         Document lease = Lease(startOn, contractEndOn, rent);
-        Owner().SignLease(room, [Tenant()], (Lease)lease);
+        Owner().SignLease(room, [Tenant()], (Lease)lease, Type(area, "Rent").Id, Type(area, "Deposit").Id);
         return (Lease)lease;
     }
 }

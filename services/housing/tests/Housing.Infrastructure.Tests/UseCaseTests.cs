@@ -41,13 +41,15 @@ public class UseCaseTests(PostgresFixture postgres)
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
-        Document lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
+        Document lease = await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), Type(area, "Rent"), Type(area, "Deposit"), None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, MoveInDay, 110, None));
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, tenant.Id, room.Id, None));
         await RunAsync(u => u.Rooms.MoveInAsync(owner.Id, neighbour.Id, room2.Id, None));
         return new Month(owner.Id, area.Id, room.Id, room2.Id, tenant.Id, lease.Id, meter.Id,
-            area.ChargeTypes.Single(type => type.Name == "Deposit").Id, area.ChargeTypes.Single(type => type.Name == "Late payment").Id);
+            Type(area, "Deposit"), Type(area, "Late payment"));
     }
+
+    private static Guid Type(Area area, string name) => area.ChargeTypes.Single(type => type.Name == name).Id;
 
     [Fact]
     public async Task MoveInThenNextPeriod_ThroughTheUseCases_BillsRentDepositFeesSharedMeterAndTab()
@@ -89,7 +91,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 5", None));
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "A", None));
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
-        await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, room.Id, [tenant.Id], Lease(Nov1), Type(area, "Rent"), Type(area, "Deposit"), None));
         ChargeType electricity = await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, area.Id, "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, room.Id, electricity.Id, Nov1, 100, None));
         await RunAsync(u => u.Invoices.RecordReadingAsync(owner.Id, meter.Id, new DateOnly(2026, 12, 4), 150, None));

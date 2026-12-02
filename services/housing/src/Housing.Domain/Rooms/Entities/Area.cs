@@ -7,9 +7,9 @@ public sealed class Area
     private readonly List<ChargeType> _chargeTypes = [];
 
     /// <summary>
-    /// Create an area with no rooms yet. It starts with the default charge types (ADR-27): "Rent" (per room; each room's price comes
-    /// from its lease), "Deposit" (manual; each room's amount comes from its lease), "Paperwork" and "Late payment" (manual, no price).
-    /// The app shows these names in the owner's language.
+    /// Create an area with no rooms yet. It starts with the default charge types (ADR-27): "Rent" (per room), "Deposit", "Paperwork"
+    /// and "Late payment" (manual), none with a price; signing a lease sets a room's rent and deposit (ADR-38). The app shows these
+    /// names in the owner's language.
     /// </summary>
     /// <param name="id">The area's id.</param>
     /// <param name="ownerId">The owner it belongs to.</param>
@@ -36,8 +36,8 @@ public sealed class Area
         OwnerId = ownerId;
         Name = name.Trim();
         Address = address.Trim();
-        RentTypeId = AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null).Id;
-        DepositTypeId = AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null).Id;
+        AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
+        AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
         AddChargeType("Paperwork", ChargeMethod.Manual, unitPrice: null);
         AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
     }
@@ -70,12 +70,6 @@ public sealed class Area
 
     /// <summary>Days after the invoice is issued before it is late.</summary>
     public int DueDays { get; }
-
-    /// <summary>The area's "Rent" charge type: signing a lease sets a room's price for it (ADR-36).</summary>
-    public Guid RentTypeId { get; }
-
-    /// <summary>The area's "Deposit" charge type: signing a lease sets a room's amount for it (ADR-36).</summary>
-    public Guid DepositTypeId { get; }
 
     /// <summary>The kinds of money this area takes, in the order they were added.</summary>
     public IReadOnlyList<ChargeType> ChargeTypes => _chargeTypes.AsReadOnly();

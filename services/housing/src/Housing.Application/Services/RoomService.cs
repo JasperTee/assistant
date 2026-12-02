@@ -18,8 +18,8 @@ public sealed class RoomService(
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
     /// <summary>
-    /// Add an area for an owner; its name must be new among the owner's areas. It starts with the default charge types (ADR-36): rent (per room,
-    /// its price comes from the room's lease), deposit (manual, from the lease), paperwork and late payment (manual, no price yet).
+    /// Add an area for an owner; its name must be new among the owner's areas. It starts with the default charge types (ADR-27): rent (per
+    /// room), deposit, paperwork and late payment (manual), none with a price; signing a lease sets a room's rent and deposit (ADR-38).
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="name">The name, such as "Riverside 1".</param>
@@ -81,10 +81,10 @@ public sealed class RoomService(
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
-    /// <summary>Set one of the owner's rooms' own price for a per-room or manual charge type, such as its internet; the rent and the deposit come from its lease.</summary>
+    /// <summary>Set one of the owner's rooms' own price for a per-room or manual charge type, such as its internet; signing a lease sets its rent and deposit.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
-    /// <param name="chargeTypeId">A per-room or manual charge type of the room's area, other than its rent and deposit.</param>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the room's area.</param>
     /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>A task that completes when the price is saved.</returns>
@@ -97,16 +97,19 @@ public sealed class RoomService(
 
     /// <summary>
     /// Sign a lease for one of the owner's rooms with one or more of the owner's tenants (ADR-20). The room must have no lease in force (102),
-    /// and the new lease cannot start before the room's last lease ended (104); both are checked against the database (ADR-32).
+    /// and the new lease cannot start before the room's last lease ended (104); both are checked against the database (ADR-32). The
+    /// room's own prices for the given rent and deposit types become the lease's (ADR-38).
     /// </summary>
     /// <param name="ownerId">The owner, who signs as party A.</param>
     /// <param name="roomId">The room let.</param>
     /// <param name="tenantIds">The tenants renting it; each needs a phone number.</param>
     /// <param name="lease">The contract, copied from the paper.</param>
+    /// <param name="rentTypeId">The area's per-room charge type the monthly rent goes to, such as "Rent".</param>
+    /// <param name="depositTypeId">The area's charge type the deposit goes to, such as "Deposit".</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The signed lease.</returns>
     public async Task<Lease> SignLeaseAsync(
-        Guid ownerId, Guid roomId, IReadOnlyList<Guid> tenantIds, Lease lease, CancellationToken cancellationToken)
+        Guid ownerId, Guid roomId, IReadOnlyList<Guid> tenantIds, Lease lease, Guid rentTypeId, Guid depositTypeId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenantIds);
         ArgumentNullException.ThrowIfNull(lease);
@@ -131,7 +134,7 @@ public sealed class RoomService(
                 ?? throw new PersonException(PersonException.PersonNotFound));
         }
 
-        ((Owner)owner).SignLease(room, tenants, lease);
+        ((Owner)owner).SignLease(room, tenants, lease, rentTypeId, depositTypeId);
         await SaveAsync(ownerId, lease.Id, cancellationToken);
         return lease;
     }

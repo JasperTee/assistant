@@ -20,7 +20,7 @@ public class DatabaseTests(PostgresFixture postgres)
     {
         Person owner = new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
         Area area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
-        ChargeType deposit = area.ChargeTypes.Single(type => type.Id == area.DepositTypeId);
+        ChargeType deposit = area.ChargeTypes.Single(type => type.Name == "Deposit");
         ChargeType penalty = area.ChargeTypes.Single(type => type.Name == "Late payment");
         Room room = area.AddRoom("Room 1");
         Room neighbour = area.AddRoom("Room 2");
@@ -41,7 +41,7 @@ public class DatabaseTests(PostgresFixture postgres)
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
             Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease, area.ChargeTypes.Single(type => type.Name == "Rent").Id, deposit.Id);
         ((Tenant)tenant).MoveIn(room);
         ((Tenant)neighbourTenant).MoveIn(neighbour);
 
@@ -90,8 +90,6 @@ public class DatabaseTests(PostgresFixture postgres)
         Area area = await db.Areas.SingleAsync(item => item.Id == saved.AreaId);
         // loading an area does not add the default charge types again: four defaults, electricity and trash
         Assert.Equal(6, area.ChargeTypes.Count);
-        Assert.Equal("Rent", area.ChargeTypes.Single(type => type.Id == area.RentTypeId).Name);
-        Assert.Equal("Deposit", area.ChargeTypes.Single(type => type.Id == area.DepositTypeId).Name);
         Document lease = await db.Documents.OfType<Lease>().SingleAsync(item => item.RoomId == saved.RoomId);
         Assert.Equal(("Tenant", "A"), (((Lease)lease).Tenant.LastName, ((Lease)lease).Tenant.FirstName));
         Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Tenant.BirthDate);
@@ -181,7 +179,8 @@ public class DatabaseTests(PostgresFixture postgres)
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
             Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second);
+        Area area = await db.Areas.Include(item => item.ChargeTypes).SingleAsync(item => item.Id == saved.AreaId);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second, area.ChargeTypes[0].Id, area.ChargeTypes[1].Id);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

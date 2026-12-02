@@ -41,8 +41,8 @@ public sealed class Room
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
     /// <summary>
-    /// The room's own prices by charge type: its rent and deposit from its lease (ADR-36), and any own price for another per-room or
-    /// manual type; other types use the area's price (ADR-27).
+    /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-38), and any own price for another per-room
+    /// or manual type; other types use the area's price (ADR-27).
     /// </summary>
     public IReadOnlyDictionary<Guid, decimal> Prices => _prices.AsReadOnly();
 
@@ -91,13 +91,6 @@ public sealed class Room
         _residents.Add(tenant);
     }
 
-    // a signed lease gives the room its rent and its deposit (ADR-36)
-    internal void TakePricesFrom(Lease lease)
-    {
-        _prices[_area.RentTypeId] = lease.MonthlyRent;
-        _prices[_area.DepositTypeId] = lease.Deposit;
-    }
-
     internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
 
     /// <summary>Install a meter in this room for a metered charge type of its area, such as electricity or water (ADR-31).</summary>
@@ -139,10 +132,10 @@ public sealed class Room
     }
 
     /// <summary>
-    /// Set the room's own price for a per-room charge type, such as its internet, or its own default for a manual one; invoices and
-    /// charges made from now on use it. The rent and the deposit come only from the room's lease (ADR-36).
+    /// Set the room's own price for a per-room charge type, such as its rent or internet, or its own default for a manual one, such
+    /// as its deposit; invoices and charges made from now on use it. Signing a lease sets the rent and the deposit (ADR-38).
     /// </summary>
-    /// <param name="chargeTypeId">A per-room or manual charge type of the area, other than its rent and deposit.</param>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the area.</param>
     /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     public void SetPrice(Guid chargeTypeId, decimal price)
     {
@@ -151,11 +144,6 @@ public sealed class Room
         if (_area.GetChargeType(chargeTypeId).Method is not (ChargeMethod.PerRoom or ChargeMethod.Manual))
         {
             throw new InvoiceException(InvoiceException.PriceNotPerRoom);
-        }
-
-        if (chargeTypeId == _area.RentTypeId || chargeTypeId == _area.DepositTypeId)
-        {
-            throw new RoomException(RoomException.PriceFromLease);
         }
 
         _prices[chargeTypeId] = price;
