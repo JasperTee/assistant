@@ -28,9 +28,8 @@ public class DatabaseTests(PostgresFixture postgres)
         room.SetPrice(rent.Id, 3_000_000m);
         neighbour.SetPrice(rent.Id, 3_000_000m);
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        ChargeType trash = area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
+        area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
-        room.Exempt(trash.Id, 50m);
 
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
@@ -95,11 +94,10 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Equal("Tenant A", ((Lease)lease).Renter.Name);
         Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Renter.BirthDate);
         Assert.Equal("Tenant A", Assert.Single(room.Residents).Name);
-        Assert.Equal(50m, room.Exemptions.Values.Single());
         Assert.Equal(saved.MeterId, Assert.Single(room.Meters).Id);
         Assert.Equal(3, room.Meters[0].Readings.Count);
         Assert.Equal("Late payment", Assert.Single(room.Tab).Name);
-        Assert.Equal(3_505_000m, room.Owed);           // half a period of rent (1,500,000) and trash (5,000) + deposit - 1,000,000 paid
+        Assert.Equal(3_510_000m, room.Owed);           // half a period of rent (1,500,000) and trash (10,000) + deposit - 1,000,000 paid
         Assert.Equal(3_000_000m, room.Prices.Values.Single());
         Invoice draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
         Assert.Equal(saved.DraftTotal, draft.Total);

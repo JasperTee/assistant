@@ -200,12 +200,19 @@ public class InvoiceTests
     }
 
     [Fact]
-    public void CreateInvoice_HalfExemption_HalvesTheFee()
+    public void CreateInvoice_DiscountOnTheTab_IsACreditNextToTheFullCharge()
     {
         Setup setup = new Setup();
-        setup.Room.Exempt(setup.Internet.Id, 50m);
+        setup.MoveIn().Issue("2026-11-001", MoveInDay);
+        setup.Meter.Record(LastDayOfNovemberPeriod, 1_110);
 
-        Assert.Equal(50_000m, ChargeLine(setup.December(), setup.Internet).Amount);
+        // a discount is a negative charge the owner adds, not a setting on the room (ADR-33)
+        setup.Room.AddCharge(setup.Internet.Id, -50_000m, LastDayOfNovemberPeriod, "half the internet");
+        Invoice december = setup.Room.CreateInvoice(2026, 12);
+
+        List<Charge> internet = december.Items.Where(line => line.ChargeTypeId == setup.Internet.Id).ToList();
+        Assert.Equal([100_000m, -50_000m], internet.Select(line => line.Amount));
+        Assert.Equal(50_000m, internet.Sum(line => line.Amount));
     }
 
     [Fact]

@@ -39,9 +39,8 @@ classDiagram
     class Room {
         Name
         Prices : own price per PerRoom type
-        Exemptions : percent per type
         Tab : the owner's charges waiting
-        SetPrice() Exempt()
+        SetPrice()
         AddMeter() ReplaceMeter()
         AddCharge() CancelCharge()
         CreateInvoice(year, month, movedInOn?)
@@ -197,7 +196,6 @@ erDiagram
         uuid area_id
         citext name
         bytea prices "protobuf: price per charge type"
-        bytea exemptions "protobuf: percent per charge type"
     }
     charge_types {
         uuid id
@@ -311,7 +309,7 @@ flowchart TD
     Period --> Draft{"a draft for this period?"}
     Draft -- yes --> Discard["drop it; the owner's charges<br/>go back on the tab"]
     Draft -- no --> PerRoom
-    Discard --> PerRoom["PerRoom and PerPerson types not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days × (100 - exemption)%"]
+    Discard --> PerRoom["PerRoom and PerPerson types not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days"]
     PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading"]
     Metered --> Tab["every charge waiting on the tab"]
     Tab --> Done["new Draft invoice"]

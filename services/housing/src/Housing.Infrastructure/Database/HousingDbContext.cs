@@ -121,8 +121,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.Property(item => item.Name).HasColumnType("citext");
             room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
             room.HasMany(item => item.Meters).WithOne().HasForeignKey("RoomId").IsRequired().OnDelete(DeleteBehavior.Restrict);
-            room.Property<Dictionary<Guid, decimal>>("_exemptions").HasColumnName("exemptions")
-                .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.Property<Dictionary<Guid, decimal>>("_prices").HasColumnName("prices")
                 .HasConversion(StoredValues.AmountsByType, StoredValues.AmountsByTypeComparer);
             room.HasMany(item => item.Residents).WithOne().HasForeignKey(tenant => tenant.RoomId);
@@ -131,7 +129,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
                 .OnDelete(DeleteBehavior.ClientCascade);
             room.Ignore(item => item.Tab);
-            room.Ignore(item => item.Exemptions);
             room.Ignore(item => item.Prices);
         });
     }

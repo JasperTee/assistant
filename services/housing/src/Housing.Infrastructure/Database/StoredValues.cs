@@ -12,7 +12,7 @@ internal static class StoredValues
     public static readonly ValueConverter<IReadOnlyList<MeterSegment>, byte[]> MeterSegments =
         new ValueConverter<IReadOnlyList<MeterSegment>, byte[]>(segments => ToBytes(segments), data => ToMeterSegments(data));
 
-    /// <summary>An amount per charge type: a room's exemptions (percent) and its own prices.</summary>
+    /// <summary>An amount per charge type: a room's own prices.</summary>
     public static readonly ValueConverter<Dictionary<Guid, decimal>, byte[]> AmountsByType =
         new ValueConverter<Dictionary<Guid, decimal>, byte[]>(amounts => ToBytes(amounts), data => ToAmounts(data));
 

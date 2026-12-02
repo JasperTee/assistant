@@ -19,7 +19,7 @@ message MeterSegmentRow {
   reserved 6; // was the share of a shared meter (ADR-31)
 }
 
-// rooms.exemptions (percent) and rooms.prices (the room's own price): one amount per charge type
+// rooms.prices (the room's own price): one amount per charge type
 message AmountRows {
   repeated AmountRow rows = 1;
 }

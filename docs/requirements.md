@@ -37,7 +37,7 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with rent, deposit, papers and late penalty; a new price applies from the next invoice (ADR-27) | "Riverside 1: water 100k per person" | use case |
 | HOUSE-06 | Keep each room's meters: one in use per metered charge type (electricity, water), never shared between rooms; replace a broken meter (ADR-31) | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
-| HOUSE-08 | Exempt a room from a charge type, fully or by a percentage | "Room 1 pays half the internet" | use case |
+| HOUSE-08 | Give a room a discount: a negative charge of the type it lowers, on the tab like any credit; a discount that repeats is added by the app before each invoice (ADR-33) | "Room 1 pays half the internet" | use case |
 | HOUSE-09 | Put an amount on a room's tab: a deposit, the papers at move-in, a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
 | HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them; change a room's rent | "Make December's invoices", "B moved into room 2 today" | use case (Excel and chat: next) |
 | HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
@@ -68,6 +68,7 @@ The housing service only does what it is told, like a brush that does not paint 
 | Works out invoices, records payments either way | Chooses which invoice a payment goes to (oldest first) |
 | Does one action per call: one invoice for one room | Loops over the rooms: "make December's invoices" is one call per room |
 | | Asks the owner about an overpayment, then adds a credit to the tab |
+| | Adds a room's repeating discount to the tab before each invoice it makes (ADR-33) |
 | | After a void, asks which owner's items to add again |
 | | Moves a tenant out in this order: read the meters on the last day; add the deposit written on the lease back as a negative deposit charge; make, issue and settle the final invoice; only then move the tenant out and end the lease. The final invoice bills the tenant's last usage and the tab, so it comes before the move-out |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |

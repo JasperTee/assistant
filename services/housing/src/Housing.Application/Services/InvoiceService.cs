@@ -49,20 +49,6 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, chargeTypeId, cancellationToken);
     }
 
-    /// <summary>Exempt one of the owner's rooms from a charge type of its area, fully (100) or partly; 0 removes the exemption.</summary>
-    /// <param name="ownerId">The owner.</param>
-    /// <param name="roomId">The room.</param>
-    /// <param name="chargeTypeId">The charge type.</param>
-    /// <param name="percent">0 to 100.</param>
-    /// <param name="cancellationToken">Stops the command.</param>
-    /// <returns>A task that completes when the exemption is saved.</returns>
-    public async Task ExemptAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal percent, CancellationToken cancellationToken)
-    {
-        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
-        room.Exempt(chargeTypeId, percent);
-        await SaveAsync(ownerId, room.Id, cancellationToken);
-    }
-
     /// <summary>Install a meter in one of the owner's rooms for a metered charge type, such as electricity or water (ADR-31).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
