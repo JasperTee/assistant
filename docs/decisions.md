@@ -36,6 +36,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [30](#adr-30--the-deposit-is-a-charge-payments-go-both-ways) | The deposit is a charge; payments go both ways | 2026-12-01 |
 | [31](#adr-31--meters-belong-to-rooms) | Meters belong to rooms | 2026-12-01 |
 | [32](#adr-32--rooms-do-not-hold-their-leases) | Rooms do not hold their leases | 2026-12-01 |
+| [33](#adr-33--a-discount-is-a-charge-not-an-exemption) | A discount is a charge, not an exemption | 2026-12-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -135,6 +136,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 ## ADR-11 — Monthly invoices: rent and flexible bills
 
 > The ID card rule is changed by ADR-22: the LLM reads the photo of an ID card.
+
+> Exemptions are gone: a discount is a negative charge on the tab (ADR-33).
 
 - **Context:** the owner rents rooms in several areas, and each area charges different fees in different ways. Later the product will serve other landlords too.
 - **Scope:** the MVP becomes a monthly invoice per lease: rent plus bills. Only the owner uses it, but every record belongs to one owner, so other landlords can be added later; each landlord sees only their own data.
@@ -329,6 +332,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 > `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
 
+> `rooms.exemptions` is gone (ADR-33).
+
 - **Context:** the domain is one rich model (an area with its rooms, a room with its leases, tab and invoices). The owner wants each command to load only what it needs ("charging room 11 does not need every room"), and the personal fields encrypted.
 - **Chosen:**
   - **Rings (Clean Architecture, ADR-05):** only Infrastructure knows the database: `HousingDbContext` (EF Core, PostgreSQL) lives there. The Application ring references only the domain. It declares its ports, one repository per thing a command starts from and a unit of work that saves, and Infrastructure implements them with LINQ that loads only what the command needs; EF Core links what it loads to the objects already loaded. The ports come with the use cases.
@@ -394,6 +399,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-27 — Charge types: one list for every kind of money
 
+> Exemptions are gone: a discount is a negative charge on the tab (ADR-33).
+
 - **Context:** rent came from the room, electricity and water from the area's fees, and the deposit, the papers and penalties were free text. The owner wants one list of the kinds of money an area takes, so every amount has a kind and "how much did penalties bring in this year" has an exact answer. "Fee" was the wrong word once rent and the deposit are in the list.
 - **Chosen:**
   - **Names:** `ChargeType` is one kind of money in an area's list (rent, electricity, deposit, late penalty); `Charge` is one amount for one room, on its tab or on an invoice. They replace `Fee` and `ChargeItem` (tables `charge_types`, `charges`; folder `Charges/`). Every charge belongs to a type and keeps the type's name.
@@ -458,3 +465,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **A room has no lease list.** A lease points to its room (`Lease.RoomId`); `owner.SignLease` sets it.
   - **Rules 102 and 104 move to the Application ring:** `RoomService.SignLeaseAsync` asks the database for the room's last lease (the one in force, or else the one that ended last) through `IDocumentRepository.FindLastLeaseAsync`, then checks both rules.
   - **The database is the last guard:** a unique index on `leases.room_id` where `ended_on` is null lets a room have only one lease in force.
+
+## ADR-33 — A discount is a charge, not an exemption
+
+- **Context:** a room could be exempted from a charge type by a percentage (`room.Exempt`, `rooms.exemptions`), so an invoice billed internet at 50,000 instead of 100,000 and nothing showed the discount. The owner wants every amount, discounts included, to be a charge, so a discount shows on the invoice and in the totals by type.
+- **Chosen:**
+  - **No exemptions.** `Room.Exempt`, `Room.Exemptions`, `InvoiceService.ExemptAsync` and the `rooms.exemptions` column are removed. Invoices bill every per-room, per-person and metered charge at full price.
+  - **A discount is a negative charge** of the type it lowers, added to the tab like any credit: "Room 1 pays half the internet" is internet 100,000 on the invoice plus a charge of internet −50,000 with a note.
+  - **A discount that repeats is the app's job:** the app adds it to the tab before each invoice it makes for that room; the service keeps no standing discount (ADR-18).

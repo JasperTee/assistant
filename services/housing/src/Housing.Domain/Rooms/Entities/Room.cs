@@ -8,7 +8,6 @@ public sealed class Room
 {
     private readonly List<Tenant> _residents = [];
     private readonly List<Meter> _meters = [];
-    private readonly Dictionary<Guid, decimal> _exemptions = [];
     private readonly Dictionary<Guid, decimal> _prices = [];
     private readonly List<Charge> _charges = [];
     private readonly List<Invoice> _invoices = [];
@@ -40,9 +39,6 @@ public sealed class Room
 
     /// <summary>Every meter of this room, in use or retired, oldest first; at most one in use per metered charge type (ADR-31).</summary>
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
-
-    /// <summary>Exemptions by charge type, in percent: 100 means the room does not pay that charge.</summary>
-    public IReadOnlyDictionary<Guid, decimal> Exemptions => _exemptions.AsReadOnly();
 
     /// <summary>The room's own prices by per-room charge type, such as its rent; other types use the area's price (ADR-27).</summary>
     public IReadOnlyDictionary<Guid, decimal> Prices => _prices.AsReadOnly();
@@ -96,23 +92,6 @@ public sealed class Room
             ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
         oldMeter.Retire(replacedOn, oldFinalValue);
         return AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
-    }
-
-    /// <summary>Exempt this room from a charge type, fully (100) or partly; 0 removes the exemption.</summary>
-    /// <param name="chargeTypeId">The charge type.</param>
-    /// <param name="percent">0 to 100.</param>
-    public void Exempt(Guid chargeTypeId, decimal percent)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(percent);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100m);
-        _area.GetChargeType(chargeTypeId);
-        if (percent == 0m)
-        {
-            _exemptions.Remove(chargeTypeId);
-            return;
-        }
-
-        _exemptions[chargeTypeId] = percent;
     }
 
     /// <summary>Set the room's own price for a per-room charge type, such as its rent; invoices made from now on use it.</summary>
@@ -169,8 +148,6 @@ public sealed class Room
         item.Cancel(reason.Trim());
     }
 
-    internal decimal ExemptionPercent(Guid chargeTypeId) => _exemptions.GetValueOrDefault(chargeTypeId);
-
     /// <summary>
     /// Make a draft invoice for one billing period of this room (ADR-26). The period starts on the area's collection day in the given
     /// month and ends the day before the next one. The draft holds:
@@ -225,10 +202,9 @@ public sealed class Room
         foreach (ChargeType type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson))
         {
             int quantity = type.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
-            decimal payable = (100m - ExemptionPercent(type.Id)) / 100m;
             bool paid = billed.Exists(item =>
                 item.ChargeTypeId == type.Id && item.AddedOn is null && item.StartOn >= periodStart && item.StartOn <= periodEnd);
-            if (paid || quantity == 0 || payable == 0)
+            if (paid || quantity == 0)
             {
                 continue;
             }
@@ -236,7 +212,7 @@ public sealed class Room
             decimal price = _prices.TryGetValue(type.Id, out decimal own) ? own
                 : type.UnitPrice ?? throw new InvoiceException(InvoiceException.PriceMissing, $"{Name} has no price for {type.Name}.");
             items.Add(new Charge(
-                Guid.CreateVersion7(), type.Id, type.Name, quantity * price * days / periodDays * payable,
+                Guid.CreateVersion7(), type.Id, type.Name, quantity * price * days / periodDays,
                 startOn: from, endOn: periodEnd, quantity: quantity, unitPrice: price));
         }
 
@@ -291,7 +267,7 @@ public sealed class Room
             int usage = segments.Sum(segment => segment.Usage);
             decimal unitPrice = type.UnitPrice!.Value;
             items.Add(new Charge(
-                Guid.CreateVersion7(), type.Id, type.Name, usage * unitPrice * (100m - ExemptionPercent(type.Id)) / 100m,
+                Guid.CreateVersion7(), type.Id, type.Name, usage * unitPrice,
                 startOn: segments.Min(segment => segment.From.ReadOn), endOn: segments.Max(segment => segment.To.ReadOn),
                 quantity: usage, unit: type.Unit, unitPrice: unitPrice, meterSegments: segments));
         }
