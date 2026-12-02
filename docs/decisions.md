@@ -39,6 +39,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [33](#adr-33--a-discount-is-a-charge-not-an-exemption) | A discount is a charge, not an exemption | 2026-12-02 |
 | [34](#adr-34--names-in-two-parts) | Names in two parts | 2026-12-02 |
 | [35](#adr-35--a-lease-names-its-owner-and-tenant-and-points-to-its-room) | A lease names its owner and tenant and points to its room | 2026-12-02 |
+| [36](#adr-36--a-lease-sets-the-rooms-rent-and-deposit) | A lease sets the room's rent and deposit | 2026-12-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -385,6 +386,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-26 — Billing periods
 
+> Signing a lease now sets the room's rent and deposit (ADR-36); invoices still read them from the room.
+
 - **Context:** the owner bills the way rooms are let in practice. A tenant pays the deposit, the papers and the rent up to the next collection day when moving in. Bills (electricity, water) are paid at the next collection day, because a new tenant has used nothing yet. A lease is the paper, not the source of the price.
 - **Chosen:**
   - **Periods:** a billing period runs from the area's collection day to the day before it next month (5/12 to 4/1). An invoice is for one room and one period (`room.CreateInvoice(year, month, movedInOn?)`). It holds:
@@ -400,6 +403,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - Rules: 302 is now "a move-in day must be inside the period"; 301 (lease of another room) and 118 (room never let) are gone.
 
 ## ADR-27 — Charge types: one list for every kind of money
+
+> The default types are made by the area itself, and a room's rent and deposit come from its lease (ADR-36).
 
 > Exemptions are gone: a discount is a negative charge on the tab (ADR-33).
 
@@ -490,3 +495,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:**
   - **One word for each role:** the parties written on a lease are `Owner` (party A) and `Tenant` (party B), in code, in columns (`owner_last_name`, `tenant_phone`…) and in docs. "Landlord" and "renter" are not used.
   - **The room is a link, not text:** `Premises` is removed. A lease points to its room with `RoomId`, set when it is signed; the room's name and the area's address come from the room.
+
+## ADR-36 — A lease sets the room's rent and deposit
+
+- **Context:** the rent on a lease and the room's rent were two numbers that could differ: the owner set the room's price by hand, and the lease only recorded what the paper said. The owner wants what is signed to be what is billed, and a new lease to be the only way to change the rent or the deposit.
+- **Chosen:**
+  - **Every area knows its rent and deposit types.** The area makes its default types itself when it is created ("Rent" per room, "Deposit", "Paperwork" and "Late payment" manual) and keeps the ids of the first two (`Area.RentTypeId`, `Area.DepositTypeId`; columns `rent_type_id`, `deposit_type_id`).
+  - **Signing sets both:** `owner.SignLease` puts the lease's `MonthlyRent` and `Deposit` into the room's own prices for those two types. A renewal is a new lease, so it replaces them; when a lease ends, the room keeps them until the next one.
+  - **No hand-set rent or deposit:** `room.SetPrice` refuses the rent and deposit types (rule 119). It still sets a room's own price for other per-room types (internet) and now also a room's own default for manual types.
+  - **A manual charge without an amount** takes the room's own amount first, then the type's price: adding the deposit with no amount bills the lease's deposit; nothing at all is rule 318.
+  - Rule 319 now reads "only a per-room or manual charge type can have a room's own price".

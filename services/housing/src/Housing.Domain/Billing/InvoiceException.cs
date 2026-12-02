@@ -18,7 +18,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError PriceNeeded = new HousingError(316, "A metered or per-person charge type needs a price.");
     public static readonly HousingError PriceMissing = new HousingError(317, "A per-room charge needs the room's own price or a price for the whole area.");
     public static readonly HousingError AmountNeeded = new HousingError(318, "This charge type has no set price, so the amount must be given.");
-    public static readonly HousingError PriceNotPerRoom = new HousingError(319, "Only a per-room charge type can have a room's own price.");
+    public static readonly HousingError PriceNotPerRoom = new HousingError(319, "Only a per-room or manual charge type can have a room's own price.");
 
     public static readonly HousingError MeterNotFound = new HousingError(321, "The meter does not belong to this room.");
     public static readonly HousingError MeterRetired = new HousingError(322, "A retired meter takes no more readings.");

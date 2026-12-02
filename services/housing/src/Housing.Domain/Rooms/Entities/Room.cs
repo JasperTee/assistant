@@ -55,6 +55,13 @@ public sealed class Room
 
     internal void AddResident(Tenant tenant) => _residents.Add(tenant);
 
+    // a signed lease gives the room its rent and its deposit (ADR-36)
+    internal void TakePricesFrom(Lease lease)
+    {
+        _prices[_area.RentTypeId] = lease.MonthlyRent;
+        _prices[_area.DepositTypeId] = lease.Deposit;
+    }
+
     internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
 
     /// <summary>Install a meter in this room for a metered charge type of its area, such as electricity or water (ADR-31).</summary>
@@ -94,15 +101,23 @@ public sealed class Room
         return AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
     }
 
-    /// <summary>Set the room's own price for a per-room charge type, such as its rent; invoices made from now on use it.</summary>
-    /// <param name="chargeTypeId">A per-room charge type of the area.</param>
-    /// <param name="price">The price for one period.</param>
+    /// <summary>
+    /// Set the room's own price for a per-room charge type, such as its internet, or its own default for a manual one; invoices and
+    /// charges made from now on use it. The rent and the deposit come only from the room's lease (ADR-36).
+    /// </summary>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the area, other than its rent and deposit.</param>
+    /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     public void SetPrice(Guid chargeTypeId, decimal price)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(price);
-        if (_area.GetChargeType(chargeTypeId).Method != ChargeMethod.PerRoom)
+        if (_area.GetChargeType(chargeTypeId).Method is not (ChargeMethod.PerRoom or ChargeMethod.Manual))
         {
             throw new InvoiceException(InvoiceException.PriceNotPerRoom);
+        }
+
+        if (chargeTypeId == _area.RentTypeId || chargeTypeId == _area.DepositTypeId)
+        {
+            throw new RoomException(RoomException.PriceFromLease);
         }
 
         _prices[chargeTypeId] = price;
@@ -113,14 +128,15 @@ public sealed class Room
     /// the next invoice made for the room (ADR-26, ADR-27).
     /// </summary>
     /// <param name="chargeTypeId">The kind of money, one of the area's charge types.</param>
-    /// <param name="amount">The amount, negative for a credit; null to use the type's price.</param>
+    /// <param name="amount">The amount, negative for a credit; null to use the room's own amount for the type (the deposit on its lease), else the type's price.</param>
     /// <param name="addedOn">The day the owner added it.</param>
     /// <param name="note">A note printed on the invoice, such as "3 days late".</param>
     /// <returns>The charge on the tab.</returns>
     public Charge AddCharge(Guid chargeTypeId, decimal? amount, DateOnly addedOn, string? note = null)
     {
         ChargeType type = _area.GetChargeType(chargeTypeId);
-        decimal value = amount ?? type.UnitPrice ?? throw new InvoiceException(InvoiceException.AmountNeeded);
+        decimal? price = _prices.TryGetValue(type.Id, out decimal own) ? own : type.UnitPrice;
+        decimal value = amount ?? price ?? throw new InvoiceException(InvoiceException.AmountNeeded);
         if (value == 0)
         {
             throw new ArgumentOutOfRangeException(nameof(amount), amount, "An amount of 0 adds nothing.");

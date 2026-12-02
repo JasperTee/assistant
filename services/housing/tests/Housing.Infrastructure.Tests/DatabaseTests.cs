@@ -20,13 +20,10 @@ public class DatabaseTests(PostgresFixture postgres)
     {
         Person owner = new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
         Area area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
-        ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
-        ChargeType penalty = area.AddChargeType("Late payment", ChargeMethod.Manual, unitPrice: null);
+        ChargeType deposit = area.ChargeTypes.Single(type => type.Id == area.DepositTypeId);
+        ChargeType penalty = area.ChargeTypes.Single(type => type.Name == "Late payment");
         Room room = area.AddRoom("Room 1");
         Room neighbour = area.AddRoom("Room 2");
-        room.SetPrice(rent.Id, 3_000_000m);
-        neighbour.SetPrice(rent.Id, 3_000_000m);
         ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
         area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
@@ -90,6 +87,11 @@ public class DatabaseTests(PostgresFixture postgres)
         await using HousingDbContext db = postgres.NewDb();
         Room room = await LoadForInvoiceAsync(db, saved.RoomId);
 
+        Area area = await db.Areas.SingleAsync(item => item.Id == saved.AreaId);
+        // loading an area does not add the default charge types again: four defaults, electricity and trash
+        Assert.Equal(6, area.ChargeTypes.Count);
+        Assert.Equal("Rent", area.ChargeTypes.Single(type => type.Id == area.RentTypeId).Name);
+        Assert.Equal("Deposit", area.ChargeTypes.Single(type => type.Id == area.DepositTypeId).Name);
         Document lease = await db.Documents.OfType<Lease>().SingleAsync(item => item.RoomId == saved.RoomId);
         Assert.Equal(("Tenant", "A"), (((Lease)lease).Tenant.LastName, ((Lease)lease).Tenant.FirstName));
         Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Tenant.BirthDate);
@@ -98,7 +100,7 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Equal(3, room.Meters[0].Readings.Count);
         Assert.Equal("Late payment", Assert.Single(room.Tab).Name);
         Assert.Equal(3_510_000m, room.Owed);           // half a period of rent (1,500,000) and trash (10,000) + deposit - 1,000,000 paid
-        Assert.Equal(3_000_000m, room.Prices.Values.Single());
+        Assert.Equal([3_000_000m, 3_000_000m], room.Prices.Values);   // the rent and the deposit from the lease
         Invoice draft = room.Invoices.Single(invoice => invoice.Id == saved.DraftId);
         Assert.Equal(saved.DraftTotal, draft.Total);
         Charge electricity = draft.Items.Single(item => item.Unit == "kWh");
@@ -172,7 +174,7 @@ public class DatabaseTests(PostgresFixture postgres)
         Saved saved = await SaveAMonthAsync();
 
         await using HousingDbContext db = postgres.NewDb();
-        Room room = await db.Rooms.SingleAsync(item => item.Id == saved.RoomId);
+        Room room = await db.Rooms.Include("_area.ChargeTypes").SingleAsync(item => item.Id == saved.RoomId);
         Person owner = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.OwnerId);
         Person tenant = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.TenantId);
         Document second = new Lease(Guid.CreateVersion7(), "L-002", Nov1,

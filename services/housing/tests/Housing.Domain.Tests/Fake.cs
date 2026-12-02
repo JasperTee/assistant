@@ -11,15 +11,13 @@ internal static class Fake
 
     public static ContactDetail Contact(string phone = "0900000000") => new(Guid.CreateVersion7(), ContactKind.Phone, phone);
 
-    // a room with its own rent, through the area's per-room "Rent" charge type, and a manual "Deposit" type
+    // a room let from 1/11/2026 with this rent and a deposit of 3,000,000; the lease sets both on the room
     public static (Room Room, ChargeType Rent, ChargeType Deposit) RentedRoom(decimal rent = 3_000_000m)
     {
         Area area = Area();
-        ChargeType rentType = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
-        ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
         Room room = area.AddRoom("Room 1");
-        room.SetPrice(rentType.Id, rent);
-        return (room, rentType, deposit);
+        Sign(room, new DateOnly(2026, 11, 1), rent: rent);
+        return (room, area.ChargeTypes.Single(type => type.Id == area.RentTypeId), area.ChargeTypes.Single(type => type.Id == area.DepositTypeId));
     }
 
     public static Owner Owner() => new(Guid.CreateVersion7(), "Owner", "A", Contact("0900000001"));

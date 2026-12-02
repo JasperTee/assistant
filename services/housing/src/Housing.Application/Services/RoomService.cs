@@ -17,18 +17,9 @@ public sealed class RoomService(
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
-    // the charge types every new area starts with (ADR-27); the app shows the names in the owner's language
-    private static readonly (string Name, ChargeMethod Method)[] DefaultChargeTypes =
-    [
-        ("Rent", ChargeMethod.PerRoom),
-        ("Deposit", ChargeMethod.Manual),
-        ("Paperwork", ChargeMethod.Manual),
-        ("Late payment", ChargeMethod.Manual),
-    ];
-
     /// <summary>
-    /// Add an area for an owner; its name must be new among the owner's areas. It starts with the default charge types: rent (per room,
-    /// each room sets its price), deposit, papers and late penalty (manual, no price yet).
+    /// Add an area for an owner; its name must be new among the owner's areas. It starts with the default charge types (ADR-36): rent (per room,
+    /// its price comes from the room's lease), deposit (manual, from the lease), paperwork and late payment (manual, no price yet).
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="name">The name, such as "Riverside 1".</param>
@@ -48,11 +39,6 @@ public sealed class RoomService(
         }
 
         Area area = new Area(Guid.CreateVersion7(), ownerId, name, address, collectionDay, dueDays);
-        foreach ((string? typeName, ChargeMethod method) in DefaultChargeTypes)
-        {
-            area.AddChargeType(typeName, method, unitPrice: null);
-        }
-
         areas.Add(area);
         await SaveAsync(ownerId, area.Id, cancellationToken);
         return area;
@@ -78,11 +64,11 @@ public sealed class RoomService(
         return room;
     }
 
-    /// <summary>Set one of the owner's rooms' own price for a per-room charge type, such as its rent; invoices made from now on use it.</summary>
+    /// <summary>Set one of the owner's rooms' own price for a per-room or manual charge type, such as its internet; the rent and the deposit come from its lease.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
-    /// <param name="chargeTypeId">A per-room charge type of the room's area.</param>
-    /// <param name="price">The price for one period.</param>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the room's area, other than its rent and deposit.</param>
+    /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>A task that completes when the price is saved.</returns>
     public async Task SetRoomPriceAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, decimal price, CancellationToken cancellationToken)
