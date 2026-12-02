@@ -15,16 +15,16 @@ public class InvoiceTests
         public Setup()
         {
             Area = Fake.Area();
-            Rent = Area.ChargeTypes.Single(type => type.Id == Area.RentTypeId);
+            Rent = Fake.Type(Area, "Rent");
             Electricity = Area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
             Water = Area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
             Internet = Area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
-            Deposit = Area.ChargeTypes.Single(type => type.Id == Area.DepositTypeId);
+            Deposit = Fake.Type(Area, "Deposit");
             Papers = Area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
             Penalty = Area.ChargeTypes.Single(type => type.Name == "Late payment");
             Repair = Area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
             Room = Area.AddRoom("Room 1");
-            Fake.Sign(Room, new DateOnly(2026, 11, 20), rent: RentPrice);
+            Fake.Sign(Area, Room, new DateOnly(2026, 11, 20), rent: RentPrice);
             Meter = Room.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
         }
 

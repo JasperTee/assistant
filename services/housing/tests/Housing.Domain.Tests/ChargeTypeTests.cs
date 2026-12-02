@@ -63,13 +63,12 @@ public class ChargeTypeTests
     }
 
     [Fact]
-    public void NewArea_StartsWithTheDefaultTypes_RentAndDepositKnown()
+    public void NewArea_StartsWithTheDefaultTypes()
     {
         Area area = NewArea();
 
         Assert.Equal(["Rent", "Deposit", "Paperwork", "Late payment"], area.ChargeTypes.Select(type => type.Name));
-        Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes.Single(type => type.Id == area.RentTypeId).Method);
-        Assert.Equal(ChargeMethod.Manual, area.ChargeTypes.Single(type => type.Id == area.DepositTypeId).Method);
+        Assert.Equal([ChargeMethod.PerRoom, ChargeMethod.Manual, ChargeMethod.Manual, ChargeMethod.Manual], area.ChargeTypes.Select(type => type.Method));
         Assert.All(area.ChargeTypes, type => Assert.Null(type.UnitPrice));
     }
 
@@ -84,16 +83,6 @@ public class ChargeTypeTests
 
         Assert.Equal(150_000m, room.AddCharge(repair.Id, amount: null, new DateOnly(2026, 11, 20)).Amount);
         Assert.Equal(100_000m, area.AddRoom("Room 2").AddCharge(repair.Id, amount: null, new DateOnly(2026, 11, 20)).Amount);
-    }
-
-    [Fact]
-    public void SetPrice_RentOrDeposit_ThrowsBecauseTheLeaseSetsThem()
-    {
-        Area area = NewArea();
-        Room room = area.AddRoom("Room 1");
-
-        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(area.RentTypeId, 3_200_000m));
-        Expect.Rule<RoomException>(RoomException.PriceFromLease, () => room.SetPrice(area.DepositTypeId, 3_200_000m));
     }
 
     [Fact]

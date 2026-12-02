@@ -17,8 +17,9 @@ public class AreaTests
     [Fact]
     public void MoveIn_LeaseHolderNeedNotLiveThere_ResidentsAreSeparate()
     {
-        Room room = Fake.Area().AddRoom("Room 1");
-        Fake.Sign(room, new DateOnly(2026, 1, 1));
+        Area area = Fake.Area();
+        Room room = area.AddRoom("Room 1");
+        Fake.Sign(area, room, new DateOnly(2026, 1, 1));
         Person worker = Fake.Tenant("Worker 1", withPhone: false);
 
         ((Tenant)worker).MoveIn(room);

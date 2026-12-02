@@ -501,6 +501,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-36 — A lease sets the room's rent and deposit
 
+> The area no longer keeps `RentTypeId` and `DepositTypeId`: the caller names the two types when signing, and `room.SetPrice` takes any per-room or manual type again; rule 119 is gone (ADR-38).
+
 - **Context:** the rent on a lease and the room's rent were two numbers that could differ: the owner set the room's price by hand, and the lease only recorded what the paper said. The owner wants what is signed to be what is billed, and a new lease to be the only way to change the rent or the deposit.
 - **Chosen:**
   - **Every area knows its rent and deposit types.** The area makes its default types itself when it is created ("Rent" per room, "Deposit", "Paperwork" and "Late payment" manual) and keeps the ids of the first two (`Area.RentTypeId`, `Area.DepositTypeId`; columns `rent_type_id`, `deposit_type_id`).
@@ -518,3 +520,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Its meters go with it:** the room's meters and their readings are deleted. Invoices keep the readings they billed in their meter segments.
   - **A removed room takes nothing new** (rule 121): no lease, resident, meter, price, charge or invoice. Paying its invoices, writing notes on them and cancelling a charge still work.
   - The room's name stays taken in its area.
+
+## ADR-38 — Signing names the rent and deposit types
+
+- **Context:** ADR-36 made every area keep the ids of its "Rent" and "Deposit" types (`Area.RentTypeId`, `Area.DepositTypeId`) so signing a lease knew where to put the rent and the deposit. The owner finds the two extra fields pointless: the types already exist in the area's list, and every charge type should be removable like anything else.
+- **Chosen:**
+  - **No remembered types:** `Area.RentTypeId`, `Area.DepositTypeId` and the columns `rent_type_id`, `deposit_type_id` are removed. A new area still starts with "Rent" (per room), "Deposit", "Paperwork" and "Late payment" (manual).
+  - **The caller names them:** `owner.SignLease(room, tenants, lease, rentTypeId, depositTypeId)` (`RoomService.SignLeaseAsync`) sets the room's own price for the first to the lease's `MonthlyRent` and for the second to its `Deposit`, through `room.SetPrice`. The app passes the area's "Rent" and "Deposit" types.
+  - **`room.SetPrice` takes any per-room or manual type again;** rule 119 (no hand-set rent or deposit) is gone and its number is not reused. The rent is still per room: invoices bill it every period, and the deposit stays a manual charge the owner adds to the tab.

@@ -100,7 +100,7 @@ public class ServiceTests
         _documents.FindLastLeaseAsync(room.Id, None).Returns(Lease(new DateOnly(2026, 1, 1)));
 
         await Expect.RuleAsync<RoomException>(RoomException.RoomAlreadyLet,
-            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), Guid.CreateVersion7(), Guid.CreateVersion7(), None));
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
@@ -115,7 +115,7 @@ public class ServiceTests
         _documents.FindLastLeaseAsync(room.Id, None).Returns((Lease)last);
 
         await Expect.RuleAsync<RoomException>(RoomException.LeaseStartsBeforeLastEnded,
-            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), Guid.CreateVersion7(), Guid.CreateVersion7(), None));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class ServiceTests
         Room room = area.AddRoom("Room 1");
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
-        Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
+        Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)), area.ChargeTypes[0].Id, area.ChargeTypes[1].Id);
         Invoice draft = room.CreateInvoice(2026, 11);
         _invoices.FindAsync(OwnerId, draft.Id, None).Returns(draft);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(2);
