@@ -42,6 +42,37 @@ public sealed class PersonService(
         return (Tenant)tenant;
     }
 
+    /// <summary>Remove an owner who has no area and no tenant, with their contact details (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the owner is deleted.</returns>
+    public async Task RemoveOwnerAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        Person owner = await people.FindAsync(ownerId, ownerId, cancellationToken) as Owner ?? throw new PersonException(PersonException.PersonNotFound);
+        if (await people.HasAreasOrTenantsAsync(ownerId, cancellationToken))
+        {
+            throw new PersonException(PersonException.OwnerHasData);
+        }
+
+        Forget(owner, ((Owner)owner).Remove());
+        await SaveAsync(ownerId, ownerId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Remove one of the owner's tenants who lives in no room and is on no lease in force, with their ID card, registration and contact
+    /// details; the leases they signed stay with the owner (ADR-39).
+    /// </summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the tenant is deleted.</returns>
+    public async Task RemoveTenantAsync(Guid ownerId, Guid tenantId, CancellationToken cancellationToken)
+    {
+        Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        Forget(tenant, ((Tenant)tenant).Remove());
+        await SaveAsync(ownerId, tenantId, cancellationToken);
+    }
+
     /// <summary>Change the name of the owner or of one of their tenants; the papers they keep still show the name printed on them.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="personId">The owner's own id, or one of their tenants.</param>
@@ -75,6 +106,28 @@ public sealed class PersonService(
         await SaveAsync(ownerId, document.Id, cancellationToken);
     }
 
+    /// <summary>
+    /// Remove a document for everyone who keeps it, with its files; the app deletes the stored copies. A lease in force cannot be
+    /// removed, nor the last phone number of the owner or of a tenant on a lease in force (ADR-39).
+    /// </summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="documentId">The document.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the document is deleted.</returns>
+    public async Task RemoveDocumentAsync(Guid ownerId, Guid documentId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Person> holders = await people.FindHoldersAsync(ownerId, documentId, cancellationToken);
+        Document document = holders.SelectMany(holder => holder.Documents).FirstOrDefault(document => document.Id == documentId)
+            ?? throw new PersonException(PersonException.DocumentNotFound);
+        foreach (Person holder in holders)
+        {
+            holder.RemoveDocument(document);
+        }
+
+        documents.Remove(document);
+        await SaveAsync(ownerId, documentId, cancellationToken);
+    }
+
     /// <summary>Replace the value of a contact detail, keeping its kind; it must fit the kind (ADR-28).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="contactId">The contact detail.</param>
@@ -100,6 +153,19 @@ public sealed class PersonService(
         Document document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
         document.AddFile(file);
         await SaveAsync(ownerId, document.Id, cancellationToken);
+    }
+
+    /// <summary>Remove a file from a document; the app deletes its stored copies (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="documentId">The document.</param>
+    /// <param name="fileId">The file.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveFileAsync(Guid ownerId, Guid documentId, Guid fileId, CancellationToken cancellationToken)
+    {
+        Document document = await FindDocumentAsync(ownerId, documentId, cancellationToken);
+        document.RemoveFile(fileId);
+        await SaveAsync(ownerId, fileId, cancellationToken);
     }
 
     /// <summary>Record another copy of a document's file, such as a backup or a cloud copy.</summary>
@@ -128,6 +194,17 @@ public sealed class PersonService(
         DocumentFile file = await FindFileAsync(ownerId, documentId, fileId, cancellationToken);
         file.RemoveLocation(path);
         await SaveAsync(ownerId, file.Id, cancellationToken);
+    }
+
+    // delete the person and the documents that went with them
+    private void Forget(Person person, IReadOnlyList<Document> theirs)
+    {
+        foreach (Document document in theirs)
+        {
+            documents.Remove(document);
+        }
+
+        people.Remove(person);
     }
 
     private async Task<Document> FindDocumentAsync(Guid ownerId, Guid documentId, CancellationToken cancellationToken) =>

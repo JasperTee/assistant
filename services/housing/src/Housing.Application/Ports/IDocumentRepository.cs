@@ -17,4 +17,8 @@ public interface IDocumentRepository
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The lease, or null if the room has never been let.</returns>
     Task<Lease?> FindLastLeaseAsync(Guid roomId, CancellationToken cancellationToken);
+
+    /// <summary>Delete a document nobody keeps any more, with its files; it is deleted at the next save.</summary>
+    /// <param name="document">The document.</param>
+    void Remove(Document document);
 }

@@ -112,6 +112,97 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task RemoveBillingMistakes_ThroughTheUseCases_DeletesTheRowsKeepsIssuedCharges()
+    {
+        Month m = await SetUpAsync();
+        ChargeType repair = await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, m.AreaId, "Repair", ChargeMethod.Manual, null, null, None));
+        Charge fix = await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, m.RoomId, repair.Id, 50_000m, MoveInDay, null, None));
+        Invoice november = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, november.Id, MoveInDay, None));
+        Payment wrong = await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Id, 1_000_000m, MoveInDay, None));
+
+        await RunAsync(u => u.Invoices.RemovePaymentAsync(m.OwnerId, november.Id, wrong.Id, None));
+        await RunAsync(u => u.Invoices.RemoveChargeTypeAsync(m.OwnerId, repair.Id, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 12, 4), 1_900, None));
+        await RunAsync(u => u.Invoices.RemoveLastReadingAsync(m.OwnerId, m.MeterId, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, m.MeterId, new DateOnly(2026, 12, 4), 190, None));
+        Invoice december = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, m.RoomId, 2026, 12, null, None));
+        await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, december.Id, None));
+        ChargeType water = await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, m.AreaId, "Water", ChargeMethod.Metered, 15_000m, "m3", None));
+        Meter mistake = await RunAsync(u => u.Invoices.AddMeterAsync(m.OwnerId, m.NeighbourId, water.Id, Nov1, 0, None));
+        await RunAsync(u => u.Invoices.RemoveMeterAsync(m.OwnerId, mistake.Id, None));
+        await RunAsync(u => u.Rooms.RemoveRoomPriceAsync(m.OwnerId, m.RoomId, m.DepositTypeId, None));
+
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Empty((await check.Invoices.SingleAsync(invoice => invoice.Id == november.Id)).Payments);
+        Assert.False(await check.ChargeTypes.AnyAsync(type => type.Id == repair.Id));
+        Charge issued = await check.Charges.SingleAsync(item => item.Id == fix.Id);
+        Assert.Equal(("Repair", ChargeStatus.Issued), (issued.Name, issued.Status));
+        Assert.Equal([100, 110, 190], (await check.Meters.SingleAsync(meter => meter.Id == m.MeterId)).Readings.Select(reading => reading.Value));
+        Assert.False(await check.Invoices.AnyAsync(invoice => invoice.Id == december.Id));
+        Assert.False(await check.Meters.AnyAsync(meter => meter.Id == mistake.Id));
+        Room room = await check.Rooms.Include("_area.ChargeTypes").SingleAsync(item => item.Id == m.RoomId);
+        Assert.Equal([3_000_000m], room.Prices.Values);
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeInUse,
+            () => RunAsync(u => u.Invoices.RemoveChargeTypeAsync(m.OwnerId, room.Meters[0].ChargeTypeId, None)));
+    }
+
+    [Fact]
+    public async Task RemovePeopleAndPapers_ThroughTheUseCases_OnlyWhenNothingDependsOnThem()
+    {
+        Month m = await SetUpAsync();
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant", "A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
+            "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
+        DocumentFile scan = new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
+            new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero)));
+        card.AddFile(scan);
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, m.TenantId, card, None));
+
+        await RunAsync(u => u.People.RemoveFileAsync(m.OwnerId, card.Id, scan.Id, None));
+        await RunAsync(u => u.People.RemoveDocumentAsync(m.OwnerId, card.Id, None));
+        await Expect.RuleAsync<PersonException>(PersonException.TenantLivesInRoom, () => RunAsync(u => u.People.RemoveTenantAsync(m.OwnerId, m.TenantId, None)));
+        await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
+        await Expect.RuleAsync<PersonException>(PersonException.TenantOnLeaseInForce, () => RunAsync(u => u.People.RemoveTenantAsync(m.OwnerId, m.TenantId, None)));
+        await Expect.RuleAsync<RoomException>(RoomException.LeaseInForce, () => RunAsync(u => u.People.RemoveDocumentAsync(m.OwnerId, m.LeaseId, None)));
+        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, new DateOnly(2026, 12, 4), "The tenant moved out", None));
+        await RunAsync(u => u.People.RemoveTenantAsync(m.OwnerId, m.TenantId, None));
+
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.False(await check.Set<DocumentFile>().AnyAsync(file => file.Id == scan.Id));
+        Assert.False(await check.Documents.AnyAsync(document => document.Id == card.Id));
+        Assert.False(await check.People.AnyAsync(person => person.Id == m.TenantId));
+        Person owner = await check.People.Include(person => person.Documents).SingleAsync(person => person.Id == m.OwnerId);
+        Assert.Contains(owner.Documents, document => document.Id == m.LeaseId);
+
+        await RunAsync(u => u.People.RemoveDocumentAsync(m.OwnerId, m.LeaseId, None));
+        Assert.False(await check.Documents.AnyAsync(document => document.Id == m.LeaseId));
+        await Expect.RuleAsync<PersonException>(PersonException.OwnerHasData, () => RunAsync(u => u.People.RemoveOwnerAsync(m.OwnerId, None)));
+        await Expect.RuleAsync<RoomException>(RoomException.AreaHasRoomsInUse, () => RunAsync(u => u.Rooms.RemoveAreaAsync(m.OwnerId, m.AreaId, Nov1, None)));
+    }
+
+    [Fact]
+    public async Task RemoveOwner_NothingLeft_DeletesThemAndTheirPhone()
+    {
+        Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "C", "0900000003", None));
+        Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 9", "9 Test Street", 5, 7, None));
+        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 1", None));
+        await RunAsync(u => u.Rooms.RemoveRoomAsync(owner.Id, room.Id, Nov1, None));
+        await RunAsync(u => u.Rooms.RemoveAreaAsync(owner.Id, area.Id, Nov1, None));
+        Guid phoneId = owner.Documents[0].Id;
+
+        await Expect.RuleAsync<PersonException>(PersonException.OwnerHasData, () => RunAsync(u => u.People.RemoveOwnerAsync(owner.Id, None)));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Equal(Nov1, (await check.Areas.SingleAsync(item => item.Id == area.Id)).RemovedOn);
+
+        Person alone = await RunAsync(u => u.People.AddOwnerAsync("Owner", "D", "0900000004", None));
+        Guid alonePhoneId = alone.Documents[0].Id;
+        await RunAsync(u => u.People.RemoveOwnerAsync(alone.Id, None));
+        Assert.False(await check.People.AnyAsync(person => person.Id == alone.Id));
+        Assert.False(await check.Documents.AnyAsync(document => document.Id == alonePhoneId));
+        Assert.True(await check.Documents.AnyAsync(document => document.Id == phoneId));
+    }
+
+    [Fact]
     public async Task AnotherOwner_CannotSeeTheRoomTheTenantOrTheLease()
     {
         Month m = await SetUpAsync();

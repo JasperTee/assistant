@@ -528,3 +528,27 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **No remembered types:** `Area.RentTypeId`, `Area.DepositTypeId` and the columns `rent_type_id`, `deposit_type_id` are removed. A new area still starts with "Rent" (per room), "Deposit", "Paperwork" and "Late payment" (manual).
   - **The caller names them:** `owner.SignLease(room, tenants, lease, rentTypeId, depositTypeId)` (`RoomService.SignLeaseAsync`) sets the room's own price for the first to the lease's `MonthlyRent` and for the second to its `Deposit`, through `room.SetPrice`. The app passes the area's "Rent" and "Deposit" types.
   - **`room.SetPrice` takes any per-room or manual type again;** rule 119 (no hand-set rent or deposit) is gone and its number is not reused. The rent is still per room: invoices bill it every period, and the deposit stays a manual charge the owner adds to the tab.
+
+## ADR-39 — Whatever is added can be removed
+
+- **Context:** most things could be added but not taken away: a document typed wrong, a meter installed on the wrong room, a reading of 1,900 instead of 190, a payment recorded twice, a charge type no longer used. The owner wants every model to have its removal, with rules that block it only when something still depends on it.
+- **Chosen:** one removal per addition, each a use case with one audit line. Rows are deleted, except areas and rooms, which keep their invoices and are only taken out of use.
+
+  | Added with | Removed with | Refused when |
+  | --- | --- | --- |
+  | `AddAreaAsync` | `area.Remove(removedOn)`: sets `RemovedOn` (`areas.removed_on`); takes no new room or charge type (123); the name stays taken | a room of it is not removed (122) |
+  | `area.AddChargeType` | `area.RemoveChargeType(id)`: the row is deleted, the defaults included | a meter measures it, or a charge of it is on a tab or a draft (314) |
+  | `room.SetPrice` | `room.RemovePrice(typeId)`: the area's price applies again | — |
+  | `room.AddMeter` | `room.RemoveMeter(id)`: deleted with its readings | its usage is on a draft or an issued invoice (327): replace it instead |
+  | `meter.Record` | `room.RemoveLastReading(meterId)` | the meter is retired, it is the install reading, or the reading is on a draft or an issued invoice (328) |
+  | `room.CreateInvoice` | `room.RemoveDraft(id)`: the owner's charges go back to the tab | the invoice is issued or voided (303): void it instead |
+  | `invoice.Pay` | `invoice.RemovePayment(id)` | no such payment (309) |
+  | `person.AddDocument`, `owner.SignLease` | `person.RemoveDocument(document)`; the use case removes it for every holder and deletes it with its files | a lease in force (110); the last phone of the owner (201) or of a tenant on a lease in force (111) |
+  | `document.AddFile` | `document.RemoveFile(id)`; the app deletes the stored copies | no such file (215) |
+  | `AddTenantAsync` | `tenant.Remove()`: deleted with their ID card, registration and contacts; their leases stay with the owner | they live in a room (204) or are on a lease in force (205) |
+  | `AddOwnerAsync` | `owner.Remove()`: deleted with their contacts | they have an area or a tenant (206) |
+
+  - **A charge keeps its type's id and name** after the type is removed: `charges.charge_type_id` has no foreign key any more. A room's own price for a removed type stays stored but is not shown or used.
+  - **Checks that need every room** (charge type in use, rooms still in use, an owner's areas and tenants) are made by the Application ring in the database, like name uniqueness; the domain repeats them on what it has loaded.
+  - **A charge is cancelled, not deleted** (ADR-21), and a resident moves out; both already existed. A lease is ended before it can be removed.
+  - Rule 303 now reads "only a draft invoice can be issued or removed".

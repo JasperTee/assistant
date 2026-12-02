@@ -12,6 +12,10 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         db.Rooms.AnyAsync(room => EF.Property<Guid>(room, "AreaId") == areaId && room.Name == name, cancellationToken);
 
     /// <inheritdoc/>
+    public Task<bool> AnyInUseAsync(Guid areaId, CancellationToken cancellationToken) =>
+        db.Rooms.AnyAsync(room => EF.Property<Guid>(room, "AreaId") == areaId && room.RemovedOn == null, cancellationToken);
+
+    /// <inheritdoc/>
     public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
         WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
 

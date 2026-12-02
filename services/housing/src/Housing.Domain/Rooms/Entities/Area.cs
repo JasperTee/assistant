@@ -77,6 +77,26 @@ public sealed class Area
     /// <summary>The rooms a command loaded (not always all of them), in the order they were added.</summary>
     public IReadOnlyList<Room> Rooms => _rooms.AsReadOnly();
 
+    /// <summary>The day the area was taken out of use, or null while it is in use (ADR-39).</summary>
+    public DateOnly? RemovedOn { get; private set; }
+
+    /// <summary>
+    /// Take the area out of use once every room in it is removed; the area holds only the rooms a command loaded, so the Application
+    /// ring checks the others in the database (<see cref="RoomException.AreaHasRoomsInUse"/>). Its rooms, invoices and charge types
+    /// are kept; a removed area takes no new room or charge type, and its name stays taken (ADR-39).
+    /// </summary>
+    /// <param name="removedOn">The day it was taken out of use.</param>
+    public void Remove(DateOnly removedOn)
+    {
+        EnsureInUse();
+        if (_rooms.Exists(room => room.RemovedOn is null))
+        {
+            throw new RoomException(RoomException.AreaHasRoomsInUse);
+        }
+
+        RemovedOn = removedOn;
+    }
+
     /// <summary>
     /// Add a room. Its name must be new in this area (case does not matter); the area holds only the rooms a command loaded, so the
     /// Application ring checks the name in the database (<see cref="RoomException.DuplicateRoomName"/>).
@@ -86,6 +106,7 @@ public sealed class Area
     public Room AddRoom(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        EnsureInUse();
         Room room = new Room(this, Guid.CreateVersion7(), name);
         _rooms.Add(room);
         return room;
@@ -100,6 +121,7 @@ public sealed class Area
     public ChargeType AddChargeType(string name, ChargeMethod method, decimal? unitPrice, string? unit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        EnsureInUse();
         if (_chargeTypes.Exists(item => string.Equals(item.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvoiceException(InvoiceException.DuplicateChargeType);
@@ -108,6 +130,31 @@ public sealed class Area
         ChargeType item = new ChargeType(Guid.CreateVersion7(), name, method, unitPrice, unit);
         _chargeTypes.Add(item);
         return item;
+    }
+
+    /// <summary>
+    /// Remove a kind of money the area no longer takes, the defaults included. No meter may measure it and no charge of it may wait on
+    /// a tab or a draft; the area holds only the rooms a command loaded, so the Application ring checks the others in the database.
+    /// Issued and cancelled charges keep its name and id; rooms' own prices for it are no longer used (ADR-39).
+    /// </summary>
+    /// <param name="chargeTypeId">The charge type.</param>
+    public void RemoveChargeType(Guid chargeTypeId)
+    {
+        ChargeType type = GetChargeType(chargeTypeId);
+        if (_rooms.Exists(room => room.Uses(type.Id)))
+        {
+            throw new InvoiceException(InvoiceException.ChargeTypeInUse, $"{type.Name} is still used by a meter or a charge waiting to be issued.");
+        }
+
+        _chargeTypes.Remove(type);
+    }
+
+    private void EnsureInUse()
+    {
+        if (RemovedOn is not null)
+        {
+            throw new RoomException(RoomException.AreaRemoved, $"{Name} was removed on {RemovedOn}.");
+        }
     }
 
     internal ChargeType GetChargeType(Guid chargeTypeId) =>

@@ -29,6 +29,26 @@ public sealed class Tenant : Person
         RoomId = room.Id;
     }
 
+    /// <summary>
+    /// Remove a tenant added by mistake or no longer needed (ADR-39): they may not live in a room or be on a lease in force. Their
+    /// ID card, registration and contact details go with them; the leases they signed stay with the owner.
+    /// </summary>
+    /// <returns>The documents that go with them.</returns>
+    public IReadOnlyList<Document> Remove()
+    {
+        if (RoomId is not null)
+        {
+            throw new PersonException(PersonException.TenantLivesInRoom);
+        }
+
+        if (Documents.OfType<Lease>().Any(lease => lease.IsActive))
+        {
+            throw new PersonException(PersonException.TenantOnLeaseInForce);
+        }
+
+        return LetGoOfDocuments();
+    }
+
     /// <summary>Stop living in the room.</summary>
     /// <param name="room">The room this person lives in.</param>
     public void MoveOut(Room room)

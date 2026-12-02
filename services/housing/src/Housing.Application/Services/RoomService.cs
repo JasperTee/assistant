@@ -44,6 +44,24 @@ public sealed class RoomService(
         return area;
     }
 
+    /// <summary>Take one of the owner's areas out of use once every room in it is removed; its name stays taken (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="areaId">The area.</param>
+    /// <param name="removedOn">The day it was taken out of use.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveAreaAsync(Guid ownerId, Guid areaId, DateOnly removedOn, CancellationToken cancellationToken)
+    {
+        Area area = await areas.FindAsync(ownerId, areaId, cancellationToken) ?? throw new RoomException(RoomException.AreaNotFound);
+        if (await rooms.AnyInUseAsync(areaId, cancellationToken))
+        {
+            throw new RoomException(RoomException.AreaHasRoomsInUse);
+        }
+
+        area.Remove(removedOn);
+        await SaveAsync(ownerId, area.Id, cancellationToken);
+    }
+
     /// <summary>Add a room to one of the owner's areas; its name must be new in the area.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area.</param>
@@ -92,6 +110,19 @@ public sealed class RoomService(
     {
         Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
         room.SetPrice(chargeTypeId, price);
+        await SaveAsync(ownerId, room.Id, cancellationToken);
+    }
+
+    /// <summary>Remove one of the owner's rooms' own price for a charge type; the area's price applies again (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="roomId">The room.</param>
+    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveRoomPriceAsync(Guid ownerId, Guid roomId, Guid chargeTypeId, CancellationToken cancellationToken)
+    {
+        Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        room.RemovePrice(chargeTypeId);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 

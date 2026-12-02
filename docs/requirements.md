@@ -44,6 +44,7 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | HOUSE-12 | Record payments, also partial ones, and money paid back to a tenant; write a note on any invoice at any time (ADR-30) | "Room 3 paid 2 million", "Sent room 3 its deposit by transfer" | use case |
 | HOUSE-13 | Move out at the end of a period: a final invoice for the last usage and the tab, with the deposit written on the lease given back as a negative deposit charge; a negative invoice is settled by paying the tenant back (ADR-30) | "Room 3 moves out on the 4th" | use case |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
+| HOUSE-16 | Remove whatever was added, when nothing depends on it (ADR-39): an area once its rooms are removed; a charge type no meter measures and no waiting charge uses; a room's own price; a meter or the last reading typed wrong while not on an invoice; a draft; a payment recorded by mistake; a document (not a lease in force, not the last phone the owner or a tenant on a lease in force needs) and its files; a tenant who lives nowhere and has no lease in force; an owner with no area and no tenant | "Delete the 1,900 reading of room 3", "Remove Anh B's old phone" | use case |
 | HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 
 ### Money rules

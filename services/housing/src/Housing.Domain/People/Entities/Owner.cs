@@ -27,6 +27,16 @@ public sealed class Owner : Person
     }
 
     /// <summary>
+    /// Remove the owner, once they have no area and no tenant; the Application ring checks both in the database
+    /// (<see cref="PersonException.OwnerHasData"/>). Their contact details go with them (ADR-39).
+    /// </summary>
+    /// <returns>The documents that go with them.</returns>
+    public IReadOnlyList<Document> Remove() => LetGoOfDocuments();
+
+    /// <inheritdoc/>
+    protected override void EnsureNoPhoneNeeded() => throw new PersonException(PersonException.OwnerNeedsPhone);
+
+    /// <summary>
     /// Sign a lease for a room with one or more tenants (ADR-20). The lease is kept by this owner and by every tenant on it, and points to
     /// the room; the room's own prices for the given rent and deposit types become the lease's (ADR-38). The rules about the room's other leases (one in force at a time, none starting before the last one ended) are checked by
     /// the Application ring against the database, since the room does not hold its leases (ADR-32).

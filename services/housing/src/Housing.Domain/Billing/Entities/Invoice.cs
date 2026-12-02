@@ -159,6 +159,14 @@ public sealed class Invoice
         return payment;
     }
 
+    /// <summary>Remove a payment recorded by mistake; the balance goes back up by its amount (ADR-39).</summary>
+    /// <param name="paymentId">The payment.</param>
+    public void RemovePayment(Guid paymentId)
+    {
+        Payment payment = _payments.Find(payment => payment.Id == paymentId) ?? throw new InvoiceException(InvoiceException.PaymentNotFound);
+        _payments.Remove(payment);
+    }
+
     /// <summary>
     /// Write a note on the invoice, such as "deposit sent back by bank transfer on 5/1"; it replaces the earlier note. A note never
     /// changes an amount, so it can be written at any time, even after the invoice is issued or voided (ADR-30).

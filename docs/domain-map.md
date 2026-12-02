@@ -33,18 +33,19 @@ classDiagram
         OwnerId
         Name, Address
         CollectionDay, DueDays
-        AddRoom(name)
-        AddChargeType(name, method, unitPrice?, unit?)
+        RemovedOn? : taken out of use
+        AddRoom(name) Remove(removedOn)
+        AddChargeType(name, method, unitPrice?, unit?) RemoveChargeType()
     }
     class Room {
         Name
         Prices : own price per PerRoom or Manual type; signing sets rent and deposit
         Tab : the owner's charges waiting
         RemovedOn? : taken out of use
-        SetPrice() Remove(removedOn)
-        AddMeter() ReplaceMeter()
+        SetPrice() RemovePrice() Remove(removedOn)
+        AddMeter() ReplaceMeter() RemoveMeter() RemoveLastReading()
         AddCharge() CancelCharge()
-        CreateInvoice(year, month, movedInOn?)
+        CreateInvoice(year, month, movedInOn?) RemoveDraft()
     }
     class ChargeType {
         Name
@@ -65,7 +66,7 @@ classDiagram
         Year, Month : the period's start
         Status : Draft | Issued | Voided
         Number?, IssuedOn?, DueOn?, Note?
-        Issue() Void() Pay(±amount) WriteNote()
+        Issue() Void() Pay(±amount) RemovePayment() WriteNote()
     }
     class Charge {
         ChargeTypeId, Name, Amount, Note?
@@ -87,19 +88,22 @@ classDiagram
         <<abstract>>
         LastName, FirstName
         Documents
-        AddDocument() Rename()
+        AddDocument() RemoveDocument() Rename()
     }
     class Owner {
         SignLease(room, tenants, lease, rentTypeId, depositTypeId)
+        Remove() : no area, no tenant left
     }
     class Tenant {
         RoomId? : where they live now
         MoveIn(room) MoveOut(room)
+        Remove() : lives nowhere, no lease in force
     }
     class Document {
         <<abstract>>
         Files
         Holders
+        AddFile() RemoveFile()
     }
     class IdentityCard
     class ResidenceRegistration
@@ -174,7 +178,7 @@ erDiagram
     invoices ||--o{ payments : invoice_id
     invoices ||--o{ charges : invoice_id
     rooms ||--o{ charges : "tab (room_id)"
-    charge_types ||--o{ charges : charge_type_id
+    charge_types ||--o{ charges : "charge_type_id (no foreign key)"
     people ||--o{ person_documents : person_id
     documents ||--o{ person_documents : document_id
     documents ||--|| identity_cards : id
@@ -191,6 +195,7 @@ erDiagram
         citext name
         int collection_day
         int due_days
+        date removed_on
     }
     rooms {
         uuid id
