@@ -84,9 +84,9 @@ classDiagram
     }
     class Person {
         <<abstract>>
-        Name
+        LastName, FirstName
         Documents
-        AddDocument()
+        AddDocument() Rename()
     }
     class Owner {
         SignLease(room, tenants, lease)
@@ -114,7 +114,7 @@ classDiagram
         End(endedOn, reason)
     }
     class LeaseParty {
-        Name, IdentityNumber, Phone, Address, BirthDate?
+        LastName, FirstName, IdentityNumber, Phone, Address, BirthDate?
     }
     class DocumentFile {
         ContentType, Size, Sha256
@@ -218,7 +218,8 @@ erDiagram
         uuid id
         uuid owner_id
         text kind "owner or tenant"
-        bytea name "encrypted"
+        bytea last_name "encrypted"
+        bytea first_name "encrypted"
         uuid room_id
     }
     audit_entries {

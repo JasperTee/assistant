@@ -14,13 +14,14 @@ public sealed class PersonService(
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
 {
     /// <summary>Add an owner with their phone number as their first contact detail; more can be added as documents.</summary>
-    /// <param name="name">The owner's full name.</param>
+    /// <param name="lastName">The owner's family name.</param>
+    /// <param name="firstName">The owner's given name with any middle name.</param>
     /// <param name="phone">The phone number: 0 or + first, then digits only.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new owner.</returns>
-    public async Task<Owner> AddOwnerAsync(string name, string phone, CancellationToken cancellationToken)
+    public async Task<Owner> AddOwnerAsync(string lastName, string firstName, string phone, CancellationToken cancellationToken)
     {
-        Person owner = new Owner(Guid.CreateVersion7(), name, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, phone));
+        Person owner = new Owner(Guid.CreateVersion7(), lastName, firstName, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, phone));
         people.Add((Owner)owner);
         await SaveAsync(owner.Id, owner.Id, cancellationToken);
         return (Owner)owner;
@@ -28,16 +29,31 @@ public sealed class PersonService(
 
     /// <summary>Add a tenant for an owner; the tenant belongs to that owner.</summary>
     /// <param name="ownerId">The owner.</param>
-    /// <param name="name">The tenant's full name.</param>
+    /// <param name="lastName">The tenant's family name.</param>
+    /// <param name="firstName">The tenant's given name with any middle name.</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new tenant.</returns>
-    public async Task<Tenant> AddTenantAsync(Guid ownerId, string name, CancellationToken cancellationToken)
+    public async Task<Tenant> AddTenantAsync(Guid ownerId, string lastName, string firstName, CancellationToken cancellationToken)
     {
         _ = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        Person tenant = new Tenant(Guid.CreateVersion7(), name);
+        Person tenant = new Tenant(Guid.CreateVersion7(), lastName, firstName);
         people.Add(ownerId, (Tenant)tenant);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
         return (Tenant)tenant;
+    }
+
+    /// <summary>Change the name of the owner or of one of their tenants; the papers they keep still show the name printed on them.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="personId">The owner's own id, or one of their tenants.</param>
+    /// <param name="lastName">The family name.</param>
+    /// <param name="firstName">The given name with any middle name.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the new name is saved.</returns>
+    public async Task RenameAsync(Guid ownerId, Guid personId, string lastName, string firstName, CancellationToken cancellationToken)
+    {
+        Person person = await people.FindAsync(ownerId, personId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
+        person.Rename(lastName, firstName);
+        await SaveAsync(ownerId, person.Id, cancellationToken);
     }
 
     /// <summary>Give the owner or one of their tenants a new document: an ID card, a residence registration or a contact detail.</summary>

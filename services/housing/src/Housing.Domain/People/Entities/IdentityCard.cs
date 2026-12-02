@@ -6,7 +6,8 @@ public sealed class IdentityCard : Document
     /// <summary>Copy an ID card.</summary>
     /// <param name="id">The document's id.</param>
     /// <param name="number">The 12-digit ID number.</param>
-    /// <param name="fullName">The full name as printed.</param>
+    /// <param name="lastName">The family name as printed.</param>
+    /// <param name="firstName">The given name with any middle name, as printed.</param>
     /// <param name="birthDate">The date of birth.</param>
     /// <param name="sex">The sex as printed, such as "Female".</param>
     /// <param name="nationality">The nationality as printed.</param>
@@ -17,7 +18,8 @@ public sealed class IdentityCard : Document
     public IdentityCard(
         Guid id,
         string number,
-        string fullName,
+        string lastName,
+        string firstName,
         DateOnly birthDate,
         string sex,
         string nationality,
@@ -28,14 +30,16 @@ public sealed class IdentityCard : Document
         : base(id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(lastName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstName);
         if (expiresOn <= issuedOn)
         {
             throw new PersonException(PersonException.DocumentExpiresBeforeStart);
         }
 
         Number = number.Trim();
-        FullName = fullName.Trim();
+        LastName = lastName.Trim();
+        FirstName = firstName.Trim();
         BirthDate = birthDate;
         Sex = sex?.Trim() ?? string.Empty;
         Nationality = nationality?.Trim() ?? string.Empty;
@@ -48,8 +52,11 @@ public sealed class IdentityCard : Document
     /// <summary>The ID number.</summary>
     public string Number { get; }
 
-    /// <summary>The full name as printed.</summary>
-    public string FullName { get; }
+    /// <summary>The family name as printed.</summary>
+    public string LastName { get; }
+
+    /// <summary>The given name with any middle name, as printed.</summary>
+    public string FirstName { get; }
 
     /// <summary>The date of birth.</summary>
     public DateOnly BirthDate { get; }

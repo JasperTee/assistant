@@ -133,7 +133,7 @@ public sealed class Lease : Document
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (!IsActive)
         {
-            throw new RoomException(RoomException.LeaseAlreadyEnded, $"The lease of {Renter.Name} ended on {EndedOn}.");
+            throw new RoomException(RoomException.LeaseAlreadyEnded, $"The lease of {Renter.LastName} {Renter.FirstName} ended on {EndedOn}.");
         }
 
         if (endedOn < StartOn)

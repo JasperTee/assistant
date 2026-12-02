@@ -37,6 +37,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [31](#adr-31--meters-belong-to-rooms) | Meters belong to rooms | 2026-12-01 |
 | [32](#adr-32--rooms-do-not-hold-their-leases) | Rooms do not hold their leases | 2026-12-01 |
 | [33](#adr-33--a-discount-is-a-charge-not-an-exemption) | A discount is a charge, not an exemption | 2026-12-02 |
+| [34](#adr-34--names-in-two-parts) | Names in two parts | 2026-12-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -473,3 +474,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **No exemptions.** `Room.Exempt`, `Room.Exemptions`, `InvoiceService.ExemptAsync` and the `rooms.exemptions` column are removed. Invoices bill every per-room, per-person and metered charge at full price.
   - **A discount is a negative charge** of the type it lowers, added to the tab like any credit: "Room 1 pays half the internet" is internet 100,000 on the invoice plus a charge of internet −50,000 with a note.
   - **A discount that repeats is the app's job:** the app adds it to the tab before each invoice it makes for that room; the service keeps no standing discount (ADR-18).
+
+## ADR-34 — Names in two parts
+
+- **Context:** a person had one `Name`, and an ID card, a residence registration and a lease party each had one full name. The owner wants every person's name in two parts, and a way to change a person's name.
+- **Chosen:**
+  - **Two parts everywhere a person is named:** `LastName` (the family name, such as "Tran") and `FirstName` (the given name with any middle name, such as "Van An"). This holds for `Person`, `IdentityCard`, `ResidenceRegistration` and `LeaseParty`. Both parts are required and stored encrypted, each in its own column (`last_name`, `first_name`). Names of areas, rooms and charge types are not people's names and keep one `Name`.
+  - **`person.Rename(lastName, firstName)`** (`PersonService.RenameAsync`) changes the name the owner uses for a person. The papers they keep do not change: an ID card, a registration and a lease keep the name printed on them.
+  - **`Owner` and `Tenant` are declared the same way:** each has an ordinary constructor that passes the id and both name parts to `Person`.

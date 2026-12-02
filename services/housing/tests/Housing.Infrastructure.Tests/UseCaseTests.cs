@@ -24,17 +24,17 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     private static Lease Lease(DateOnly startOn) => new(Guid.CreateVersion7(), "HD-001", startOn,
-        new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-        new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+        new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
+        new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
         "Room 1, 1 Test Street", startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
     // an owner with two rooms at 3,000,000 on its own electricity meter in Room 1, a lease for Room 1, and one resident moving into each room on 20/11
     private async Task<Month> SetUpAsync()
     {
-        Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner A", "0900000001", None));
-        Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant A", None));
+        Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));
+        Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "A", None));
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
-        Person neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant B", None));
+        Person neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "B", None));
         Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "Area 1", "1 Test Street", 5, 7, None));
         ChargeType rent = area.ChargeTypes.Single(type => type.Name == "Rent");
         Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, area.Id, "Room 1", None));
@@ -88,7 +88,7 @@ public class UseCaseTests(PostgresFixture postgres)
     public async Task AnotherOwner_CannotSeeTheRoomTheTenantOrTheLease()
     {
         Month m = await SetUpAsync();
-        Person other = await RunAsync(u => u.People.AddOwnerAsync("Owner B", "0900000002", None));
+        Person other = await RunAsync(u => u.People.AddOwnerAsync("Owner", "B", "0900000002", None));
 
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
             () => RunAsync(u => u.Rooms.AddChargeAsync(other.Id, m.RoomId, m.PenaltyTypeId, 100_000m, Nov1, null, None)));
@@ -160,7 +160,7 @@ public class UseCaseTests(PostgresFixture postgres)
     public async Task IdentityCardWithFile_BackupAddedThenServerCopyRemoved_KeepsTheBackup()
     {
         Month m = await SetUpAsync();
-        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant", "A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         DocumentFile file = new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero)));
@@ -173,7 +173,7 @@ public class UseCaseTests(PostgresFixture postgres)
 
         await using HousingDbContext check = postgres.NewDb();
         Document stored = await check.Documents.OfType<IdentityCard>().Include(document => document.Files).SingleAsync(document => document.Id == card.Id);
-        Assert.Equal("Tenant A", ((IdentityCard)stored).FullName);
+        Assert.Equal(("Tenant", "A"), (((IdentityCard)stored).LastName, ((IdentityCard)stored).FirstName));
         Assert.Equal(LocationKind.Backup, Assert.Single(Assert.Single(stored.Files).Locations).Kind);
     }
 }

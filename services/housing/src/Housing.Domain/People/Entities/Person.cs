@@ -8,24 +8,38 @@ public abstract class Person
 {
     private readonly List<Document> _documents = [];
 
-    /// <summary>Create a person; the name must not be empty.</summary>
+    /// <summary>Create a person; neither part of the name may be empty.</summary>
     /// <param name="id">The person's id.</param>
-    /// <param name="name">The person's full name; stored encrypted.</param>
-    protected Person(Guid id, string name)
+    /// <param name="lastName">The family name, such as "Tran"; stored encrypted.</param>
+    /// <param name="firstName">The given name with any middle name, such as "Van An"; stored encrypted.</param>
+    protected Person(Guid id, string lastName, string firstName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Id = id;
-        Name = name.Trim();
+        Rename(lastName, firstName);
     }
 
     /// <summary>The person's id; never shown to users.</summary>
     public Guid Id { get; }
 
-    /// <summary>The person's full name.</summary>
-    public string Name { get; }
+    /// <summary>The family name.</summary>
+    public string LastName { get; private set; } = null!;
+
+    /// <summary>The given name with any middle name.</summary>
+    public string FirstName { get; private set; } = null!;
 
     /// <summary>Every document this person keeps, in the order they were added.</summary>
     public IReadOnlyList<Document> Documents => _documents.AsReadOnly();
+
+    /// <summary>Change the person's name; the papers they keep still show the name printed on them.</summary>
+    /// <param name="lastName">The family name.</param>
+    /// <param name="firstName">The given name with any middle name.</param>
+    public void Rename(string lastName, string firstName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(lastName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstName);
+        LastName = lastName.Trim();
+        FirstName = firstName.Trim();
+    }
 
     /// <summary>Keep a document. A lease can be kept by several people; every other kind by this person only. A person may keep several contact details (two phones, two emails).</summary>
     /// <param name="document">The document.</param>

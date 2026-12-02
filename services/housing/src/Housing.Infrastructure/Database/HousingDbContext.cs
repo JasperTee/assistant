@@ -139,7 +139,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         {
             person.ToTable("people");
             person.HasDiscriminator<string>("kind").HasValue<Owner>("owner").HasValue<Tenant>("tenant");
-            person.Property(item => item.Name).HasConversion(cipher.Text);
+            person.Property(item => item.LastName).HasConversion(cipher.Text);
+            person.Property(item => item.FirstName).HasConversion(cipher.Text);
 
             // the owner a person belongs to: a tenant's owner, or an owner's own id; every query filters on it
             person.Property<Guid>("OwnerId");
@@ -174,7 +175,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<IdentityCard>(card =>
         {
             card.ToTable("identity_cards");
-            foreach (string? name in new[] { nameof(IdentityCard.Number), nameof(IdentityCard.FullName), nameof(IdentityCard.Sex),
+            foreach (string? name in new[] { nameof(IdentityCard.Number), nameof(IdentityCard.LastName), nameof(IdentityCard.FirstName), nameof(IdentityCard.Sex),
                 nameof(IdentityCard.Nationality), nameof(IdentityCard.PlaceOfOrigin), nameof(IdentityCard.PlaceOfResidence) })
             {
                 card.Property<string>(name).HasConversion(cipher.Text);
@@ -189,7 +190,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<ResidenceRegistration>(registration =>
         {
             registration.ToTable("residence_registrations");
-            registration.Property(item => item.FullName).HasConversion(cipher.Text);
+            registration.Property(item => item.LastName).HasConversion(cipher.Text);
+            registration.Property(item => item.FirstName).HasConversion(cipher.Text);
             registration.Property(item => item.IdentityNumber).HasConversion(cipher.Text);
             registration.Property(item => item.BirthDate).HasConversion(cipher.Date);
             registration.Property(item => item.Address).HasConversion(cipher.Text);
@@ -216,7 +218,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
 
     private void MapParty(ComplexPropertyBuilder<LeaseParty> party)
     {
-        party.Property(item => item.Name).HasConversion(cipher.Text);
+        party.Property(item => item.LastName).HasConversion(cipher.Text);
+        party.Property(item => item.FirstName).HasConversion(cipher.Text);
         party.Property(item => item.IdentityNumber).HasConversion(cipher.Text);
         party.Property(item => item.Phone).HasConversion(cipher.Text);
         party.Property(item => item.Address).HasConversion(cipher.Text);

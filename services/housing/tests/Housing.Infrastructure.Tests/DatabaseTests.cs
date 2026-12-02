@@ -18,7 +18,7 @@ public class DatabaseTests(PostgresFixture postgres)
     // a room let on 20/11 with its own electricity meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it
     private async Task<Saved> SaveAMonthAsync()
     {
-        Person owner = new Owner(Guid.CreateVersion7(), "Owner A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
+        Person owner = new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
         Area area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
         ChargeType rent = area.AddChargeType("Rent", ChargeMethod.PerRoom, unitPrice: null);
         ChargeType deposit = area.AddChargeType("Deposit", ChargeMethod.Manual, unitPrice: null);
@@ -31,18 +31,18 @@ public class DatabaseTests(PostgresFixture postgres)
         area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
 
-        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant A");
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
-        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant", "A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
             "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2038, 3, 15));
         card.AddFile(new DocumentFile(Guid.CreateVersion7(), "image/jpeg", 1_024, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/card.jpg", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero))));
         tenant.AddDocument(card);
-        Person neighbourTenant = new Tenant(Guid.CreateVersion7(), "Tenant B");
+        Person neighbourTenant = new Tenant(Guid.CreateVersion7(), "Tenant", "B");
 
         Document lease = new Lease(Guid.CreateVersion7(), "HD-001", Nov1,
-            new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-            new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
+            new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
+            new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
             "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
         ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
         ((Tenant)tenant).MoveIn(room);
@@ -91,9 +91,9 @@ public class DatabaseTests(PostgresFixture postgres)
         Room room = await LoadForInvoiceAsync(db, saved.RoomId);
 
         Document lease = await db.Documents.OfType<Lease>().SingleAsync(item => item.RoomId == saved.RoomId);
-        Assert.Equal("Tenant A", ((Lease)lease).Renter.Name);
+        Assert.Equal(("Tenant", "A"), (((Lease)lease).Renter.LastName, ((Lease)lease).Renter.FirstName));
         Assert.Equal(new DateOnly(1998, 3, 15), ((Lease)lease).Renter.BirthDate);
-        Assert.Equal("Tenant A", Assert.Single(room.Residents).Name);
+        Assert.Equal("A", Assert.Single(room.Residents).FirstName);
         Assert.Equal(saved.MeterId, Assert.Single(room.Meters).Id);
         Assert.Equal(3, room.Meters[0].Readings.Count);
         Assert.Equal("Late payment", Assert.Single(room.Tab).Name);
@@ -135,13 +135,13 @@ public class DatabaseTests(PostgresFixture postgres)
         Saved saved = await SaveAMonthAsync();
 
         await using HousingDbContext db = postgres.NewDb();
-        byte[] name = await db.Database.SqlQuery<byte[]>($"SELECT name AS \"Value\" FROM people WHERE id = {saved.TenantId}").SingleAsync();
-        byte[] renter = await db.Database.SqlQuery<byte[]>($"SELECT renter_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
+        byte[] name = await db.Database.SqlQuery<byte[]>($"SELECT last_name AS \"Value\" FROM people WHERE id = {saved.TenantId}").SingleAsync();
+        byte[] renter = await db.Database.SqlQuery<byte[]>($"SELECT renter_last_name AS \"Value\" FROM leases WHERE id = {saved.LeaseId}").SingleAsync();
         Person tenant = await db.People.Include(person => person.Documents).ThenInclude(document => document.Files).SingleAsync(person => person.Id == saved.TenantId);
 
-        Assert.DoesNotContain("Tenant A", Encoding.UTF8.GetString(name), StringComparison.Ordinal);
-        Assert.DoesNotContain("Tenant A", Encoding.UTF8.GetString(renter), StringComparison.Ordinal);
-        Assert.Equal("Tenant A", tenant.Name);
+        Assert.DoesNotContain("Tenant", Encoding.UTF8.GetString(name), StringComparison.Ordinal);
+        Assert.DoesNotContain("Tenant", Encoding.UTF8.GetString(renter), StringComparison.Ordinal);
+        Assert.Equal(("Tenant", "A"), (tenant.LastName, tenant.FirstName));
         Assert.Equal("000000000001", tenant.Documents.OfType<IdentityCard>().Single().Number);
         Assert.Equal("/data/docs/card.jpg", tenant.Documents.OfType<IdentityCard>().Single().Files.Single().Locations.Single().Path);
         Assert.Equal(3, tenant.Documents.Count);
@@ -176,8 +176,8 @@ public class DatabaseTests(PostgresFixture postgres)
         Person owner = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.OwnerId);
         Person tenant = await db.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.TenantId);
         Document second = new Lease(Guid.CreateVersion7(), "L-002", Nov1,
-            new LeaseParty("Owner A", "000000000009", "0900000001", "9 Test Street"),
-            new LeaseParty("Tenant A", "000000000001", "0911111111", "1 Test Street"),
+            new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
+            new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
             "Room 1, 1 Test Street", Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
         ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second);
 
