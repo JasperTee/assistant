@@ -8,8 +8,7 @@ public class LeaseTests
 
     private static Lease Sign(DateOnly startOn)
     {
-        Area area = Fake.Area();
-        return Fake.Sign(area, area.AddRoom("Room 1"), startOn);
+        return Fake.Sign(Fake.Area().AddRoom("Room 1"), startOn);
     }
 
     [Fact]
@@ -21,7 +20,7 @@ public class LeaseTests
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Jan1);
 
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
 
         Assert.Equal(room.Id, ((Lease)lease).RoomId);
         Assert.Contains(lease, owner.Documents);
@@ -37,7 +36,7 @@ public class LeaseTests
 
         Expect.Rule<RoomException>(RoomException.HolderNeedsPhone,
             () => Fake.Owner().SignLease(
-                room, [Fake.Tenant(withPhone: false)], Fake.Lease(Jan1), Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id));
+                room, [Fake.Tenant(withPhone: false)], Fake.Lease(Jan1)));
     }
 
     [Fact]
@@ -50,10 +49,10 @@ public class LeaseTests
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Email, "tenant@example.com"));
 
         Expect.Rule<RoomException>(RoomException.HolderNeedsPhone,
-            () => ((Owner)owner).SignLease(room, [(Tenant)tenant], Fake.Lease(Jan1), Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id));
+            () => ((Owner)owner).SignLease(room, [(Tenant)tenant], Fake.Lease(Jan1)));
 
         tenant.AddDocument(Fake.Contact());
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], Fake.Lease(Jan1), Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], Fake.Lease(Jan1));
         Assert.Equal(room.Id, tenant.Documents.OfType<Lease>().Single().RoomId);
     }
 
@@ -61,11 +60,11 @@ public class LeaseTests
     public void SignLease_SameLeaseForTwoRooms_Throws()
     {
         Area area = Fake.Area();
-        Document lease = Fake.Sign(area, area.AddRoom("Room 1"), Jan1);
+        Document lease = Fake.Sign(area.AddRoom("Room 1"), Jan1);
 
         Expect.Rule<RoomException>(RoomException.LeaseAlreadySigned,
             () => Fake.Owner().SignLease(
-                area.AddRoom("Room 2"), [Fake.Tenant()], (Lease)lease, Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id));
+                area.AddRoom("Room 2"), [Fake.Tenant()], (Lease)lease));
     }
 
     [Fact]
@@ -79,10 +78,10 @@ public class LeaseTests
     {
         Area area = Fake.Area();
         Room room = area.AddRoom("Room 1");
-        Document first = Fake.Sign(area, room, Jan1, Dec31);
+        Document first = Fake.Sign(room, Jan1, Dec31);
 
         ((Lease)first).End(Dec31, "Renewed at a new price");
-        Document renewed = Fake.Sign(area, room, new DateOnly(2027, 1, 1), rent: 3_200_000m);
+        Document renewed = Fake.Sign(room, new DateOnly(2027, 1, 1), rent: 3_200_000m);
 
         Assert.Equal(Dec31, ((Lease)first).EndedOn);
         Assert.Equal("Renewed at a new price", ((Lease)first).EndReason);
@@ -96,15 +95,40 @@ public class LeaseTests
         Area area = Fake.Area();
         Room room = area.AddRoom("Room 1");
 
-        Document first = Fake.Sign(area, room, Jan1, Dec31, rent: 3_000_000m);
+        Document first = Fake.Sign(room, Jan1, Dec31, rent: 3_000_000m);
         Assert.Equal(3_000_000m, room.Prices[Fake.Type(area, "Rent").Id]);
         Assert.Equal(3_000_000m, room.Prices[Fake.Type(area, "Deposit").Id]);
         Assert.Equal(3_000_000m, room.AddCharge(Fake.Type(area, "Deposit").Id, amount: null, Jan1).Amount);
 
         ((Lease)first).End(Dec31, "Renewed at a new price");
-        Fake.Sign(area, room, new DateOnly(2027, 1, 1), rent: 3_200_000m);
+        Fake.Sign(room, new DateOnly(2027, 1, 1), rent: 3_200_000m);
 
         Assert.Equal(3_200_000m, room.Prices[Fake.Type(area, "Rent").Id]);
+    }
+
+    [Fact]
+    public void SignLease_AreaWithoutARentType_ThrowsAndLetsNothing()
+    {
+        Area area = Fake.Area();
+        Room room = area.AddRoom("Room 1");
+        area.RemoveChargeType(Fake.Type(area, "Rent").Id);
+        Document lease = Fake.Lease(Jan1);
+
+        Expect.Rule<RoomException>(RoomException.LeaseTypeMissing, () => Fake.Owner().SignLease(room, [Fake.Tenant()], (Lease)lease));
+        Assert.Null(((Lease)lease).RoomId);
+    }
+
+    [Fact]
+    public void SignLease_RentTypeRenamedInADifferentCase_StillFound()
+    {
+        Area area = Fake.Area();
+        area.RemoveChargeType(Fake.Type(area, "Rent").Id);
+        ChargeType rent = area.AddChargeType("RENT", ChargeMethod.PerRoom, unitPrice: null);
+        Room room = area.AddRoom("Room 1");
+
+        Fake.Sign(room, Jan1, rent: 3_500_000m);
+
+        Assert.Equal(3_500_000m, room.Prices[rent.Id]);
     }
 
     [Fact]
@@ -114,8 +138,8 @@ public class LeaseTests
         Person owner = Fake.Owner();
         Person tenant = Fake.Tenant();
 
-        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], Fake.Lease(Jan1), Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
-        ((Owner)owner).SignLease(area.AddRoom("Room 2"), [(Tenant)tenant], Fake.Lease(Jan1), Fake.Type(area, "Rent").Id, Fake.Type(area, "Deposit").Id);
+        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], Fake.Lease(Jan1));
+        ((Owner)owner).SignLease(area.AddRoom("Room 2"), [(Tenant)tenant], Fake.Lease(Jan1));
 
         Assert.Equal(2, tenant.Documents.OfType<Lease>().Count());
     }

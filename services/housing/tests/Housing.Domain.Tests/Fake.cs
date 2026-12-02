@@ -16,7 +16,7 @@ internal static class Fake
     {
         Area area = Area();
         Room room = area.AddRoom("Room 1");
-        Sign(area, room, new DateOnly(2026, 11, 1), rent: rent);
+        Sign(room, new DateOnly(2026, 11, 1), rent: rent);
         return (room, Type(area, "Rent"), Type(area, "Deposit"));
     }
 
@@ -40,11 +40,11 @@ internal static class Fake
         new(Guid.CreateVersion7(), "HD-TEST-001", startOn, OwnerParty, TenantParty,
             startOn, contractEndOn ?? startOn.AddYears(1).AddDays(-1), rent, 3_000_000m);
 
-    // the owner signs a lease for a room of the area with one tenant; the rent and deposit go to the area's default types
-    public static Lease Sign(Area area, Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
+    // the owner signs a lease for the room with one tenant; the room takes its rent and deposit
+    public static Lease Sign(Room room, DateOnly startOn, DateOnly? contractEndOn = null, decimal rent = 3_000_000m)
     {
         Document lease = Lease(startOn, contractEndOn, rent);
-        Owner().SignLease(room, [Tenant()], (Lease)lease, Type(area, "Rent").Id, Type(area, "Deposit").Id);
+        Owner().SignLease(room, [Tenant()], (Lease)lease);
         return (Lease)lease;
     }
 }

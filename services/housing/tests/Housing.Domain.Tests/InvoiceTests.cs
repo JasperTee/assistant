@@ -24,7 +24,7 @@ public class InvoiceTests
             Penalty = Area.ChargeTypes.Single(type => type.Name == "Late payment");
             Repair = Area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
             Room = Area.AddRoom("Room 1");
-            Fake.Sign(Area, Room, new DateOnly(2026, 11, 20), rent: RentPrice);
+            Fake.Sign(Room, new DateOnly(2026, 11, 20), rent: RentPrice);
             Meter = Room.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
         }
 

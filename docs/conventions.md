@@ -68,7 +68,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ### Declaring variables (ADR-29)
 
 - **No `var`.** Every variable says its type, and so does the right-hand side: `Room room = new Room(...)`, not `var room = ...` or `Room room = new(...)`. The build fails on `var` (`.editorconfig`).
-- **A local variable whose class has an abstract parent is declared as that parent:** `Person tenant = new Tenant(...)`, `Document lease = Fake.Sign(...)`, `HousingException error = ...`. To use what only the subclass has, cast: `((Tenant)tenant).MoveIn(room)`. Parameters, properties and return types keep the concrete class (`SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease, Guid rentTypeId, Guid depositTypeId)`).
+- **A local variable whose class has an abstract parent is declared as that parent:** `Person tenant = new Tenant(...)`, `Document lease = Fake.Sign(...)`, `HousingException error = ...`. To use what only the subclass has, cast: `((Tenant)tenant).MoveIn(room)`. Parameters, properties and return types keep the concrete class (`SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease)`).
 - Interfaces (ports) are `I` + the role: `ILlmProvider`, `IRoomRepository`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`, `PostgresRoomRepository`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 

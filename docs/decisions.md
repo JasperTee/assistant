@@ -523,6 +523,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-38 — Signing names the rent and deposit types
 
+> The caller no longer names the two types: signing finds them by name, and hand-set rent and deposit are refused again (ADR-40).
+
 - **Context:** ADR-36 made every area keep the ids of its "Rent" and "Deposit" types (`Area.RentTypeId`, `Area.DepositTypeId`) so signing a lease knew where to put the rent and the deposit. The owner finds the two extra fields pointless: the types already exist in the area's list, and every charge type should be removable like anything else.
 - **Chosen:**
   - **No remembered types:** `Area.RentTypeId`, `Area.DepositTypeId` and the columns `rent_type_id`, `deposit_type_id` are removed. A new area still starts with "Rent" (per room), "Deposit", "Paperwork" and "Late payment" (manual).
@@ -538,7 +540,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   | --- | --- | --- |
   | `AddAreaAsync` | `area.Remove(removedOn)`: sets `RemovedOn` (`areas.removed_on`); takes no new room or charge type (123); the name stays taken | a room of it is not removed (122) |
   | `area.AddChargeType` | `area.RemoveChargeType(id)`: the row is deleted, the defaults included | a meter measures it, or a charge of it is on a tab or a draft (314) |
-  | `room.SetPrice` | `room.RemovePrice(typeId)`: the area's price applies again | — |
+  | `room.SetPrice` | `room.RemovePrice(typeId)`: the area's price applies again | the "Rent" or "Deposit" type, which only a lease sets (125, ADR-40) |
   | `room.AddMeter` | `room.RemoveMeter(id)`: deleted with its readings | its usage is on a draft or an issued invoice (327): replace it instead |
   | `meter.Record` | `room.RemoveLastReading(meterId)` | the meter is retired, it is the install reading, or the reading is on a draft or an issued invoice (328) |
   | `room.CreateInvoice` | `room.RemoveDraft(id)`: the owner's charges go back to the tab | the invoice is issued or voided (303): void it instead |
@@ -552,3 +554,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Checks that need every room** (charge type in use, rooms still in use, an owner's areas and tenants) are made by the Application ring in the database, like name uniqueness; the domain repeats them on what it has loaded.
   - **A charge is cancelled, not deleted** (ADR-21), and a resident moves out; both already existed. A lease is ended before it can be removed.
   - Rule 303 now reads "only a draft invoice can be issued or removed".
+
+## ADR-40 — Rent and deposit are found by name
+
+- **Context:** after ADR-38 the app had to pass the ids of the rent and deposit types when signing (`SignLease(room, tenants, lease, rentTypeId, depositTypeId)`), next to a lease that already holds the rent and the deposit. The owner wants the call without them, and the charge types' names and methods to stay free.
+- **Chosen:**
+  - **By name:** `owner.SignLease(room, tenants, lease)` (`RoomService.SignLeaseAsync`) puts the lease's `MonthlyRent` and `Deposit` into the room's own prices for the area's types named "Rent" and "Deposit", case ignored, like every charge type name. No id is stored and no method is added.
+  - **Both types are needed to sign:** an area that removed either one cannot sign a lease (rule 124) until a type of that name is added again.
+  - **Only a lease sets them again:** `room.SetPrice` and `room.RemovePrice` refuse the "Rent" and "Deposit" types (rule 125, which replaces the old 119); a new lease is the only way to change the rent or the deposit, as ADR-36 first decided.

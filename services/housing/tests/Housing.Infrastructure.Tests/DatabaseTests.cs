@@ -41,7 +41,7 @@ public class DatabaseTests(PostgresFixture postgres)
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street", new DateOnly(1998, 3, 15)),
             Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease, area.ChargeTypes.Single(type => type.Name == "Rent").Id, deposit.Id);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)lease);
         ((Tenant)tenant).MoveIn(room);
         ((Tenant)neighbourTenant).MoveIn(neighbour);
 
@@ -179,11 +179,7 @@ public class DatabaseTests(PostgresFixture postgres)
             new LeaseParty("Owner", "A", "000000000009", "0900000001", "9 Test Street"),
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
             Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
-        Area area = await db.Areas.Include(item => item.ChargeTypes).SingleAsync(item => item.Id == saved.AreaId);
-        // by name: the database gives the area's charge types back in no set order
-        Guid rentId = area.ChargeTypes.Single(type => type.Name == "Rent").Id;
-        Guid depositId = area.ChargeTypes.Single(type => type.Name == "Deposit").Id;
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second, rentId, depositId);
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

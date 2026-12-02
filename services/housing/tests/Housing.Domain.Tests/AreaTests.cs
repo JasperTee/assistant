@@ -19,7 +19,7 @@ public class AreaTests
     {
         Area area = Fake.Area();
         Room room = area.AddRoom("Room 1");
-        Fake.Sign(area, room, new DateOnly(2026, 1, 1));
+        Fake.Sign(room, new DateOnly(2026, 1, 1));
         Person worker = Fake.Tenant("Worker 1", withPhone: false);
 
         ((Tenant)worker).MoveIn(room);
