@@ -23,6 +23,19 @@ public interface IPersonRepository
     /// <returns>The person, or null if it is neither.</returns>
     Task<Person?> FindAsync(Guid ownerId, Guid personId, CancellationToken cancellationToken);
 
+    /// <summary>Find everyone among the owner and their tenants who keeps a document, each with their documents.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="documentId">The document.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The holders; empty if none of them keeps it.</returns>
+    Task<IReadOnlyList<Person>> FindHoldersAsync(Guid ownerId, Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>Whether the owner has any area or any tenant (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>True if they have either.</returns>
+    Task<bool> HasAreasOrTenantsAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Add a new owner; it is stored at the next save.</summary>
     /// <param name="owner">The owner.</param>
     void Add(Owner owner);
@@ -31,4 +44,8 @@ public interface IPersonRepository
     /// <param name="ownerId">The owner who adds them.</param>
     /// <param name="tenant">The tenant.</param>
     void Add(Guid ownerId, Tenant tenant);
+
+    /// <summary>Delete a person who let go of their documents; it is deleted at the next save.</summary>
+    /// <param name="person">The owner or tenant.</param>
+    void Remove(Person person);
 }

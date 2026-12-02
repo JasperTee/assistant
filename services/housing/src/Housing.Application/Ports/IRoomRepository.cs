@@ -13,6 +13,12 @@ public interface IRoomRepository
     /// <returns>True if the name is taken.</returns>
     Task<bool> NameExistsAsync(Guid areaId, string name, CancellationToken cancellationToken);
 
+    /// <summary>Whether the area has a room that is not removed (ADR-39).</summary>
+    /// <param name="areaId">The area, already found for the owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>True if a room is still in use.</returns>
+    Task<bool> AnyInUseAsync(Guid areaId, CancellationToken cancellationToken);
+
     /// <summary>Find one of the owner's rooms.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>

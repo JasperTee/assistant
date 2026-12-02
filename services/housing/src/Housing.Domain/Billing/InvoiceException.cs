@@ -4,16 +4,18 @@ namespace Housing.Domain.Billing;
 public sealed class InvoiceException : HousingException
 {
     public static readonly HousingError MoveInOutsidePeriod = new HousingError(302, "A move-in day must be inside the invoice's period, from the collection day to the day before the next one.");
-    public static readonly HousingError InvoiceNotDraft = new HousingError(303, "Only a draft invoice can be issued; issued invoices never change.");
+    public static readonly HousingError InvoiceNotDraft = new HousingError(303, "Only a draft invoice can be issued or removed; issued invoices never change, a wrong one is voided.");
     public static readonly HousingError InvoiceNotIssued = new HousingError(304, "Only an issued invoice can be paid or voided.");
     public static readonly HousingError InvoiceHasPayments = new HousingError(305, "An invoice that has payments cannot be voided.");
     public static readonly HousingError PaymentOverBalance = new HousingError(306, "A payment goes the way the balance does and is never more than it: the tenant pays what is owed, the owner pays back what the tenant is owed.");
     public static readonly HousingError ChargeNotOnTab = new HousingError(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");
     public static readonly HousingError InvoiceNotFound = new HousingError(308, "The owner has no invoice with this id.");
+    public static readonly HousingError PaymentNotFound = new HousingError(309, "The invoice has no payment with this id.");
 
     public static readonly HousingError DuplicateChargeType = new HousingError(311, "A charge type's name must be unique within its area.");
     public static readonly HousingError ChargeTypeNotFound = new HousingError(312, "The charge type does not belong to this area.");
     public static readonly HousingError MeteredTypeNeedsUnit = new HousingError(313, "A metered charge type needs a unit, such as kWh or m³.");
+    public static readonly HousingError ChargeTypeInUse = new HousingError(314, "A charge type can be removed only when no meter measures it and no charge of it waits on a tab or a draft.");
     public static readonly HousingError ChargeTypeNotMetered = new HousingError(315, "Only a metered charge type can have a meter.");
     public static readonly HousingError PriceNeeded = new HousingError(316, "A metered or per-person charge type needs a price.");
     public static readonly HousingError PriceMissing = new HousingError(317, "A per-room charge needs the room's own price or a price for the whole area.");
@@ -26,6 +28,8 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError ReadingLowerThanLast = new HousingError(324, "A meter reading cannot be lower than the meter's last reading; meters only count up.");
     public static readonly HousingError MissingReading = new HousingError(325, "Every meter in use of a room needs a reading since the last invoice before a new invoice can be made.");
     public static readonly HousingError MeterAlreadyInUse = new HousingError(326, "A room has one meter in use per metered charge type; replace it to change it.");
+    public static readonly HousingError MeterBilled = new HousingError(327, "A meter whose usage is on an invoice cannot be removed; replace it instead.");
+    public static readonly HousingError ReadingNotRemovable = new HousingError(328, "Only the last reading of a meter in use can be removed, and not its install reading or a reading on an invoice.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

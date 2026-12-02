@@ -24,6 +24,12 @@ public interface IAreaRepository
     /// <returns>The area with its charge types, or null if none of the owner's areas has this charge type.</returns>
     Task<Area?> FindByChargeTypeAsync(Guid ownerId, Guid chargeTypeId, CancellationToken cancellationToken);
 
+    /// <summary>Whether a meter of any room measures the charge type, or a charge of it waits on a tab or a draft (ADR-39).</summary>
+    /// <param name="chargeTypeId">The charge type, already found for the owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>True if the type is still in use.</returns>
+    Task<bool> ChargeTypeInUseAsync(Guid chargeTypeId, CancellationToken cancellationToken);
+
     /// <summary>Add a new area; it is stored at the next save.</summary>
     /// <param name="area">The area.</param>
     void Add(Area area);

@@ -7,6 +7,9 @@ public sealed class PersonException(HousingError error, string? message = null) 
 {
     public static readonly HousingError OwnerNeedsPhone = new HousingError(201, "An owner must have a contact detail of kind phone.");
     public static readonly HousingError PersonNotFound = new HousingError(203, "The owner has no tenant with this id, or there is no such owner.");
+    public static readonly HousingError TenantLivesInRoom = new HousingError(204, "A tenant who lives in a room cannot be removed; move them out first.");
+    public static readonly HousingError TenantOnLeaseInForce = new HousingError(205, "A tenant on a lease in force cannot be removed; end the lease first.");
+    public static readonly HousingError OwnerHasData = new HousingError(206, "An owner can be removed only when they have no area and no tenant.");
 
     public static readonly HousingError DocumentExpiresBeforeStart = new HousingError(211, "A document must expire after the day it starts.");
     public static readonly HousingError DocumentHasHolder = new HousingError(212, "An ID card, a residence registration or a contact detail is kept by one person only.");

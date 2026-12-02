@@ -19,6 +19,20 @@ public sealed class PostgresPersonRepository(HousingDbContext db) : IPersonRepos
             .SingleOrDefaultAsync(person => person.Id == personId && EF.Property<Guid>(person, "OwnerId") == ownerId, cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Person>> FindHoldersAsync(Guid ownerId, Guid documentId, CancellationToken cancellationToken) =>
+        await db.People.Include(person => person.Documents)
+            .Where(person => EF.Property<Guid>(person, "OwnerId") == ownerId && person.Documents.Any(document => document.Id == documentId))
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<bool> HasAreasOrTenantsAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Areas.AnyAsync(area => area.OwnerId == ownerId, cancellationToken)
+        || await db.People.OfType<Tenant>().AnyAsync(tenant => EF.Property<Guid>(tenant, "OwnerId") == ownerId, cancellationToken);
+
+    /// <inheritdoc/>
+    public void Remove(Person person) => db.People.Remove(person);
+
+    /// <inheritdoc/>
     public void Add(Owner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);

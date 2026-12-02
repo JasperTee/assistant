@@ -54,4 +54,56 @@ public abstract class Person
         document.AddHolder(this);
         _documents.Add(document);
     }
+
+    /// <summary>
+    /// Stop keeping a document (ADR-39). A lease in force cannot go: end it first. The last phone number cannot go while the person
+    /// needs one: an owner always, a tenant while on a lease in force.
+    /// </summary>
+    /// <param name="document">A document this person keeps.</param>
+    public void RemoveDocument(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!_documents.Contains(document))
+        {
+            throw new PersonException(PersonException.DocumentNotFound);
+        }
+
+        if (document is Lease { IsActive: true })
+        {
+            throw new RoomException(RoomException.LeaseInForce);
+        }
+
+        bool lastPhone = document is ContactDetail { Kind: ContactKind.Phone }
+            && !_documents.OfType<ContactDetail>().Any(contact => contact != document && contact.Kind == ContactKind.Phone);
+        if (lastPhone)
+        {
+            EnsureNoPhoneNeeded();
+        }
+
+        _documents.Remove(document);
+        document.RemoveHolder(this);
+    }
+
+    /// <summary>Throw if this person must keep a phone number: a tenant while on a lease in force.</summary>
+    protected virtual void EnsureNoPhoneNeeded()
+    {
+        if (_documents.OfType<Lease>().Any(lease => lease.IsActive))
+        {
+            throw new RoomException(RoomException.HolderNeedsPhone);
+        }
+    }
+
+    /// <summary>Let go of every document before the person is removed; a lease stays with the owner and its other tenants.</summary>
+    /// <returns>The documents this person kept alone, which go with them.</returns>
+    protected IReadOnlyList<Document> LetGoOfDocuments()
+    {
+        List<Document> own = _documents.Where(document => document is not Lease).ToList();
+        foreach (Document document in _documents)
+        {
+            document.RemoveHolder(this);
+        }
+
+        _documents.Clear();
+        return own;
+    }
 }

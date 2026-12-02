@@ -20,4 +20,7 @@ public sealed class PostgresDocumentRepository(HousingDbContext db) : IDocumentR
             .OrderBy(lease => lease.EndedOn == null ? 0 : 1)
             .ThenByDescending(lease => lease.EndedOn)
             .FirstOrDefaultAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public void Remove(Document document) => db.Documents.Remove(document);
 }

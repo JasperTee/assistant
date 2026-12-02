@@ -1,6 +1,6 @@
 namespace Housing.Domain.Rooms;
 
-/// <summary>A rule about a room, its residents or its leases was broken: 10x rooms, 11x leases (ADR-15).</summary>
+/// <summary>A rule about a room, its residents or its leases was broken: 10x rooms, 11x leases, 12x removed rooms and areas (ADR-15).</summary>
 /// <param name="error">Which rule, one of the fields below.</param>
 /// <param name="message">Facts the caller may not know; null to use the rule's explanation.</param>
 public sealed class RoomException(HousingError error, string? message = null) : HousingException(error, message, 100)
@@ -14,6 +14,7 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError RoomNotFound = new HousingError(108, "The owner has no room with this id.");
     public static readonly HousingError DuplicateAreaName = new HousingError(109, "An area name must be unique among the owner's areas.");
 
+    public static readonly HousingError LeaseInForce = new HousingError(110, "A lease in force cannot be removed; end it first.");
     public static readonly HousingError HolderNeedsPhone = new HousingError(111, "Every tenant on a lease must have a contact detail of kind phone.");
     public static readonly HousingError LeaseEndsBeforeStart = new HousingError(112, "A lease must end after the day it starts.");
     public static readonly HousingError LeaseAlreadyEnded = new HousingError(113, "The lease has already ended.");
@@ -21,4 +22,6 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError LeaseNotFound = new HousingError(117, "The owner has no lease with this id.");
     public static readonly HousingError RoomHasResidents = new HousingError(120, "A room can be removed only when nobody lives in it.");
     public static readonly HousingError RoomRemoved = new HousingError(121, "A removed room takes no new lease, resident, meter, price, charge or invoice.");
+    public static readonly HousingError AreaHasRoomsInUse = new HousingError(122, "An area can be removed only when every room in it is removed.");
+    public static readonly HousingError AreaRemoved = new HousingError(123, "A removed area takes no new room or charge type.");
 }

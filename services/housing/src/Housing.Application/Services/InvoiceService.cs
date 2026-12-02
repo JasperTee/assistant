@@ -49,6 +49,27 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, chargeTypeId, cancellationToken);
     }
 
+    /// <summary>
+    /// Remove one of the owner's charge types, the defaults included, while no meter measures it and no charge of it waits on a tab
+    /// or a draft; issued and cancelled charges keep its name (ADR-39).
+    /// </summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveChargeTypeAsync(Guid ownerId, Guid chargeTypeId, CancellationToken cancellationToken)
+    {
+        Area area = await areas.FindByChargeTypeAsync(ownerId, chargeTypeId, cancellationToken)
+            ?? throw new InvoiceException(InvoiceException.ChargeTypeNotFound);
+        if (await areas.ChargeTypeInUseAsync(chargeTypeId, cancellationToken))
+        {
+            throw new InvoiceException(InvoiceException.ChargeTypeInUse);
+        }
+
+        area.RemoveChargeType(chargeTypeId);
+        await SaveAsync(ownerId, chargeTypeId, cancellationToken);
+    }
+
     /// <summary>Install a meter in one of the owner's rooms for a metered charge type, such as electricity or water (ADR-31).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
@@ -79,6 +100,32 @@ public sealed class InvoiceService(
         Meter meter = room.Meters.Single(meter => meter.Id == meterId);
         meter.Record(readOn, value);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
+    }
+
+    /// <summary>Remove the last reading of one of the owner's meters, such as one typed wrong, while it is not on an invoice (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="meterId">The meter.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveLastReadingAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken)
+    {
+        Room room = await FindRoomOfMeterAsync(ownerId, meterId, cancellationToken);
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        room.RemoveLastReading(meterId);
+        await SaveAsync(ownerId, meterId, cancellationToken);
+    }
+
+    /// <summary>Remove one of the owner's meters added by mistake, with its readings, while none of its usage is on an invoice (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="meterId">The meter.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken)
+    {
+        Room room = await FindRoomOfMeterAsync(ownerId, meterId, cancellationToken);
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        room.RemoveMeter(meterId);
+        await SaveAsync(ownerId, meterId, cancellationToken);
     }
 
     /// <summary>Replace one of the owner's meters: retire it with its final reading and install a new one in the same room.</summary>
@@ -119,6 +166,20 @@ public sealed class InvoiceService(
         Invoice invoice = room.CreateInvoice(year, month, movedInOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
+    }
+
+    /// <summary>Remove one of the owner's drafts; the owner's charges on it go back to the room's tab (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="invoiceId">The draft.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemoveDraftAsync(Guid ownerId, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        Room room = await rooms.FindAsync(ownerId, invoice.RoomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        await rooms.LoadTabAsync(room, cancellationToken);
+        room.RemoveDraft(invoiceId);
+        await SaveAsync(ownerId, invoiceId, cancellationToken);
     }
 
     /// <summary>Issue one of the owner's drafts with the next number of its month, such as "2026-12-003", counted per owner.</summary>
@@ -165,6 +226,19 @@ public sealed class InvoiceService(
         Payment payment = invoice.Pay(amount, paidOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return payment;
+    }
+
+    /// <summary>Remove a payment recorded by mistake on one of the owner's invoices (ADR-39).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="invoiceId">The invoice.</param>
+    /// <param name="paymentId">The payment.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task RemovePaymentAsync(Guid ownerId, Guid invoiceId, Guid paymentId, CancellationToken cancellationToken)
+    {
+        Invoice invoice = await FindInvoiceAsync(ownerId, invoiceId, cancellationToken);
+        invoice.RemovePayment(paymentId);
+        await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
 
     /// <summary>Write the owner's note on one of their invoices, at any time; it replaces the earlier note (ADR-30).</summary>

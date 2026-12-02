@@ -42,9 +42,10 @@ public sealed class Room
 
     /// <summary>
     /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-38), and any own price for another per-room
-    /// or manual type; other types use the area's price (ADR-27).
+    /// or manual type; other types use the area's price (ADR-27). A price for a type the area removed is not shown (ADR-39).
     /// </summary>
-    public IReadOnlyDictionary<Guid, decimal> Prices => _prices.AsReadOnly();
+    public IReadOnlyDictionary<Guid, decimal> Prices =>
+        _prices.Where(price => _area.ChargeTypes.Any(type => type.Id == price.Key)).ToDictionary().AsReadOnly();
 
     /// <summary>The room's tab: the owner's items not issued yet (a penalty, a repair, a credit), on the tab or on a draft, oldest first (ADR-18, ADR-21).</summary>
     public IReadOnlyList<Charge> Tab =>
@@ -93,6 +94,11 @@ public sealed class Room
 
     internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
 
+    // a meter measures the type, or a charge of it waits on the tab or a draft
+    internal bool Uses(Guid chargeTypeId) =>
+        _meters.Exists(meter => meter.ChargeTypeId == chargeTypeId)
+        || _charges.Exists(item => item.ChargeTypeId == chargeTypeId && item.Status is ChargeStatus.OnTab or ChargeStatus.Draft);
+
     /// <summary>Install a meter in this room for a metered charge type of its area, such as electricity or water (ADR-31).</summary>
     /// <param name="chargeTypeId">The metered charge type it measures.</param>
     /// <param name="installedOn">The day it was installed; its first reading.</param>
@@ -125,10 +131,41 @@ public sealed class Room
     /// <returns>The new meter.</returns>
     public Meter ReplaceMeter(Guid oldMeterId, DateOnly replacedOn, int oldFinalValue, int newStartValue)
     {
-        Meter oldMeter = _meters.Find(meter => meter.Id == oldMeterId)
-            ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [oldMeterId]);
+        Meter oldMeter = GetMeter(oldMeterId);
         oldMeter.Retire(replacedOn, oldFinalValue);
         return AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
+    }
+
+    /// <summary>Remove a meter added by mistake, with its readings, while none of its usage is on an invoice; otherwise replace it (ADR-39).</summary>
+    /// <param name="meterId">The meter.</param>
+    /// <exception cref="InvoiceException">Its usage is on a draft or an issued invoice (<see cref="InvoiceException.MeterBilled"/>).</exception>
+    public void RemoveMeter(Guid meterId)
+    {
+        Meter meter = GetMeter(meterId);
+        if (BilledSegments(meterId).Any())
+        {
+            throw new InvoiceException(InvoiceException.MeterBilled, meterIds: [meterId]);
+        }
+
+        _meters.Remove(meter);
+    }
+
+    /// <summary>
+    /// Remove a meter's last reading, such as one typed wrong, so the right one can be recorded. Only for a meter in use, never its
+    /// install reading, and not while the reading is on a draft or an issued invoice (ADR-39).
+    /// </summary>
+    /// <param name="meterId">The meter.</param>
+    public void RemoveLastReading(Guid meterId)
+    {
+        Meter meter = GetMeter(meterId);
+        MeterReading last = meter.Readings[^1];
+        bool billed = BilledSegments(meterId).Any(segment => segment.From == last || segment.To == last);
+        if (!meter.IsInUse || meter.Readings.Count == 1 || billed)
+        {
+            throw new InvoiceException(InvoiceException.ReadingNotRemovable, meterIds: [meterId]);
+        }
+
+        meter.RemoveLastReading();
     }
 
     /// <summary>
@@ -147,6 +184,14 @@ public sealed class Room
         }
 
         _prices[chargeTypeId] = price;
+    }
+
+    /// <summary>Remove the room's own price for a charge type; invoices and charges made from now on use the area's price (ADR-39).</summary>
+    /// <param name="chargeTypeId">The charge type.</param>
+    public void RemovePrice(Guid chargeTypeId)
+    {
+        EnsureInUse();
+        _prices.Remove(chargeTypeId);
     }
 
     /// <summary>
@@ -189,6 +234,21 @@ public sealed class Room
         }
 
         item.Cancel(reason.Trim());
+    }
+
+    /// <summary>Remove one of the room's drafts; the owner's charges on it go back to the tab, the ones it worked out go with it (ADR-39).</summary>
+    /// <param name="invoiceId">The draft.</param>
+    /// <exception cref="InvoiceException">The invoice is issued or voided (<see cref="InvoiceException.InvoiceNotDraft"/>).</exception>
+    public void RemoveDraft(Guid invoiceId)
+    {
+        Invoice invoice = _invoices.Find(invoice => invoice.Id == invoiceId) ?? throw new InvoiceException(InvoiceException.InvoiceNotFound);
+        if (invoice.Status != InvoiceStatus.Draft)
+        {
+            throw new InvoiceException(InvoiceException.InvoiceNotDraft, $"Invoice {invoice.Number} is {invoice.Status}; void it instead.");
+        }
+
+        invoice.Discard();
+        _invoices.Remove(invoice);
     }
 
     /// <summary>
@@ -324,6 +384,16 @@ public sealed class Room
 
         return items;
     }
+
+    private Meter GetMeter(Guid meterId) =>
+        _meters.Find(meter => meter.Id == meterId) ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
+
+    // the meter's usage on the drafts and issued invoices loaded
+    private IEnumerable<MeterSegment> BilledSegments(Guid meterId) =>
+        _invoices.Where(invoice => invoice.Status != InvoiceStatus.Voided)
+            .SelectMany(invoice => invoice.Items)
+            .SelectMany(item => item.MeterSegments ?? [])
+            .Where(segment => segment.MeterId == meterId);
 
     // where usage on the meter starts: the newest reading already billed (a move-in mark included), else its first reading
     private static MeterReading Baseline(Meter meter, List<Charge> billed) =>

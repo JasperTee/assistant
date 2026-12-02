@@ -37,6 +37,16 @@ public abstract class Document
         _files.Add(file);
     }
 
+    /// <summary>Remove a scan or a PDF; the app deletes its stored copies (ADR-39).</summary>
+    /// <param name="fileId">The file.</param>
+    public void RemoveFile(Guid fileId)
+    {
+        DocumentFile file = _files.Find(file => file.Id == fileId) ?? throw new PersonException(PersonException.FileNotFound);
+        _files.Remove(file);
+    }
+
+    internal void RemoveHolder(Person person) => _holders.Remove(person);
+
     internal void AddHolder(Person person)
     {
         if (_holders.Contains(person))

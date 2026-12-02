@@ -66,6 +66,9 @@ public sealed class Meter
         _readings.Add(new MeterReading(readOn, value));
     }
 
+    // the room checks first that the reading may go (ADR-39)
+    internal void RemoveLastReading() => _readings.RemoveAt(_readings.Count - 1);
+
     /// <summary>Take the meter out of use with its final reading.</summary>
     /// <param name="retiredOn">The day it was taken out.</param>
     /// <param name="finalValue">The last number on the meter.</param>

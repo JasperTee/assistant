@@ -112,7 +112,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             area.HasIndex(item => new { item.OwnerId, item.Name }).IsUnique();
             area.HasOne<Owner>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
-            area.HasMany(item => item.ChargeTypes).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
+            // a charge type the area removes is deleted by EF Core (ADR-39); the database itself never deletes one on its own
+            area.HasMany(item => item.ChargeTypes).WithOne().HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.ClientCascade);
         });
 
         model.Entity<Room>(room =>
@@ -265,7 +266,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Charge>(item =>
         {
             item.ToTable("charges");
-            item.HasOne<ChargeType>().WithMany().HasForeignKey(charge => charge.ChargeTypeId).OnDelete(DeleteBehavior.Restrict);
+            // no foreign key to charge_types: an issued or cancelled charge keeps its type's id and name after the type is removed (ADR-39)
+            item.HasIndex(charge => charge.ChargeTypeId);
             item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!);
         });
     }

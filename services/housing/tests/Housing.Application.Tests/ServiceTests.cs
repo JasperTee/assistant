@@ -196,4 +196,48 @@ public class ServiceTests
         await Expect.RuleAsync<PersonException>(PersonException.FileNotFound, () => PersonService.AddFileLocationAsync(
             OwnerId, contact.Id, Guid.CreateVersion7(), new FileLocation(LocationKind.Backup, "/backup/a.jpg", DateTimeOffset.UtcNow), None));
     }
+
+    [Fact]
+    public async Task RemoveChargeType_InUseInTheDatabase_ThrowsAndSavesNothing()
+    {
+        Area area = Area();
+        Guid internetId = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m).Id;
+        _areas.FindByChargeTypeAsync(OwnerId, internetId, None).Returns(area);
+        _areas.ChargeTypeInUseAsync(internetId, None).Returns(true);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeInUse, () => InvoiceService.RemoveChargeTypeAsync(OwnerId, internetId, None));
+        Assert.Contains(area.ChargeTypes, type => type.Id == internetId);
+        await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveArea_ARoomStillInUseInTheDatabase_Throws()
+    {
+        Area area = Area();
+        _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
+        _rooms.AnyInUseAsync(area.Id, None).Returns(true);
+
+        await Expect.RuleAsync<RoomException>(RoomException.AreaHasRoomsInUse, () => RoomService.RemoveAreaAsync(OwnerId, area.Id, new DateOnly(2027, 1, 15), None));
+        Assert.Null(area.RemovedOn);
+    }
+
+    [Fact]
+    public async Task RemoveOwner_WithAreasOrTenants_ThrowsAndDeletesNothing()
+    {
+        Person owner = Owner();
+        _people.FindAsync(OwnerId, OwnerId, None).Returns(owner);
+        _people.HasAreasOrTenantsAsync(OwnerId, None).Returns(true);
+
+        await Expect.RuleAsync<PersonException>(PersonException.OwnerHasData, () => PersonService.RemoveOwnerAsync(OwnerId, None));
+        _people.DidNotReceive().Remove(Arg.Any<Person>());
+    }
+
+    [Fact]
+    public async Task RemoveDocument_KeptByNobodyOfTheOwner_Throws()
+    {
+        _people.FindHoldersAsync(OwnerId, Arg.Any<Guid>(), None).Returns([]);
+
+        await Expect.RuleAsync<PersonException>(PersonException.DocumentNotFound, () => PersonService.RemoveDocumentAsync(OwnerId, Guid.CreateVersion7(), None));
+        _documents.DidNotReceive().Remove(Arg.Any<Document>());
+    }
 }
