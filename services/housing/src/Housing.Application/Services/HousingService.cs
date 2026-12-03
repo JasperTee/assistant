@@ -46,7 +46,7 @@ public abstract class HousingService(IAuditLog auditLog, IUnitOfWork unitOfWork,
     /// <param name="areaCode">The area's code, in any case.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The area with its charge types.</returns>
-    protected static async Task<Area> FindAreaAsync(IAreaRepository areas, Guid ownerId, string areaCode, CancellationToken cancellationToken)
+    protected internal static async Task<Area> FindAreaAsync(IAreaRepository areas, Guid ownerId, string areaCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(areas);
         string code = Codes.Check(areaCode);
@@ -60,7 +60,7 @@ public abstract class HousingService(IAuditLog auditLog, IUnitOfWork unitOfWork,
     /// <param name="roomCode">The room's full code, in any case.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The room with its area and meters.</returns>
-    protected static async Task<Room> FindRoomAsync(IRoomRepository rooms, Guid ownerId, string roomCode, CancellationToken cancellationToken)
+    protected internal static async Task<Room> FindRoomAsync(IRoomRepository rooms, Guid ownerId, string roomCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rooms);
         (string area, string room) = Codes.Split(roomCode);

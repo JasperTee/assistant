@@ -30,6 +30,14 @@ public sealed class PostgresPersonRepository(HousingDbContext db) : IPersonRepos
         || await db.People.OfType<Tenant>().AnyAsync(tenant => EF.Property<Guid>(tenant, "OwnerId") == ownerId, cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Tenant>> ListTenantsAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.People.OfType<Tenant>()
+            .Include(tenant => tenant.Documents).ThenInclude(document => document.Files)
+            .Where(tenant => EF.Property<Guid>(tenant, "OwnerId") == ownerId)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public void Remove(Person person) => db.People.Remove(person);
 
     /// <inheritdoc/>

@@ -18,6 +18,13 @@ public interface IInvoiceRepository
     /// <returns>The drafts.</returns>
     Task<IReadOnlyList<Invoice>> FindDraftsAsync(Guid areaId, int year, int month, CancellationToken cancellationToken);
 
+    /// <summary>The owner's issued invoices, with their items and payments, optionally of one area (ADR-45).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="areaId">The area, or null for every area.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The invoices.</returns>
+    Task<IReadOnlyList<Invoice>> ListIssuedAsync(Guid ownerId, Guid? areaId, CancellationToken cancellationToken);
+
     /// <summary>How many of the owner's invoices for a month have a number already (issued or voided), to number the next one.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="year">The invoice year.</param>

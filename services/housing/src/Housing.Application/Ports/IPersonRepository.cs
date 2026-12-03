@@ -36,6 +36,12 @@ public interface IPersonRepository
     /// <returns>True if they have either.</returns>
     Task<bool> HasAreasOrTenantsAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>The owner's tenants with their documents (leases included) and the documents' files (ADR-45).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The tenants.</returns>
+    Task<IReadOnlyList<Tenant>> ListTenantsAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Add a new owner; it is stored at the next save.</summary>
     /// <param name="owner">The owner.</param>
     void Add(Owner owner);

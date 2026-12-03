@@ -18,6 +18,14 @@ public sealed class PostgresInvoiceRepository(HousingDbContext db) : IInvoiceRep
                select invoice).ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Invoice>> ListIssuedAsync(Guid ownerId, Guid? areaId, CancellationToken cancellationToken) =>
+        await OfOwner(ownerId)
+            .Include(invoice => invoice.Items)
+            .Where(invoice => invoice.Status == InvoiceStatus.Issued
+                && (areaId == null || db.Rooms.Any(room => room.Id == invoice.RoomId && EF.Property<Guid>(room, "AreaId") == areaId)))
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public Task<int> CountNumberedAsync(Guid ownerId, int year, int month, CancellationToken cancellationToken) =>
         OfOwner(ownerId).CountAsync(invoice => invoice.Year == year && invoice.Month == month && invoice.Number != null, cancellationToken);
 
