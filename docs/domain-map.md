@@ -13,13 +13,14 @@ Each project may reference only the rings inside it (ADR-05, ADR-24).
 flowchart LR
     Api["Housing.Api<br/>gRPC entry point (next)"] --> Infrastructure
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository"] --> Application
-    Application["Housing.Application<br/>Ports + RoomService, PersonService,<br/>InvoiceService"] --> Domain
+    Application["Housing.Application<br/>Ports + workflows (BillingWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
     Bot["Telegram bot app (later)"] -. gRPC .-> Api
 ```
 
-A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → one domain method changes the data and
-checks the rules → the service saves the changes and one audit line together.
+A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
+check the rules → the service saves the changes and its audit lines together, once. A small task runs one step; a workflow runs
+many, room by room, collects every broken rule and saves nothing if there is one (ADR-42).
 
 ## 2. Domain classes
 
@@ -248,8 +249,8 @@ erDiagram
 
 ## 4. Flows
 
-The app and its LLM run these flows, one service call at a time; the services never loop or choose (ADR-18, "who does what" in
-the requirements).
+The app and its LLM run these flows. Billing an area is one workflow call; the others are still small tasks in order, until their
+workflows come (ADR-42, "who does what" in the requirements).
 
 ### Moving in
 
@@ -276,28 +277,21 @@ sequenceDiagram
     App->>Billing: IssueInvoiceAsync(AT1_P2, year, month), later PayAsync(number)
 ```
 
-### Billing every room for a period
+### Billing an area for a period
 
 ```mermaid
 sequenceDiagram
     actor Owner
     participant App as Bot app + LLM
-    participant Billing as InvoiceService
+    participant Billing as BillingWorkflow
 
-    Owner->>App: meter readings (typed or a photo)
+    Owner->>App: meter readings (typed or a photo), penalties, repairs
     App->>Owner: reads them back for confirmation
-    loop each meter
-        App->>Billing: RecordReadingAsync(room code, type code, day, value)
-    end
-    loop each let room
-        App->>Billing: CreateInvoiceAsync(room code, year, month)
-    end
-    Note right of Billing: per-room and per-person charges for the period ahead,<br/>usage since the last billed reading, everything on the tab
+    App->>Billing: BillAreaAsync(AT1, year, month, day, { P1: [ELEC 1950, WATER 230, REPAIR 120000 "new tap"], P2: [...] })
+    Note right of Billing: only the rooms given; each needs a lease in force and no invoice for the period.<br/>Any broken rule → WorkflowException with every problem, nothing saved.<br/>Result: every let room's draft (new or earlier), issued invoice, or "no data yet"
     App->>Owner: drafts as an Excel file and a list
     Owner->>App: "issue them"
-    loop each draft
-        App->>Billing: IssueInvoiceAsync(room code, year, month, day)
-    end
+    App->>Billing: IssueAreaAsync(AT1, year, month, day)
 ```
 
 ### Moving out (at the end of a period)

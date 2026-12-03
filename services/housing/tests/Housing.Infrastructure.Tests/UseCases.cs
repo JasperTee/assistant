@@ -1,6 +1,6 @@
 namespace Housing.Infrastructure.Tests;
 
-/// <summary>The three services wired to the PostgreSQL repositories over one new context, the way one request gets them.</summary>
+/// <summary>The services and the workflow wired to the PostgreSQL repositories over one new context, the way one request gets them.</summary>
 internal sealed class UseCases : IAsyncDisposable
 {
     private readonly HousingDbContext _db;
@@ -16,7 +16,9 @@ internal sealed class UseCases : IAsyncDisposable
         PostgresUnitOfWork unitOfWork = new PostgresUnitOfWork(_db);
         Rooms = new RoomService(areas, rooms, people, documents, auditLog, unitOfWork, TimeProvider.System);
         People = new PersonService(people, documents, auditLog, unitOfWork, TimeProvider.System);
-        Invoices = new InvoiceService(areas, rooms, new PostgresInvoiceRepository(_db), auditLog, unitOfWork, TimeProvider.System);
+        PostgresInvoiceRepository invoices = new PostgresInvoiceRepository(_db);
+        Invoices = new InvoiceService(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
+        Billing = new BillingWorkflow(areas, rooms, invoices, Invoices, auditLog, unitOfWork, TimeProvider.System);
     }
 
     public RoomService Rooms { get; }
@@ -24,6 +26,8 @@ internal sealed class UseCases : IAsyncDisposable
     public PersonService People { get; }
 
     public InvoiceService Invoices { get; }
+
+    public BillingWorkflow Billing { get; }
 
     public HousingDbContext Db => _db;
 

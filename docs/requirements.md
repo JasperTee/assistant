@@ -39,7 +39,7 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
 | HOUSE-08 | Give a room a discount: a negative charge of the type it lowers, on the tab like any credit; a discount that repeats is added by the app before each invoice (ADR-33) | "Room 1 pays half the internet" | use case |
 | HOUSE-09 | Put an amount on a room's tab: a deposit, the papers at move-in, a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
-| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them (ADR-36) | "Make December's invoices", "B moved into room 2 today" | use case (Excel and chat: next) |
+| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them (ADR-36); a whole area at once: the readings and amounts of the rooms given in one call, the other let rooms reported as drafted, issued or waiting for data; then every draft issued in one call (ADR-42) | "Make December's invoices", "B moved into room 2 today" | use case (Excel and chat: next) |
 | HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
 | HOUSE-12 | Record payments, also partial ones, and money paid back to a tenant; write a note on any invoice at any time (ADR-30) | "Room 3 paid 2 million", "Sent room 3 its deposit by transfer" | use case |
 | HOUSE-13 | Move out at the end of a period: a final invoice for the last usage and the tab, with the deposit written on the lease given back as a negative deposit charge; a negative invoice is settled by paying the tenant back (ADR-30) | "Room 3 moves out on the 4th" | use case |
@@ -61,13 +61,13 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 
 ### Who does what
 
-The housing service only does what it is told, like a brush that does not paint by itself (ADR-18). Watching, reminding, choosing and multi-step flows belong to the app and its LLM:
+The housing service only does what it is told, like a brush that does not paint by itself (ADR-18). It offers two tiers (ADR-42): workflows that do a whole job the owner asks for, such as billing an area, and the small tasks they are made of, for corrections. Watching, reminding and choosing belong to the app and its LLM:
 
 | The service | The app and its LLM |
 | --- | --- |
 | Keeps the data and refuses anything that breaks a rule (ADR-15) | Talks to the owner, reads photos, asks before acting |
 | Works out invoices, records payments either way | Chooses which invoice a payment goes to (oldest first) |
-| Does one action per call: one invoice for one room | Loops over the rooms: "make December's invoices" is one call per room |
+| Bills a whole area in one call: readings, amounts, a draft per let room; checks every step first and saves nothing if one breaks a rule (ADR-42) | Sends the area's readings and amounts in one call, shows the problems or the drafts to the owner |
 | | Asks the owner about an overpayment, then adds a credit to the tab |
 | | Adds a room's repeating discount to the tab before each invoice it makes (ADR-33) |
 | | After a void, asks which owner's items to add again |

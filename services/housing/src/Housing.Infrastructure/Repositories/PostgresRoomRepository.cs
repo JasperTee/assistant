@@ -27,6 +27,16 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Room>> FindLetAsync(Guid areaId, CancellationToken cancellationToken) =>
+        await db.Rooms
+            .Include(room => room.Meters)
+            .Include("_area.ChargeTypes")
+            .Where(room => EF.Property<Guid>(room, "AreaId") == areaId && room.RemovedOn == null
+                && db.Documents.OfType<Lease>().Any(lease => lease.RoomId == room.Id && lease.EndedOn == null))
+            .OrderBy(room => room.Code)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public Task LoadResidentsAsync(Room room, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(room);

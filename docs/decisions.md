@@ -45,6 +45,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [39](#adr-39--whatever-is-added-can-be-removed) | Whatever is added can be removed | 2026-12-03 |
 | [40](#adr-40--rent-and-deposit-are-found-by-name) | Rent and deposit are found by name | 2026-12-03 |
 | [41](#adr-41--codes-for-areas-rooms-and-charge-types) | Codes for areas, rooms and charge types | 2026-12-03 |
+| [42](#adr-42--two-tiers-of-use-cases-workflows-and-small-tasks) | Two tiers of use cases: workflows and small tasks | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -268,6 +269,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:** per-person and per-room charges always cost the whole month, even when a tenant moves in or out mid-month, and they are not refunded on a move-out. Only rent follows the days lived (ADR-11). Replaces the prorate option of ADR-13.
 
 ## ADR-18 — The room tab, payments and the deposit
+
+> "One action per call, no batch" is replaced by two tiers: workflows that do a whole job for the LLM, such as billing an area, and the small tasks they are made of (ADR-42).
 
 > The deposit is a charge like any other and is given back as a negative charge; payments go either way, and `FromDeposit` and `ReturnDeposit` are gone (ADR-30).
 
@@ -581,3 +584,15 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **RENT and DEPOSIT are fixed:** a new area starts with RENT "Rent", DEPOSIT "Deposit", PAPERWORK "Paperwork" and LATE "Late payment". Signing a lease puts its rent and deposit on the types coded RENT and DEPOSIT; their codes never change and they cannot be removed (329). Their names can change, such as into the owner's language. Rule 124 (a missing rent type) can no longer happen and is gone.
   - **What the app sends:** an area by its code, a room by its full code, a charge type by the area's (or the room's) code and its own, a meter by its room and its charge type (one in use per type), a draft by its room and period, an issued or voided invoice by its number. A charge on the tab, a payment, a person, a document and a file keep their ids: the LLM reads them from a read call and passes them back, and the owner never sees them.
   - **Draft notes:** `WriteNote` reaches invoices by number, so a note goes on an issued invoice; a draft is remade often and its note would be lost anyway.
+
+## ADR-42 — Two tiers of use cases: workflows and small tasks
+
+- **Context:** with one action per call (ADR-18), the LLM had to pick and order many small calls: taking in a tenant was ten calls, billing an area one call per meter and per room. A forgotten step (the deposit) went unnoticed, and a failure halfway left half the data saved. The owner wants fewer, bigger calls the LLM can choose easily, and the small ones kept for corrections.
+- **Chosen:**
+  - **Tier 1, workflows** (`Housing.Application/Workflows/`): one call does a whole job the way the owner says it, and may loop over what the request points to. `BillingWorkflow.BillAreaAsync` records the readings and amounts given per room, then drafts every room with a lease in force; `IssueAreaAsync` issues every draft of an area for a period, numbered in room-code order.
+  - **Tier 2, small tasks** (`RoomService`, `PersonService`, `InvoiceService`): one action on one thing, such as fixing a room's reading. Each public method finds what it needs, runs one step and saves; the step itself (`RecordReading`, `AddCharge`, `CreateInvoiceAsync`, `Issue`) is an internal method that the workflows call too.
+  - **The app sees both:** the workflows for the usual jobs, the small tasks for anything else and for corrections.
+  - **Check everything, then save once:** a workflow runs every step on the loaded data, collects every rule broken instead of stopping at the first, and saves only when there is none. Otherwise it throws `WorkflowException` (401) with every problem: where (such as "AT1_P3 ELEC") and the rule (a domain rule such as 325, or a workflow rule such as 402). Nothing is saved.
+  - **Audit:** one line per room a workflow changed, named after the workflow ("BillArea"); a small task still writes one line.
+  - **Billing an area** (`BillAreaAsync(area, year, month, readOn, lines)`): it bills only the rooms the data is given for. `lines` maps a room code inside the area ("P1") to its lines: for a metered type the meter's new reading (a whole number), usage running from the last billed reading as before; for another type an amount put on the room's tab with a note. A room with no meter is given with no lines ("P5": []). A room given must have a lease in force (403) and no invoice for the period yet: a draft is removed first, with any wrong reading (404); an issued one is final, and a final invoice still uses `CreateInvoice` (405). Readings not given must have been recorded before (325). The result shows every room with a lease in force: its draft (made now, or made earlier and sent again unchanged), its invoice already issued, or "no data yet", which is not an error. Rooms without a lease and without data are left out.
+  - **Later:** the tenancy workflows (taking in a tenant, renewing, moving out) wait for their business rules.

@@ -164,6 +164,47 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task IssueArea_TwoDrafts_NumbersThemAfterTheMonthsLastAndSavesOnce()
+    {
+        Area area = Area();
+        List<Invoice> drafts = new List<Invoice>();
+        foreach (string code in new[] { "P1", "P2" })
+        {
+            Room room = area.AddRoom(code, $"Room {code}");
+            Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", code);
+            tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
+            Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
+            drafts.Add(room.CreateInvoice(2026, 11));
+        }
+
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
+        _invoices.FindDraftsAsync(area.Id, 2026, 11, None).Returns(drafts);
+        _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(4);
+        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, InvoiceService, _auditLog, _unitOfWork, TimeProvider.System);
+
+        IReadOnlyList<Invoice> issued = await billing.IssueAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), None);
+
+        Assert.Equal(["2026-11-005", "2026-11-006"], issued.Select(invoice => invoice.Number));
+        _auditLog.Received(2).Add(Arg.Is<AuditEntry>(entry => entry.Command == "IssueArea"));
+        await _unitOfWork.Received(1).SaveAsync(None);
+    }
+
+    [Fact]
+    public async Task BillArea_RoomOfAnotherArea_ThrowsWithTheProblemAndSavesNothing()
+    {
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(Area());
+        _rooms.FindLetAsync(Arg.Any<Guid>(), None).Returns([]);
+        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, InvoiceService, _auditLog, _unitOfWork, TimeProvider.System);
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P7"] = [new BillLine("ELEC", 10)] };
+
+        WorkflowException failed = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => billing.BillAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), lines, None));
+
+        Assert.Equal(("AT1_P7", RoomException.RoomNotFound), (failed.Problems.Single().Where, failed.Problems.Single().Error));
+        await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Pay_UnknownInvoice_Throws()
     {
         await Expect.RuleAsync<InvoiceException>(InvoiceException.InvoiceNotFound,

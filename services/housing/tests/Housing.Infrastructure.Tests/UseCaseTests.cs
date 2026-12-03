@@ -84,6 +84,76 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task BillAndIssueArea_ThroughTheWorkflow_BillsTheRoomsGivenAndReportsTheOthers()
+    {
+        Month m = await SetUpAsync();
+        Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(m.OwnerId, "AT1_P3", [tenant.Id], Lease(Nov1), None));
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        DateOnly dec4 = new DateOnly(2026, 12, 4);
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>>
+        {
+            ["p1"] = [new BillLine("elec", 190), new BillLine("LATE", 50_000m, "3 days late")],
+        };
+        Dictionary<string, IReadOnlyList<BillLine>> nothing = new Dictionary<string, IReadOnlyList<BillLine>>();
+
+        AreaBill bill = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None));
+        AreaBill sentAgain = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, nothing, None));
+        WorkflowException twice = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None)));
+        IReadOnlyList<Invoice> issued = await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None));
+        AreaBill later = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, nothing, None));
+        WorkflowException afterIssue = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None)));
+        Dictionary<string, IReadOnlyList<BillLine>> noMeter = new Dictionary<string, IReadOnlyList<BillLine>> { ["P3"] = [] };
+        AreaBill rentOnly = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, noMeter, None));
+
+        // AT1_P1: rent 3,000,000 + trash 20,000 + 80 kWh x 3,500 + the late payment; AT1_P3 has a lease but no data; AT1_P2 has no lease
+        Invoice draft = Assert.Single(bill.Drafts, pair => pair.Key == Room1).Value;
+        Assert.Equal(3_350_000m, draft.Total);
+        Assert.Equal(["AT1_P3"], bill.NoData);
+        Assert.Equal(draft.Id, sentAgain.Drafts[Room1].Id);
+        Assert.Equal(WorkflowException.DraftExists, Assert.Single(twice.Problems).Error);
+        Assert.Equal("2026-12-001", Assert.Single(issued).Number);
+        Assert.Equal("2026-12-001", later.AlreadyIssued[Room1].Number);
+        Assert.Equal(["AT1_P3"], later.NoData);
+        Assert.Equal(WorkflowException.PeriodIssued, Assert.Single(afterIssue.Problems).Error);
+        // a room with no meter is given with no lines: rent 3,000,000 + trash 20,000
+        Assert.Equal(3_020_000m, rentOnly.Drafts["AT1_P3"].Total);
+        Assert.Empty(rentOnly.NoData);
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Equal(2, await check.AuditEntries.CountAsync(entry => entry.OwnerId == m.OwnerId && entry.Command == "BillArea"));
+        Assert.Equal(m.RoomId, (await check.AuditEntries.SingleAsync(entry => entry.OwnerId == m.OwnerId && entry.Command == "IssueArea")).TargetId);
+    }
+
+    [Fact]
+    public async Task BillArea_StepsBreakRules_ReportsEveryProblemAndSavesNothing()
+    {
+        Month m = await SetUpAsync();
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>>
+        {
+            ["P1"] = [new BillLine("ELEC", 105), new BillLine("GAS", 1), new BillLine("ELEC", 1.5m), new BillLine("LATE", 20_000m)],
+            ["P2"] = [new BillLine("LATE", 20_000m)],
+            ["P9"] = [new BillLine("ELEC", 200)],
+        };
+
+        WorkflowException failed = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 25), lines, None)));
+
+        Assert.Equal(
+            [("AT1_P1 ELEC", 324), ("AT1_P1 GAS", 312), ("AT1_P1 ELEC", 402), ("AT1_P2", 403), ("AT1_P9", 108)],
+            failed.Problems.Select(problem => (problem.Where, problem.Error.Code)));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.False(await check.Invoices.AnyAsync(invoice => invoice.RoomId == m.RoomId));
+        Assert.False(await check.Charges.AnyAsync(item => item.Amount == 20_000m && item.AddedOn == new DateOnly(2026, 11, 25)));
+        Assert.Equal([100, 110], (await check.Meters.SingleAsync(meter => meter.Id == m.MeterId)).Readings.Select(reading => reading.Value));
+        Assert.False(await check.AuditEntries.AnyAsync(entry => entry.OwnerId == m.OwnerId && entry.Command == "BillArea"));
+    }
+
+    [Fact]
     public async Task RemoveRoom_ThroughTheUseCases_DeletesItsMetersKeepsItsInvoices()
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));

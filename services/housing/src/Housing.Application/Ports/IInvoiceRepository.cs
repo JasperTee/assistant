@@ -10,6 +10,14 @@ public interface IInvoiceRepository
     /// <returns>The invoice, or null if the owner has none with this number.</returns>
     Task<Invoice?> FindAsync(Guid ownerId, string number, CancellationToken cancellationToken);
 
+    /// <summary>The drafts of an area's rooms for one period, with their items, ordered by room code (ADR-42).</summary>
+    /// <param name="areaId">The area, already found for the owner.</param>
+    /// <param name="year">The year the period starts in.</param>
+    /// <param name="month">The month the period starts in.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The drafts.</returns>
+    Task<IReadOnlyList<Invoice>> FindDraftsAsync(Guid areaId, int year, int month, CancellationToken cancellationToken);
+
     /// <summary>How many of the owner's invoices for a month have a number already (issued or voided), to number the next one.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="year">The invoice year.</param>

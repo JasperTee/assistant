@@ -279,7 +279,7 @@ public sealed class RoomService(
         Guid ownerId, string roomCode, string typeCode, decimal? amount, DateOnly addedOn, string? note, CancellationToken cancellationToken)
     {
         Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
-        Charge item = room.AddCharge(TypeOf(room, typeCode).Id, amount, addedOn, note);
+        Charge item = AddCharge(room, typeCode, amount, addedOn, note);
         await SaveAsync(ownerId, item.Id, cancellationToken);
         return item;
     }
@@ -298,6 +298,16 @@ public sealed class RoomService(
         room.CancelCharge(itemId, reason);
         await SaveAsync(ownerId, itemId, cancellationToken);
     }
+
+    /// <summary>The step behind <see cref="AddChargeAsync"/>, for a room already found; a workflow calls it too (ADR-42).</summary>
+    /// <param name="room">The room.</param>
+    /// <param name="typeCode">The kind of money, such as "LATE".</param>
+    /// <param name="amount">The amount, or null for the room's own amount or the type's price.</param>
+    /// <param name="addedOn">The day it was added.</param>
+    /// <param name="note">A note printed on the invoice, or null.</param>
+    /// <returns>The charge on the tab.</returns>
+    internal static Charge AddCharge(Room room, string typeCode, decimal? amount, DateOnly addedOn, string? note) =>
+        room.AddCharge(TypeOf(room, typeCode).Id, amount, addedOn, note);
 
     // a room's area is loaded with it, with its charge types
     private static ChargeType TypeOf(Room room, string typeCode) =>
