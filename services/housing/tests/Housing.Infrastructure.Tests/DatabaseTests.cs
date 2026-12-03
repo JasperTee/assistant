@@ -180,7 +180,10 @@ public class DatabaseTests(PostgresFixture postgres)
             new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
             Nov1, new DateOnly(2027, 10, 31), 3_000_000m, 3_000_000m);
         Area area = await db.Areas.Include(item => item.ChargeTypes).SingleAsync(item => item.Id == saved.AreaId);
-        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second, area.ChargeTypes[0].Id, area.ChargeTypes[1].Id);
+        // by name: the database gives the area's charge types back in no set order
+        Guid rentId = area.ChargeTypes.Single(type => type.Name == "Rent").Id;
+        Guid depositId = area.ChargeTypes.Single(type => type.Name == "Deposit").Id;
+        ((Owner)owner).SignLease(room, [(Tenant)tenant], (Lease)second, rentId, depositId);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
