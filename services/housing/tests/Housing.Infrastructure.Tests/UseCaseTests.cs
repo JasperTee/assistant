@@ -287,6 +287,57 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Queries_AnswerTheOwnersQuestions_AndOnlyForTheirData()
+    {
+        Month m = await SetUpAsync();
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        Invoice november = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Number!, 1_000_000m, MoveInDay, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2026, 12, 4), 190, None));
+        Invoice december = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 12, null, None));
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000001", "Tenant", "A", new DateOnly(1998, 3, 15), "Male", "Vietnam",
+            "Test Province", "1 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2026, 12, 20));
+        Document registration = new ResidenceRegistration(Guid.CreateVersion7(), "Tenant", "A", "000000000001", new DateOnly(1998, 3, 15),
+            "1 Test Street", Nov1, new DateOnly(2027, 5, 1), "Ward police", Nov1);
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, m.TenantId, card, None));
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, m.TenantId, registration, None));
+        Person other = await RunAsync(u => u.People.AddOwnerAsync("Owner", "B", "0900000002", None));
+
+        IReadOnlyList<Area> areas = await RunAsync(u => u.Queries.ListAreasAsync(m.OwnerId, None));
+        AreaOverview area = await RunAsync(u => u.Queries.GetAreaAsync(m.OwnerId, "at1", None));
+        RoomOverview room = await RunAsync(u => u.Queries.GetRoomAsync(m.OwnerId, Room1, None));
+        Invoice byNumber = await RunAsync(u => u.Queries.GetInvoiceAsync(m.OwnerId, "2026-11-001", None));
+        Invoice draft = await RunAsync(u => u.Queries.GetDraftAsync(m.OwnerId, Room1, 2026, 12, None));
+        IReadOnlyList<RoomInvoice> unpaid = await RunAsync(u => u.Queries.ListUnpaidAsync(m.OwnerId, null, null, None));
+        IReadOnlyList<RoomInvoice> lateOnDueDay = await RunAsync(u => u.Queries.ListUnpaidAsync(m.OwnerId, "AT1", november.DueOn, None));
+        IReadOnlyList<RoomInvoice> lateNextDay = await RunAsync(u => u.Queries.ListUnpaidAsync(m.OwnerId, "AT1", november.DueOn!.Value.AddDays(1), None));
+        IReadOnlyList<ExpiringPaper> december20 = await RunAsync(u => u.Queries.ListExpiringAsync(m.OwnerId, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), None));
+        IReadOnlyList<ExpiringPaper> nextYear = await RunAsync(u => u.Queries.ListExpiringAsync(m.OwnerId, new DateOnly(2027, 4, 1), new DateOnly(2027, 10, 31), None));
+        IReadOnlyList<TenantLine> tenants = await RunAsync(u => u.Queries.ListTenantsAsync(m.OwnerId, "AT1", None));
+
+        Assert.Equal(["AT1"], areas.Select(item => item.Code));
+        Assert.Equal(["P1", "P2"], area.Rooms.Select(item => item.Code));
+        Assert.Equal([m.RoomId], area.LetRoomIds);
+        Assert.Equal([1, 1], area.Rooms.Select(item => item.Residents.Count));
+        Assert.Equal(m.LeaseId, room.Lease!.Id);
+        Assert.Equal(190, room.Room.Meters.Single().Readings[^1].Value);
+        Assert.Equal(new HashSet<Guid> { november.Id, december.Id }, room.Room.Invoices.Select(item => item.Id).ToHashSet());
+        Assert.Equal((november.Total, 1_000_000m), (byNumber.Total, byNumber.Paid));
+        Assert.Equal(december.Id, draft.Id);
+        Assert.Equal((Room1, november.Id), (Assert.Single(unpaid).RoomCode, unpaid[0].Invoice.Id));
+        Assert.Empty(lateOnDueDay);
+        Assert.Single(lateNextDay);
+        Assert.Equal(card.Id, Assert.Single(december20).Paper.Id);
+        Assert.Equal([registration.Id, m.LeaseId], nextYear.Select(paper => paper.Paper.Id));
+        Assert.Equal(Room1, nextYear[1].RoomCode);
+        Assert.Equal([m.TenantId], nextYear[1].Holders.Select(holder => holder.Id));
+        Assert.Equal([Room1, Room2], tenants.Select(line => line.RoomCode));
+        await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound, () => RunAsync(u => u.Queries.GetRoomAsync(other.Id, Room1, None)));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.InvoiceNotFound, () => RunAsync(u => u.Queries.GetInvoiceAsync(other.Id, "2026-11-001", None)));
+        Assert.Empty(await RunAsync(u => u.Queries.ListTenantsAsync(other.Id, null, None)));
+    }
+
+    [Fact]
     public async Task RemoveRoom_ThroughTheUseCases_DeletesItsMetersKeepsItsInvoices()
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));
