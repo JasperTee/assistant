@@ -54,4 +54,11 @@ public interface IPersonRepository
     /// <summary>Delete a person who let go of their documents; it is deleted at the next save.</summary>
     /// <param name="person">The owner or tenant.</param>
     void Remove(Person person);
+
+    /// <summary>The owner's tenants who live in no room, signed at least one lease, and whose every lease ended before a day; with their documents and files.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The tenants.</returns>
+    Task<IReadOnlyList<Tenant>> FindTenantsGoneBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
 }

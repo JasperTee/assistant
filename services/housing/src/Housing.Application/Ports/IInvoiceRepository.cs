@@ -32,4 +32,16 @@ public interface IInvoiceRepository
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The count.</returns>
     Task<int> CountNumberedAsync(Guid ownerId, int year, int month, CancellationToken cancellationToken);
+
+
+    /// <summary>The owner's issued and voided invoices whose period ended before a day, with their items and payments.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The invoices.</returns>
+    Task<IReadOnlyList<Invoice>> FindEndedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>Delete an invoice with its items and payments.</summary>
+    /// <param name="invoice">The invoice.</param>
+    void Remove(Invoice invoice);
 }

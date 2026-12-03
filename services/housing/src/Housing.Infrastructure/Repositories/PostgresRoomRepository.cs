@@ -48,8 +48,7 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
 
     /// <inheritdoc/>
     public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        await db.Rooms
-            .Where(room => EF.Property<Area>(room, "_area").OwnerId == ownerId)
+        await db.Rooms.Of(ownerId)
             .Select(room => new { room.Id, Code = EF.Property<Area>(room, "_area").Code + "_" + room.Code })
             .ToDictionaryAsync(item => item.Id, item => item.Code, cancellationToken);
 
@@ -82,12 +81,61 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
     }
 
     private IQueryable<Room> WithAreaAndMeters(Guid ownerId) =>
-        db.Rooms
+        db.Rooms.Of(ownerId)
             .Include(room => room.Meters)
-            .Include("_area.ChargeTypes")
-            .Where(room => EF.Property<Area>(room, "_area").OwnerId == ownerId);
+            .Include("_area.ChargeTypes");
 
     private IQueryable<Charge> OpenItems(Guid roomId) =>
         db.Charges.Where(item => EF.Property<Guid?>(item, "RoomId") == roomId
             && (item.Status == ChargeStatus.OnTab || item.Status == ChargeStatus.Draft));
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Room>> FindRemovedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken) =>
+        await db.Rooms.Of(ownerId)
+            .Include(room => room.Invoices).ThenInclude(invoice => invoice.Items)
+            .Include("_charges")
+            .Include("_area")
+            .Where(room => room.RemovedOn < day
+                && !db.Documents.OfType<Lease>().Any(lease => lease.RoomId == room.Id && !(lease.EndedOn < day)))
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Charge>> FindCancelledChargesBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken)
+    {
+        IQueryable<Room> owned = db.Rooms.Of(ownerId);
+        return await db.Charges
+            .Where(item => item.Status == ChargeStatus.Cancelled && item.InvoiceId == null && item.AddedOn < day
+                && owned.Any(room => room.Id == EF.Property<Guid?>(item, "RoomId")))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Meter>> ListMetersAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Rooms.Of(ownerId)
+            .Where(room => room.RemovedOn == null)
+            .SelectMany(room => room.Meters)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public void Remove(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        foreach (Charge charge in db.Entry(room).Collection<Charge>("_charges").CurrentValue ?? [])
+        {
+            db.Charges.Remove(charge);
+        }
+
+        foreach (Invoice invoice in room.Invoices)
+        {
+            db.Invoices.Remove(invoice);
+        }
+
+        db.Rooms.Remove(room);
+    }
+
+    /// <inheritdoc/>
+    public void Remove(Charge charge) => db.Charges.Remove(charge);
+
+    /// <inheritdoc/>
+    public void Remove(Meter meter) => db.Meters.Remove(meter);
 }

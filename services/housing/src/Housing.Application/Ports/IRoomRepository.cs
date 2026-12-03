@@ -72,4 +72,36 @@ public interface IRoomRepository
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when everything is loaded.</returns>
     Task LoadForInvoiceAsync(Room room, CancellationToken cancellationToken);
+
+    /// <summary>The owner's rooms removed before a day with no lease in force or ended after it; with their invoices (items, payments) and every charge of their tab.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The rooms.</returns>
+    Task<IReadOnlyList<Room>> FindRemovedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>The owner's charges added before a day and cancelled while on a room's tab, never on an invoice.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The charges.</returns>
+    Task<IReadOnlyList<Charge>> FindCancelledChargesBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>Every meter of the owner's rooms in use, with its readings.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The meters.</returns>
+    Task<IReadOnlyList<Meter>> ListMetersAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>Delete a removed room with its invoices and every charge of its tab.</summary>
+    /// <param name="room">A room found with <see cref="FindRemovedBeforeAsync"/>.</param>
+    void Remove(Room room);
+
+    /// <summary>Delete a charge.</summary>
+    /// <param name="charge">The charge.</param>
+    void Remove(Charge charge);
+
+    /// <summary>Delete a retired meter with its readings.</summary>
+    /// <param name="meter">The meter.</param>
+    void Remove(Meter meter);
 }

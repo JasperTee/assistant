@@ -55,7 +55,7 @@ internal static class WorkflowSteps
     {
         try
         {
-            ChargeType type = HousingService.TypeOf(room.Area, line.ChargeType);
+            ChargeType type = room.Area.TypeOf(line.ChargeType);
             if (type.Method != ChargeMethod.Metered)
             {
                 RoomService.AddCharge(room, type.Code, line.Value, day, line.Note);

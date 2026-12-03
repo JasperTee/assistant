@@ -23,4 +23,14 @@ public sealed class PostgresDocumentRepository(HousingDbContext db) : IDocumentR
 
     /// <inheritdoc/>
     public void Remove(Document document) => db.Documents.Remove(document);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Lease>> FindLeasesEndedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken)
+    {
+        IQueryable<Room> owned = db.Rooms.Of(ownerId);
+        return await db.Documents.OfType<Lease>()
+            .Include(lease => lease.Files)
+            .Where(lease => lease.EndedOn < day && owned.Any(room => room.Id == lease.RoomId))
+            .ToListAsync(cancellationToken);
+    }
 }

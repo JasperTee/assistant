@@ -6,4 +6,11 @@ public sealed class PostgresAuditLog(HousingDbContext db) : IAuditLog
 {
     /// <inheritdoc/>
     public void Add(AuditEntry entry) => db.AuditEntries.Add(entry);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<AuditEntry>> FindBeforeAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        await db.AuditEntries.Where(entry => entry.OwnerId == ownerId && entry.At < at).ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public void Remove(AuditEntry entry) => db.AuditEntries.Remove(entry);
 }
