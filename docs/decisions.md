@@ -48,6 +48,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [42](#adr-42--two-tiers-of-use-cases-workflows-and-small-tasks) | Two tiers of use cases: workflows and small tasks | 2026-12-03 |
 | [43](#adr-43--data-is-kept-two-years-at-most) | Data is kept two years at most | 2026-12-03 |
 | [44](#adr-44--taking-tenants-in-and-seeing-them-out) | Taking tenants in and seeing them out | 2026-12-03 |
+| [45](#adr-45--the-apps-questions-and-the-grpc-entry) | The app's questions and the gRPC entry | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -337,6 +338,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-22 — The LLM reads the ID card
 
+> The residence registration is read from its photo the same way, owner confirming each field (2026-12-03). This is the app's flow: the service only stores the fields it is given.
+
 - **Context:** typing every field of an ID card (CCCD) by hand is slow. The owner decided the LLM reads the card from a photo, which changes the rule that ID card data never reaches an LLM (ADR-11).
 - **Chosen:**
   - The owner sends a photo of the ID card to the bot; the LLM reads its fields; the bot reads them back and the owner confirms or corrects them before `IdentityCard` is saved, the same flow as meter readings.
@@ -625,3 +628,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Moving out only on the last day of a period**, the day before the collection day (406): the rent of a period is paid at its start and is not given back, so there is no early move-out mid-period.
   - **Moving out in two calls**, so the owner sees the money before paying a deposit back: `PrepareMoveOutAsync(room, lastDay, lines)` records the readings, puts the lease's deposit back on the tab as a negative DEPOSIT charge (once), adds the owner's amounts (a repair), and makes the final draft of the period (new usage and the tab); a draft already there must be removed first (404). `MoveOutAsync(room, lastDay, reason, note)` needs that draft (407) and every earlier invoice paid (408), issues it, records the settlement for exactly what is left (from the tenant, or back to them), writes the note, moves everyone out and ends the lease.
   - **Same safety as every workflow:** steps run in stages (people, lease, readings and money, moves, draft); every rule broken in a stage is reported and nothing is saved. One audit line per room.
+
+## ADR-45 — The app's questions and the gRPC entry
+
+- **Context:** the service only changed data; the app also needs to answer the owner ("who still owes?", "what runs out soon?") and to learn the ids it passes back (a charge on the tab, a payment, a tenant). Before the gRPC entry is built, the owner settled who calls the service and how it knows the owner.
+- **Chosen:**
+  - **Seven questions** in `HousingQueries` (Application, `Queries/`), each answering one kind of question, changing nothing and writing no audit line: `ListAreas`; `GetArea` (charge types and prices, rooms in use with residents, which are let); `GetRoom` (residents, lease in force, meters and readings, tab, drafts and issued invoices); `GetInvoice` by number and `GetDraft` by room and period; `ListUnpaid` (optionally of one area, optionally only those late on a day); `ListExpiring` (leases in force by contract end, residence registrations and ID cards, between two days); `ListTenants` (with their papers and room, optionally of one area).
+  - **One read port**, `IHousingReader`, read without tracking, so nothing read can be saved; commands keep their own ports.
+  - **The owner on every call:** each request carries `owner_id`, as the services already do; the app keeps which Telegram account is which owner. Housing knows nothing of Telegram, and a second landlord needs no change.
+  - **Who may call:** the service listens only on the internal Docker network, with no published port and no key; the bot app is its only caller.
+  - **Personal data:** the answers hold names, phone numbers and papers for the app; the app keeps them away from the LLM (security rules).

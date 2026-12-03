@@ -11,6 +11,7 @@ Rules that hold in every service and app.
 ## Access
 
 - The bot answers only its owner.
+- The housing service listens only on the internal Docker network: no published port, no key; the bot app is its only caller, and every call names the owner (ADR-45).
 - When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
 
 ## Sensitive data
