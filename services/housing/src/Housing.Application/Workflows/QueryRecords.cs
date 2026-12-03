@@ -1,4 +1,4 @@
-namespace Housing.Application.Queries;
+namespace Housing.Application.Workflows;
 
 /// <summary>An area with its rooms in use and which of them are let (ADR-45).</summary>
 /// <param name="Area">The area, with its charge types.</param>
