@@ -40,6 +40,18 @@ public interface IRoomRepository
     /// <returns>The rooms with their area and meters.</returns>
     Task<IReadOnlyList<Room>> FindLetAsync(Guid areaId, CancellationToken cancellationToken);
 
+    /// <summary>The area's rooms in use, with their residents, ordered by code (ADR-45).</summary>
+    /// <param name="areaId">The area, already found for the owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The rooms with their area and meters.</returns>
+    Task<IReadOnlyList<Room>> ListAsync(Guid areaId, CancellationToken cancellationToken);
+
+    /// <summary>The full code of each of the owner's rooms, removed ones included, such as "AT1_P1", by room id (ADR-45).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The codes by room id.</returns>
+    Task<IReadOnlyDictionary<Guid, string>> CodesAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Load the people living in the room.</summary>
     /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>

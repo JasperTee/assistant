@@ -13,6 +13,10 @@ public sealed class PostgresAreaRepository(HousingDbContext db) : IAreaRepositor
         WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.Code == code && area.RemovedOn == null, cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Area>> ListAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await WithChargeTypes(ownerId).Where(area => area.RemovedOn == null).OrderBy(area => area.Code).ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public async Task<bool> ChargeTypeInUseAsync(Guid chargeTypeId, CancellationToken cancellationToken) =>
         await db.Meters.AnyAsync(meter => meter.ChargeTypeId == chargeTypeId, cancellationToken)
         || await db.Charges.AnyAsync(

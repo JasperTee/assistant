@@ -67,7 +67,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `Payment`, `LeaseParty`).
 - The domain is split by **branch** first, the same three as the services and the exceptions (ADR-29): `Rooms/` (`RoomService`, `RoomException`), `People/` (`PersonService`, `PersonException`), `Billing/` (`InvoiceService`, `InvoiceException`). Inside a branch, by **kind**: `Entities/` (things with an id that change: `Room`, `Invoice`), `ValueObjects/` (values without an id: `MeterReading`, `LeaseParty`), `Enums/` (fixed choices: `ContactKind`). A branch's exception sits at its root; `HousingException` and `HousingError` sit at the root of the domain.
 - Every folder is a namespace (`Housing.Domain.People.Entities`); projects import them with global usings in the `.csproj`.
-- The Application ring has `Ports/` (repositories, the reader, audit log, unit of work), `Services/` (the small tasks), `Workflows/` (the workflows, the owner's questions in `QueryWorkflow`, `WorkflowException` and their records) (ADR-42, ADR-45).
+- The Application ring has `Ports/` (repositories, audit log, unit of work), `Services/` (the small tasks), `Workflows/` (the workflows, the owner's questions in `QueryWorkflow`, `WorkflowException` and their records) (ADR-42, ADR-45).
 
 ### Declaring variables (ADR-29)
 
