@@ -84,17 +84,27 @@ drop it. The example restores the dump of 4 December 2026.
    docker compose exec backup rclone copy backup:housing-2026-12-04.dump /backups/
    ```
 
-2. Make an empty database owned by the `housing` login, and restore into it in one transaction (an error undoes all of it):
+2. Make an empty database owned by the `housing` login, closed to the other services' logins like the one in use, and restore into
+   it in one transaction (an error undoes all of it):
 
    ```bash
    docker compose exec postgres createdb --username=postgres --owner=housing housing_restore
    ```
 
    ```bash
+   docker compose exec postgres psql --username=postgres --command='REVOKE ALL ON DATABASE housing_restore FROM PUBLIC;'
+   ```
+
+   ```bash
    docker compose exec backup pg_restore --single-transaction --exit-on-error --no-owner --role=housing --dbname=housing_restore /backups/housing-2026-12-04.dump
    ```
 
-3. Check it, such as the latest invoices:
+3. Check it: both databases must show the same access, `{housing=CTc/housing}` and no entry starting with `=` (that one would let every login connect), and the data
+   must look right, such as the latest invoices:
+
+   ```bash
+   docker compose exec postgres psql --username=postgres --command="SELECT datname, datacl FROM pg_database WHERE datname LIKE 'housing%';"
+   ```
 
    ```bash
    docker compose exec postgres psql --username=housing --dbname=housing_restore --command='SELECT number, status FROM invoices ORDER BY issued_on DESC NULLS LAST LIMIT 5;'
