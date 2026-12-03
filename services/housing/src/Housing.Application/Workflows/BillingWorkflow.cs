@@ -135,17 +135,18 @@ public sealed class BillingWorkflow(
     /// <param name="month">The month the period starts in, 1 to 12.</param>
     /// <param name="issuedOn">The day they are issued.</param>
     /// <param name="cancellationToken">Stops the workflow.</param>
-    /// <returns>The invoices issued, in room-code order.</returns>
-    public async Task<IReadOnlyList<Invoice>> IssueAreaAsync(
+    /// <returns>The invoices issued with their rooms' full codes, in room-code order.</returns>
+    public async Task<IReadOnlyList<RoomInvoice>> IssueAreaAsync(
         Guid ownerId, string areaCode, int year, int month, DateOnly issuedOn, CancellationToken cancellationToken)
     {
         Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         IReadOnlyList<Invoice> drafts = await invoices.FindDraftsAsync(area.Id, year, month, cancellationToken);
         if (drafts.Count == 0)
         {
-            return drafts;
+            return [];
         }
 
+        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);
         int numbered = await invoices.CountNumberedAsync(ownerId, year, month, cancellationToken);
         foreach (Invoice draft in drafts)
         {
@@ -154,6 +155,6 @@ public sealed class BillingWorkflow(
         }
 
         await SaveAsync(cancellationToken);
-        return drafts;
+        return drafts.Select(draft => new RoomInvoice(codes[draft.RoomId], draft)).ToList();
     }
 }

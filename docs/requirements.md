@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks and workflows done; gRPC API and bot next |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks, workflows and the gRPC API done; bot next |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
@@ -26,7 +26,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 ## Housing (MVP)
 
-Status: **use case** = rules, database and a use case done and tested in `services/housing`; **next** = the gRPC API and the Telegram bot still to build.
+Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram bot still to build.
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
@@ -74,6 +74,7 @@ The housing service only does what it is told, like a brush that does not paint 
 | | After a void, asks which owner's items to add again |
 | Takes tenants in and sees them out in the order that keeps the money right, one workflow each (ADR-44) | Reads the papers and the meters, shows the drafts, calls the workflows; renews a lease (end it, sign a new one) and changes who lives in a room with small tasks |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |
+| Knows each owner by the id it made for them | Keeps which Telegram account is which owner in each service, and sends that id in the `owner-id` header of every call (ADR-46) |
 
 ### MVP is done when
 

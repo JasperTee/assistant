@@ -9,13 +9,14 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), charge types, meters, invoices by billing period, the room tab, payments, deposit | Done, tested |
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
 | Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), the owner's questions (`QueryWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
-| Housing gRPC API (first migration) | Next |
-| Telegram bot app | After the API |
+| Housing gRPC API: contracts in `protos/`, the workflows and small tasks as RPCs, the owner in the `owner-id` header, rule codes as gRPC statuses, migrations, health check (ADR-46) | Done, tested over gRPC |
+| Docker image and compose file for the home server | Next |
+| Telegram bot app | Next |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
 ## Next
 
-1. **Housing gRPC API** (`src/Housing.Api`): the first EF Core migration, dependency injection (database context, field key from secrets, repositories, services, workflows), `.proto` contracts for the workflows and the small tasks that take codes, not ids (ADR-41), `HousingException` codes (with a workflow's problem list) mapped to gRPC statuses, and the read calls for `QueryWorkflow` (ADR-45); it listens only on the internal Docker network.
+1. **Docker**: an image for the housing service and a compose file with PostgreSQL, the service on the internal network only (no published port), its secrets from the server's environment file, and the daily database backup kept 30 days (ADR-43).
 2. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
@@ -43,11 +44,14 @@ services/housing/
 │       ├── Enums/         ChargeMethod, ChargeStatus, InvoiceStatus
 │       └── InvoiceException
 ├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService (small tasks); Workflows/: BillingWorkflow, TenancyWorkflow, RetentionWorkflow, QueryWorkflow, WorkflowException
-├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL
+├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values, Migrations/; Repositories/: the ports on PostgreSQL
+├── src/Housing.Api/              Program.cs, HousingSetup (wiring), OwnerHeader, ErrorInterceptor; Rpcs/: one class per gRPC service; Wire/: messages to and from the use cases
+├── protos/housing/v1/            types.proto, workflows.proto (Billing, Tenancy, Retention, Queries), tasks.proto (Rooms, Invoices, People)
 └── tests/
     ├── Housing.Domain.Tests/
     ├── Housing.Application.Tests/      the use cases with fake ports
-    └── Housing.Infrastructure.Tests/   the mapping and the use cases on PostgreSQL in Docker (Testcontainers)
+    ├── Housing.Infrastructure.Tests/   the mapping and the use cases on PostgreSQL in Docker (Testcontainers)
+    └── Housing.Api.Tests/              real gRPC calls to the service in memory, on PostgreSQL in Docker
 ```
 
 ## Run the checks
@@ -59,6 +63,20 @@ dotnet format --verify-no-changes
 dotnet build
 dotnet test
 ```
+
+## Run the service on the laptop
+
+The service needs a PostgreSQL database and a field key, kept in user secrets (never in the repository). Once, from `services/housing`:
+
+```bash
+dotnet user-secrets --project src/Housing.Api set "ConnectionStrings:Housing" "Host=localhost;Database=housing;Username=housing;Password=<yours>"
+```
+
+```bash
+dotnet user-secrets --project src/Housing.Api set "Housing:FieldKey" "$(openssl rand -base64 32)"
+```
+
+Then `dotnet run --project src/Housing.Api`: it brings the database up to date and listens for gRPC on `localhost:5000`. Every call but `People.AddOwner` needs the owner's id in the `owner-id` header. Losing the field key makes every encrypted field unreadable, so keep a copy of it outside the laptop.
 
 ## Docs
 

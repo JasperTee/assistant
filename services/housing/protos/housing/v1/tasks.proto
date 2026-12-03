@@ -1,0 +1,328 @@
+// Tier 2 (ADR-42): small tasks, one change each, for what the workflows do not cover and for fixing mistakes. Every call carries the
+// "owner-id" header, except People.AddOwner, which makes the owner and returns their id (ADR-46).
+syntax = "proto3";
+
+package housing.v1;
+
+option csharp_namespace = "Housing.Api.Contracts";
+
+import "google/protobuf/empty.proto";
+import "housing/v1/types.proto";
+
+// Areas, rooms, leases, residents and the room tab.
+service Rooms {
+  rpc AddArea(AddAreaRequest) returns (Area);
+  rpc ChangeAreaCode(ChangeAreaCodeRequest) returns (google.protobuf.Empty);
+  rpc RenameArea(RenameAreaRequest) returns (google.protobuf.Empty);
+  rpc RemoveArea(RemoveAreaRequest) returns (google.protobuf.Empty);
+  rpc AddRoom(AddRoomRequest) returns (Room);
+  rpc ChangeRoomCode(ChangeRoomCodeRequest) returns (google.protobuf.Empty);
+  rpc RenameRoom(RenameRoomRequest) returns (google.protobuf.Empty);
+  rpc RemoveRoom(RemoveRoomRequest) returns (google.protobuf.Empty);
+  rpc SetRoomPrice(SetRoomPriceRequest) returns (google.protobuf.Empty);
+  rpc RemoveRoomPrice(RemoveRoomPriceRequest) returns (google.protobuf.Empty);
+  rpc SignLease(SignLeaseRequest) returns (Document);
+  rpc EndLease(EndLeaseRequest) returns (google.protobuf.Empty);
+  rpc MoveTenantIn(MoveTenantInRequest) returns (google.protobuf.Empty);
+  rpc MoveTenantOut(MoveTenantOutRequest) returns (google.protobuf.Empty);
+  rpc AddCharge(AddChargeRequest) returns (Charge);
+  rpc CancelCharge(CancelChargeRequest) returns (google.protobuf.Empty);
+}
+
+// Charge types, meters, invoices and payments.
+service Invoices {
+  rpc AddChargeType(AddChargeTypeRequest) returns (ChargeType);
+  rpc ChangePrice(ChangePriceRequest) returns (google.protobuf.Empty);
+  rpc ChangeChargeTypeCode(ChangeChargeTypeCodeRequest) returns (google.protobuf.Empty);
+  rpc RenameChargeType(RenameChargeTypeRequest) returns (google.protobuf.Empty);
+  rpc RemoveChargeType(RemoveChargeTypeRequest) returns (google.protobuf.Empty);
+  rpc AddMeter(AddMeterRequest) returns (Meter);
+  rpc RecordReading(RecordReadingRequest) returns (google.protobuf.Empty);
+  rpc RemoveLastReading(RemoveLastReadingRequest) returns (google.protobuf.Empty);
+  rpc RemoveMeter(RemoveMeterRequest) returns (google.protobuf.Empty);
+  rpc ReplaceMeter(ReplaceMeterRequest) returns (Meter);
+  rpc CreateInvoice(CreateInvoiceRequest) returns (Invoice);
+  rpc RemoveDraft(RemoveDraftRequest) returns (google.protobuf.Empty);
+  rpc IssueInvoice(IssueInvoiceRequest) returns (Invoice);
+  rpc VoidInvoice(VoidInvoiceRequest) returns (google.protobuf.Empty);
+  rpc Pay(PayRequest) returns (Payment);
+  rpc RemovePayment(RemovePaymentRequest) returns (google.protobuf.Empty);
+  rpc WriteNote(WriteNoteRequest) returns (google.protobuf.Empty);
+}
+
+// Owners, tenants and their papers.
+service People {
+  rpc AddOwner(AddOwnerRequest) returns (Person);
+  rpc RemoveOwner(google.protobuf.Empty) returns (google.protobuf.Empty);
+  rpc AddTenant(AddTenantRequest) returns (Person);
+  rpc RemoveTenant(RemoveTenantRequest) returns (google.protobuf.Empty);
+  rpc Rename(RenameRequest) returns (google.protobuf.Empty);
+  rpc AddDocument(AddDocumentRequest) returns (Document);
+  rpc RemoveDocument(RemoveDocumentRequest) returns (google.protobuf.Empty);
+  rpc ChangeContact(ChangeContactRequest) returns (google.protobuf.Empty);
+  rpc AddFile(AddFileRequest) returns (DocumentFile);
+  rpc RemoveFile(RemoveFileRequest) returns (google.protobuf.Empty);
+  rpc AddFileLocation(AddFileLocationRequest) returns (google.protobuf.Empty);
+  rpc RemoveFileLocation(RemoveFileLocationRequest) returns (google.protobuf.Empty);
+}
+
+message AddAreaRequest {
+  string code = 1;
+  string name = 2;
+  string address = 3;
+  int32 collection_day = 4;
+  int32 due_days = 5;
+}
+
+message ChangeAreaCodeRequest {
+  string area = 1;
+  string new_code = 2;
+}
+
+message RenameAreaRequest {
+  string area = 1;
+  string name = 2;
+}
+
+message RemoveAreaRequest {
+  string area = 1;
+  string removed_on = 2;
+}
+
+message AddRoomRequest {
+  string area = 1;
+  // the room's code in the area, such as "P1"
+  string code = 2;
+  string name = 3;
+}
+
+message ChangeRoomCodeRequest {
+  string room = 1;
+  string new_code = 2;
+}
+
+message RenameRoomRequest {
+  string room = 1;
+  string name = 2;
+}
+
+message RemoveRoomRequest {
+  string room = 1;
+  string removed_on = 2;
+}
+
+message SetRoomPriceRequest {
+  string room = 1;
+  string charge_type = 2;
+  string price = 3;
+}
+
+message RemoveRoomPriceRequest {
+  string room = 1;
+  string charge_type = 2;
+}
+
+message SignLeaseRequest {
+  string room = 1;
+  repeated string tenant_ids = 2;
+  NewLease lease = 3;
+}
+
+message EndLeaseRequest {
+  string lease_id = 1;
+  string ended_on = 2;
+  string reason = 3;
+}
+
+message MoveTenantInRequest {
+  string tenant_id = 1;
+  string room = 2;
+}
+
+message MoveTenantOutRequest {
+  string tenant_id = 1;
+}
+
+message AddChargeRequest {
+  string room = 1;
+  string charge_type = 2;
+  // negative for a credit; unset for the room's own amount or the type's price
+  optional string amount = 3;
+  string added_on = 4;
+  optional string note = 5;
+}
+
+message CancelChargeRequest {
+  string room = 1;
+  string charge_id = 2;
+  string reason = 3;
+}
+
+message AddChargeTypeRequest {
+  string area = 1;
+  string code = 2;
+  string name = 3;
+  ChargeMethod method = 4;
+  optional string unit_price = 5;
+  optional string unit = 6;
+}
+
+message ChangePriceRequest {
+  string area = 1;
+  string charge_type = 2;
+  optional string unit_price = 3;
+}
+
+message ChangeChargeTypeCodeRequest {
+  string area = 1;
+  string charge_type = 2;
+  string new_code = 3;
+}
+
+message RenameChargeTypeRequest {
+  string area = 1;
+  string charge_type = 2;
+  string name = 3;
+}
+
+message RemoveChargeTypeRequest {
+  string area = 1;
+  string charge_type = 2;
+}
+
+message AddMeterRequest {
+  string room = 1;
+  string charge_type = 2;
+  string installed_on = 3;
+  int32 start_value = 4;
+}
+
+message RecordReadingRequest {
+  string room = 1;
+  string charge_type = 2;
+  string read_on = 3;
+  int32 value = 4;
+}
+
+message RemoveLastReadingRequest {
+  string room = 1;
+  string charge_type = 2;
+}
+
+message RemoveMeterRequest {
+  string room = 1;
+  string charge_type = 2;
+}
+
+message ReplaceMeterRequest {
+  string room = 1;
+  string charge_type = 2;
+  string replaced_on = 3;
+  int32 old_final_value = 4;
+  int32 new_start_value = 5;
+}
+
+message CreateInvoiceRequest {
+  string room = 1;
+  int32 year = 2;
+  int32 month = 3;
+  // for a move-in invoice, the move-in day inside the period
+  optional string moved_in_on = 4;
+}
+
+message RemoveDraftRequest {
+  string room = 1;
+  int32 year = 2;
+  int32 month = 3;
+}
+
+message IssueInvoiceRequest {
+  string room = 1;
+  int32 year = 2;
+  int32 month = 3;
+  string issued_on = 4;
+}
+
+message VoidInvoiceRequest {
+  string number = 1;
+  string reason = 2;
+}
+
+message PayRequest {
+  string number = 1;
+  // positive from the tenant, negative back to the tenant
+  string amount = 2;
+  string paid_on = 3;
+}
+
+message RemovePaymentRequest {
+  string number = 1;
+  string payment_id = 2;
+}
+
+message WriteNoteRequest {
+  string number = 1;
+  // unset to clear the note
+  optional string note = 2;
+}
+
+message AddOwnerRequest {
+  string last_name = 1;
+  string first_name = 2;
+  string phone = 3;
+}
+
+message AddTenantRequest {
+  string last_name = 1;
+  string first_name = 2;
+}
+
+message RemoveTenantRequest {
+  string tenant_id = 1;
+}
+
+message RenameRequest {
+  string person_id = 1;
+  string last_name = 2;
+  string first_name = 3;
+}
+
+message AddDocumentRequest {
+  string person_id = 1;
+  oneof document {
+    IdentityCard identity_card = 2;
+    ResidenceRegistration residence_registration = 3;
+    ContactDetail contact_detail = 4;
+  }
+}
+
+message RemoveDocumentRequest {
+  string document_id = 1;
+}
+
+message ChangeContactRequest {
+  string contact_id = 1;
+  string value = 2;
+}
+
+message AddFileRequest {
+  string document_id = 1;
+  NewFile file = 2;
+}
+
+message RemoveFileRequest {
+  string document_id = 1;
+  string file_id = 2;
+}
+
+message AddFileLocationRequest {
+  string document_id = 1;
+  string file_id = 2;
+  FileLocation location = 3;
+}
+
+message RemoveFileLocationRequest {
+  string document_id = 1;
+  string file_id = 2;
+  string path = 3;
+}
