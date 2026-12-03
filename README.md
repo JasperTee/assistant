@@ -8,7 +8,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | --- | --- |
 | Housing domain: areas, rooms, residents, documents (ID card, residence registration, contact detail, lease), charge types, meters, invoices by billing period, the room tab, payments, deposit | Done, tested |
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
-| Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the billing workflow (`BillingWorkflow`: bill and issue an area), the two-year purge (`RetentionWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
+| Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
 | Housing gRPC API (first migration) | Next |
 | Telegram bot app | After the API |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
@@ -42,7 +42,7 @@ services/housing/
 │       ├── ValueObjects/  MeterReading, MeterSegment, Payment
 │       ├── Enums/         ChargeMethod, ChargeStatus, InvoiceStatus
 │       └── InvoiceException
-├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService (small tasks); Workflows/: BillingWorkflow, RetentionWorkflow, WorkflowException
+├── src/Housing.Application/      Ports/: repositories, audit log, unit of work; Services/: HousingService, RoomService, PersonService, InvoiceService (small tasks); Workflows/: BillingWorkflow, TenancyWorkflow, RetentionWorkflow, WorkflowException
 ├── src/Housing.Infrastructure/   Database/: HousingDbContext (EF Core, PostgreSQL), FieldCipher, protobuf stored values; Repositories/: the ports on PostgreSQL
 └── tests/
     ├── Housing.Domain.Tests/

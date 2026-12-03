@@ -58,7 +58,7 @@ public sealed class BillingWorkflow(
         foreach ((string roomCode, IReadOnlyList<BillLine> roomLines) in lines)
         {
             string where = $"{area.Code}{Codes.Separator}{roomCode.Trim().ToUpperInvariant()}";
-            Room? room = await TryAsync(problems, where, () => FindRoomAsync(rooms, ownerId, where, cancellationToken));
+            Room? room = await WorkflowSteps.TryAsync(problems, where, () => FindRoomAsync(rooms, ownerId, where, cancellationToken));
             if (room is null)
             {
                 continue;
@@ -72,26 +72,22 @@ public sealed class BillingWorkflow(
             }
 
             await rooms.LoadForInvoiceAsync(room, cancellationToken);
-            if (Find(room, InvoiceStatus.Issued, year, month) is { } done)
+            if (WorkflowSteps.Find(room, InvoiceStatus.Issued, year, month) is { } done)
             {
                 problems.Add(new WorkflowProblem(where, WorkflowException.PeriodIssued, $"{where} has invoice {done.Number} for {month}/{year}."));
                 continue;
             }
 
-            if (Find(room, InvoiceStatus.Draft, year, month) is not null)
+            if (WorkflowSteps.Find(room, InvoiceStatus.Draft, year, month) is not null)
             {
                 problems.Add(new WorkflowProblem(where, WorkflowException.DraftExists, $"{where} already has a draft for {month}/{year}."));
                 continue;
             }
 
-            bool applied = true;
-            foreach (BillLine line in roomLines)
-            {
-                applied &= Apply(problems, $"{where} {line.ChargeType.Trim().ToUpperInvariant()}", room, line, readOn);
-            }
+            bool applied = WorkflowSteps.ApplyAll(problems, where, room, roomLines, readOn);
 
             Invoice? draft = applied
-                ? await TryAsync(problems, where, () => invoiceService.CreateInvoiceAsync(room, year, month, movedInOn: null, cancellationToken))
+                ? await WorkflowSteps.TryAsync(problems, where, () => invoiceService.CreateInvoiceAsync(room, year, month, movedInOn: null, cancellationToken))
                 : null;
             if (draft is not null)
             {
@@ -104,11 +100,11 @@ public sealed class BillingWorkflow(
         {
             string where = $"{area.Code}{Codes.Separator}{room.Code}";
             await rooms.LoadForInvoiceAsync(room, cancellationToken);
-            if (Find(room, InvoiceStatus.Draft, year, month) is { } earlier)
+            if (WorkflowSteps.Find(room, InvoiceStatus.Draft, year, month) is { } earlier)
             {
                 drafts[where] = earlier;
             }
-            else if (Find(room, InvoiceStatus.Issued, year, month) is { } done)
+            else if (WorkflowSteps.Find(room, InvoiceStatus.Issued, year, month) is { } done)
             {
                 issued[where] = done;
             }
@@ -118,10 +114,7 @@ public sealed class BillingWorkflow(
             }
         }
 
-        if (problems.Count > 0)
-        {
-            throw new WorkflowException(WorkflowException.NothingDone, problems);
-        }
+        WorkflowSteps.ThrowIfAny(problems);
 
         foreach (Room room in let.Where(item => given.Contains(item.Id)))
         {
@@ -162,52 +155,5 @@ public sealed class BillingWorkflow(
 
         await SaveAsync(cancellationToken);
         return drafts;
-    }
-
-    // the room's invoice of the period with this status; its invoices must be loaded
-    private static Invoice? Find(Room room, InvoiceStatus status, int year, int month) =>
-        room.Invoices.LastOrDefault(invoice => invoice.Status == status && invoice.Year == year && invoice.Month == month);
-
-    // one line of a room: a new reading for a metered type, otherwise an amount on the tab; false when it broke a rule
-    private static bool Apply(List<WorkflowProblem> problems, string where, Room room, BillLine line, DateOnly readOn)
-    {
-        try
-        {
-            ChargeType type = TypeOf(room.Area, line.ChargeType);
-            if (type.Method != ChargeMethod.Metered)
-            {
-                RoomService.AddCharge(room, type.Code, line.Value, readOn, line.Note);
-                return true;
-            }
-
-            if (line.Value is not { } value || value != decimal.Truncate(value) || value < 0 || value > int.MaxValue)
-            {
-                problems.Add(new WorkflowProblem(where, WorkflowException.ReadingNotWhole, $"{line.Value} is not a meter reading."));
-                return false;
-            }
-
-            InvoiceService.RecordReading(room, type.Code, readOn, (int)value);
-            return true;
-        }
-        catch (HousingException exception)
-        {
-            problems.Add(new WorkflowProblem(where, exception.Error, exception.Message));
-            return false;
-        }
-    }
-
-    // run one step; a broken rule becomes a problem and the workflow goes on to find the others
-    private static async Task<T?> TryAsync<T>(List<WorkflowProblem> problems, string where, Func<Task<T>> step)
-        where T : class
-    {
-        try
-        {
-            return await step();
-        }
-        catch (HousingException exception)
-        {
-            problems.Add(new WorkflowProblem(where, exception.Error, exception.Message));
-            return null;
-        }
     }
 }

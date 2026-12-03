@@ -72,7 +72,7 @@ public abstract class HousingService(IAuditLog auditLog, IUnitOfWork unitOfWork,
     /// <param name="area">The area.</param>
     /// <param name="typeCode">The type's code, in any case.</param>
     /// <returns>The charge type.</returns>
-    protected static ChargeType TypeOf(Area area, string typeCode)
+    protected internal static ChargeType TypeOf(Area area, string typeCode)
     {
         ArgumentNullException.ThrowIfNull(area);
         string code = Codes.Check(typeCode);

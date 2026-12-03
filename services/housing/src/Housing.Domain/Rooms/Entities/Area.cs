@@ -6,9 +6,11 @@ public sealed class Area
     private readonly List<Room> _rooms = [];
     private readonly List<ChargeType> _chargeTypes = [];
 
-    // the charge types a signed lease fills in for each room, found by code (ADR-41)
-    internal const string RentCode = "RENT";
-    internal const string DepositCode = "DEPOSIT";
+    /// <summary>The code of the charge type a signed lease puts its rent on; it never changes (ADR-41).</summary>
+    public const string RentCode = "RENT";
+
+    /// <summary>The code of the charge type a signed lease puts its deposit on; it never changes (ADR-41).</summary>
+    public const string DepositCode = "DEPOSIT";
 
     /// <summary>
     /// Create an area with no rooms yet. It starts with the default charge types (ADR-27): RENT "Rent" (per room), DEPOSIT "Deposit",

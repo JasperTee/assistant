@@ -12,6 +12,9 @@ public sealed class WorkflowException : HousingException
     public static readonly HousingError RoomNotLet = new HousingError(403, "Billing an area takes data only for rooms with a lease in force; sign the room's lease first.");
     public static readonly HousingError DraftExists = new HousingError(404, "The room already has a draft for this period; remove the draft (and any wrong reading) before billing it again.");
     public static readonly HousingError PeriodIssued = new HousingError(405, "The room's invoice for this period is already issued; a final invoice is made with CreateInvoice.");
+    public static readonly HousingError NotPeriodEnd = new HousingError(406, "A tenant moves out only on the last day of a period, the day before the collection day; rent already paid is not given back.");
+    public static readonly HousingError NoFinalDraft = new HousingError(407, "Prepare the move-out first: its final draft is what is issued and settled at move-out.");
+    public static readonly HousingError RoomOwes = new HousingError(408, "A tenant moves out only once every earlier invoice of the room is paid.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

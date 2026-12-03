@@ -210,6 +210,83 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task TakeInThenMoveOut_ThroughTheWorkflows_DepositInAndBack()
+    {
+        Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "E", "0900000005", None));
+        await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7, None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P2", "Room 2", None));
+        await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
+        await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "TRASH", "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
+        await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "REPAIR", "Repair", ChargeMethod.Manual, null, null, None));
+        await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, "AT1_P2", "ELEC", Nov1, 1_000, None));
+        Document card = new IdentityCard(Guid.CreateVersion7(), "000000000003", "Tenant", "C", new DateOnly(1999, 5, 1), "Female", "Vietnam",
+            "Test Province", "3 Test Street", new DateOnly(2021, 6, 1), new DateOnly(2039, 5, 1));
+        Newcomer[] newcomers = [new Newcomer("Tenant", "B", "0911111111"), new Newcomer("Tenant", "C", "0922222222", (IdentityCard)card)];
+
+        TakenIn takenIn = await RunAsync(u => u.Tenancy.TakeInTenantAsync(owner.Id, "AT1_P2", MoveInDay, [], newcomers, Lease(MoveInDay),
+            [new BillLine("ELEC", 1_200), new BillLine("PAPERWORK", 200_000m)], None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(owner.Id, "AT1_P2", 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.PayAsync(owner.Id, "2026-11-001", takenIn.Draft.Total, MoveInDay, None));
+        Dictionary<string, IReadOnlyList<BillLine>> december = new Dictionary<string, IReadOnlyList<BillLine>> { ["P2"] = [new BillLine("ELEC", 1_290)] };
+        await RunAsync(u => u.Billing.BillAreaAsync(owner.Id, "AT1", 2026, 12, new DateOnly(2026, 12, 4), december, None));
+        Invoice decemberIssued = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(owner.Id, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None)));
+        await RunAsync(u => u.Invoices.PayAsync(owner.Id, decemberIssued.Number!, decemberIssued.Total, new DateOnly(2026, 12, 6), None));
+        DateOnly lastDay = new DateOnly(2027, 1, 4);
+
+        Invoice draft = await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(owner.Id, "AT1_P2", lastDay,
+            [new BillLine("ELEC", 1_350), new BillLine("REPAIR", 300_000m, "broken window")], None));
+        Invoice final = await RunAsync(u => u.Tenancy.MoveOutAsync(owner.Id, "AT1_P2", lastDay, "The contract ran out", "Deposit sent by bank transfer", None));
+
+        // move-in: half a period of rent (1,500,000) and trash (10,000) + the deposit + the papers
+        Assert.Equal(4_710_000m, takenIn.Draft.Total);
+        Assert.Equal(2, takenIn.Tenants.Count);
+        // December: rent + trash + 90 kWh x 3,500
+        Assert.Equal(3_335_000m, decemberIssued.Total);
+        // final: 60 kWh x 3,500 + the window - the deposit back
+        Assert.Equal(-2_490_000m, draft.Total);
+        Assert.Equal(("2026-12-002", 0m), (final.Number, final.Balance));
+        await using HousingDbContext check = postgres.NewDb();
+        Invoice stored = await check.Invoices.Include(invoice => invoice.Items).SingleAsync(invoice => invoice.Id == final.Id);
+        Assert.Equal(-2_490_000m, Assert.Single(stored.Payments).Amount);
+        Assert.Equal("Deposit sent by bank transfer", stored.Note);
+        Document lease = await check.Documents.OfType<Lease>().SingleAsync(document => document.Id == takenIn.Lease.Id);
+        Assert.Equal(lastDay, ((Lease)lease).EndedOn);
+        List<Guid> tenantIds = takenIn.Tenants.Select(tenant => tenant.Id).ToList();
+        Assert.All(await check.People.OfType<Tenant>().Where(tenant => tenantIds.Contains(tenant.Id)).ToListAsync(), tenant => Assert.Null(tenant.RoomId));
+        Person withCard = await check.People.Include(person => person.Documents).SingleAsync(person => person.Id == takenIn.Tenants[1].Id);
+        Assert.Contains(withCard.Documents, document => document.Id == card.Id);
+    }
+
+    [Fact]
+    public async Task TenancyWorkflows_BrokenRules_ReportedAndNothingSaved()
+    {
+        Month m = await SetUpAsync();
+        Newcomer[] badPhone = [new Newcomer("Tenant", "X", "not a phone")];
+
+        WorkflowException people = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.TakeInTenantAsync(m.OwnerId, Room2, MoveInDay, [Guid.CreateVersion7()], badPhone, Lease(MoveInDay), [], None)));
+        WorkflowException let = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.TakeInTenantAsync(m.OwnerId, Room1, MoveInDay, [], [new Newcomer("Tenant", "Y", "0933333333")], Lease(MoveInDay), [], None)));
+        WorkflowException midPeriod = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, new DateOnly(2026, 12, 10), [], None)));
+        WorkflowException noLease = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room2, new DateOnly(2026, 12, 4), [], None)));
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        WorkflowException owes = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, new DateOnly(2026, 12, 4), "Moved out", null, None)));
+
+        Assert.Equal([PersonException.PersonNotFound, PersonException.ContactValueInvalid], people.Problems.Select(problem => problem.Error));
+        Assert.Equal(RoomException.RoomAlreadyLet, Assert.Single(let.Problems).Error);
+        Assert.Equal(WorkflowException.NotPeriodEnd, Assert.Single(midPeriod.Problems).Error);
+        Assert.Equal(WorkflowException.RoomNotLet, Assert.Single(noLease.Problems).Error);
+        Assert.Equal([WorkflowException.NoFinalDraft, WorkflowException.RoomOwes], owes.Problems.Select(problem => problem.Error));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.False(await check.AuditEntries.AnyAsync(entry => entry.OwnerId == m.OwnerId && entry.Command.StartsWith("TakeIn")));
+        Assert.Equal(1, await check.Documents.OfType<Lease>().CountAsync(lease => lease.RoomId == m.RoomId));
+    }
+
+    [Fact]
     public async Task RemoveRoom_ThroughTheUseCases_DeletesItsMetersKeepsItsInvoices()
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));

@@ -32,3 +32,16 @@ public sealed record AreaBill(
 /// <param name="Leases">Leases ended more than two years ago.</param>
 /// <param name="Files">The paths of every copy of the deleted files (server, backup, cloud), for the app to delete at the same time.</param>
 public sealed record Purge(int Invoices, int Rooms, int Areas, int Tenants, int Leases, IReadOnlyList<string> Files);
+
+/// <summary>A new tenant who arrives with a lease (ADR-44).</summary>
+/// <param name="LastName">The family name.</param>
+/// <param name="FirstName">The given name with any middle name.</param>
+/// <param name="Phone">The phone number, which every tenant on a lease needs.</param>
+/// <param name="IdentityCard">The ID card, read from a photo; null if not given yet.</param>
+public sealed record Newcomer(string LastName, string FirstName, string Phone, IdentityCard? IdentityCard = null);
+
+/// <summary>What taking in tenants made (ADR-44).</summary>
+/// <param name="Lease">The signed lease.</param>
+/// <param name="Tenants">Everyone on it, now living in the room.</param>
+/// <param name="Draft">The move-in draft, for the owner to review and issue.</param>
+public sealed record TakenIn(Lease Lease, IReadOnlyList<Tenant> Tenants, Invoice Draft);
