@@ -22,6 +22,12 @@ Rules that hold in every service and app.
 - Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
 - A Tax File Number is never stored or sent to an LLM.
 
+## Keeping data
+
+- Everything is kept two years at most (ADR-43). Once a month the app runs the purge, which deletes what an owner finished with more than two years ago: invoices paid in full or voided, waived charges, old meter readings (the newest one before the cut-off stays as the next start), ended leases, tenants gone, removed rooms and areas, and audit lines. What is still owed is kept, however old.
+- Copies follow the data: the purge returns the path of every copy of each deleted file (server, backup, cloud) and the app deletes them all at once. No archive is exported before a purge.
+- Database backups are taken daily and kept 30 days, so purged data is gone from every backup within a month.
+
 ## Business rules and the LLM
 
 - The domain is the last check of every business rule; a broken rule throws its service's exception (ADR-15).

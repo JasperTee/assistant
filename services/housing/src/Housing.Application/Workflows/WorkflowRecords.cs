@@ -23,3 +23,12 @@ public sealed record AreaBill(
     IReadOnlyDictionary<string, Invoice> Drafts,
     IReadOnlyDictionary<string, Invoice> AlreadyIssued,
     IReadOnlyList<string> NoData);
+
+/// <summary>What one purge deleted (ADR-43).</summary>
+/// <param name="Invoices">Invoices paid in full or voided whose period ended more than two years ago.</param>
+/// <param name="Rooms">Rooms removed more than two years ago.</param>
+/// <param name="Areas">Areas removed more than two years ago.</param>
+/// <param name="Tenants">Tenants gone for more than two years.</param>
+/// <param name="Leases">Leases ended more than two years ago.</param>
+/// <param name="Files">The paths of every copy of the deleted files (server, backup, cloud), for the app to delete at the same time.</param>
+public sealed record Purge(int Invoices, int Rooms, int Areas, int Tenants, int Leases, IReadOnlyList<string> Files);

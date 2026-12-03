@@ -19,6 +19,7 @@ internal sealed class UseCases : IAsyncDisposable
         PostgresInvoiceRepository invoices = new PostgresInvoiceRepository(_db);
         Invoices = new InvoiceService(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
         Billing = new BillingWorkflow(areas, rooms, invoices, Invoices, auditLog, unitOfWork, TimeProvider.System);
+        Retention = new RetentionWorkflow(new PostgresRetentionRepository(_db), auditLog, unitOfWork, TimeProvider.System);
     }
 
     public RoomService Rooms { get; }
@@ -28,6 +29,8 @@ internal sealed class UseCases : IAsyncDisposable
     public InvoiceService Invoices { get; }
 
     public BillingWorkflow Billing { get; }
+
+    public RetentionWorkflow Retention { get; }
 
     public HousingDbContext Db => _db;
 
