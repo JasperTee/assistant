@@ -18,7 +18,7 @@ Rules that hold in every service and app.
 - Every paper is a document (ADR-20). People's names, phone numbers and emails, every field of an ID card (CCCD) and of a residence registration, both parties written on a lease, and every stored file (photos, PDFs) are encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram. Backup and cloud copies are made from the encrypted files. A file keeps no original name: every copy is named after its id, so a path never shows who it belongs to (ADR-25).
 - Encryption is AES-256-GCM with a new random nonce for every value (ADR-23); the key lives in secrets, like every other secret.
 - One exception (ADR-22): when the owner sends a photo of an ID card, the LLM reads its fields and the bot reads them back to the owner to confirm. The photo and the fields go to the LLM for that one reading only, never in later requests.
-- Money, dates and room names stay readable, because invoices and "expires soon" lists need them.
+- Money, dates, and the codes and names of areas, rooms and charge types stay readable, because invoices and "expires soon" lists need them.
 - Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
 - A Tax File Number is never stored or sent to an LLM.
 

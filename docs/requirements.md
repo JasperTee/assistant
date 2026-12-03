@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database and use cases done; gRPC API and bot next |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks and workflows done; gRPC API and bot next |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
@@ -32,9 +32,9 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | --- | --- | --- | --- |
 | HOUSE-01 | Keep rental areas (code, full name, address) and their rooms (code, full name); the owner and the app use the codes, such as "AT1" and "AT1_P1", which can be changed (ADR-41); take a room out of use when nobody lives in it: its meters are deleted, its invoices, charges and leases are kept (ADR-37) | "Add room 5 to Riverside 1", "Room 5 was pulled down today" | use case |
 | HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). Signing it sets the room's rent and deposit to the lease's, for the area's types coded RENT and DEPOSIT, which keep their codes and cannot be removed; only a new lease changes them (ADR-36, ADR-41). Either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
-| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area | "C moves into room 2" | use case |
+| HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area. Taking tenants in with a lease is one workflow call on the move-in day: new tenants and their papers, the lease, the day's readings, the deposit and other amounts, the moves and the move-in draft (ADR-44) | "B and C move into AT1_P2 today", "C moves into room 2" | use case |
 | HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads an ID card from its photo and the owner confirms the fields (ADR-22). Files are stored on the server, and every backup or cloud copy is recorded | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
-| HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with rent, deposit, papers and late penalty; a new price applies from the next invoice (ADR-27) | "Riverside 1: water 100k per person" | use case |
+| HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with RENT, DEPOSIT, PAPERWORK and LATE; each type has a code and a name that can be changed, except the codes RENT and DEPOSIT; a new price applies from the next invoice (ADR-27, ADR-41) | "Riverside 1: water 100k per person" | use case |
 | HOUSE-06 | Keep each room's meters: one in use per metered charge type (electricity, water), never shared between rooms; replace a broken meter (ADR-31) | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
 | HOUSE-08 | Give a room a discount: a negative charge of the type it lowers, on the tab like any credit; a discount that repeats is added by the app before each invoice (ADR-33) | "Room 1 pays half the internet" | use case |
@@ -44,9 +44,9 @@ Status: **use case** = rules, database and a use case done and tested in `servic
 | HOUSE-12 | Record payments, also partial ones, and money paid back to a tenant; write a note on any invoice at any time (ADR-30) | "Room 3 paid 2 million", "Sent room 3 its deposit by transfer" | use case |
 | HOUSE-13 | Move out only on the last day of a period, rent paid is not given back: a final invoice for the last usage and the tab, with the deposit written on the lease given back as a negative deposit charge; a negative invoice is settled by paying the tenant back (ADR-30). Two workflow calls: prepare the final draft, then move out, which issues and settles it, moves everyone out and ends the lease, once every earlier invoice is paid (ADR-44) | "Room 3 moves out on the 4th" | use case |
 | HOUSE-14 | Ask questions: who owes what, which leases or registrations expire soon | "Who hasn't paid this month?" | next |
+| HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 | HOUSE-16 | Remove whatever was added, when nothing depends on it (ADR-39): an area once its rooms are removed; a charge type other than RENT and DEPOSIT that no meter measures and no waiting charge uses; a room's own price; a meter or the last reading typed wrong while not on an invoice; a draft; a payment recorded by mistake; a document (not a lease in force, not the last phone the owner or a tenant on a lease in force needs) and its files; a tenant who lives nowhere and has no lease in force; an owner with no area and no tenant | "Delete the 1,900 reading of room 3", "Remove Anh B's old phone" | use case |
 | HOUSE-17 | Keep data two years at most: once a month delete what was finished more than two years ago (paid or voided invoices, waived charges, old readings, ended leases, tenants gone, removed rooms and areas, audit lines), never what is still owed; every copy of a deleted file goes at the same time; database backups are kept 30 days (ADR-43) | the app's monthly run | use case |
-| HOUSE-15 | Export the whole database to Excel, one sheet per table | "Export everything to Excel" | later |
 
 ### Money rules
 
@@ -103,5 +103,5 @@ The specialists from the first design stay planned and get their own ADRs before
 | Accuracy | Every invoice is issued only after the owner confirms the draft; amounts follow the money rules exactly |
 | Security | See [security.md](security.md): secrets never in the repository; ID cards and registration papers encrypted and never sent to an LLM or Telegram |
 | Availability | Runs on the home server with Docker Compose (ADR-07) |
-| Observability | Every change is recorded in an audit log table (ADR-12) |
+| Observability | Every change is recorded in an audit log table (ADR-12): one line per small task, one per room a workflow changed (ADR-42); lines are kept two years (ADR-43) |
 | Cost | API cost kept low; a monthly limit is set before the bot goes live |

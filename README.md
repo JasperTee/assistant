@@ -15,7 +15,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 
 ## Next
 
-1. **Housing gRPC API** (`src/Housing.Api`): the first EF Core migration, dependency injection (database context, field key from secrets, repositories, services), `.proto` contracts for the workflows and the small tasks, `HousingException` codes mapped to gRPC statuses, and the read calls the bot needs (an area's rooms, open and unpaid invoices, papers expiring soon, leases in force).
+1. **Housing gRPC API** (`src/Housing.Api`): the first EF Core migration, dependency injection (database context, field key from secrets, repositories, services, workflows), `.proto` contracts for the workflows and the small tasks that take codes, not ids (ADR-41), `HousingException` codes (with a workflow's problem list) mapped to gRPC statuses, and the read calls the bot needs (an area's rooms, a room's tab and open invoices, unpaid invoices, papers expiring soon).
 2. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
@@ -64,7 +64,7 @@ dotnet test
 
 | File | What it holds |
 | --- | --- |
-| [docs/domain-map.md](docs/domain-map.md) | Diagrams: the rings, the domain classes, the database tables, the move-in, billing and move-out flows |
+| [docs/domain-map.md](docs/domain-map.md) | Diagrams: the rings, the domain classes, the database tables, the move-in, billing, move-out and purge flows |
 | [docs/requirements.md](docs/requirements.md) | What the assistant must do: the Housing MVP use cases and money rules |
 | [docs/decisions.md](docs/decisions.md) | Architecture decisions (ADRs), newest last |
 | [docs/conventions.md](docs/conventions.md) | Naming, structure, errors, tests, commits and pull requests |

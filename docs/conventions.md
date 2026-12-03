@@ -7,7 +7,7 @@ C# follows the [.NET naming guidelines](https://learn.microsoft.com/dotnet/stand
 
 | What | Style | Example |
 | --- | --- | --- |
-| Class, record, struct, enum, namespace | `PascalCase` | `Invoice`, `FeeMethod`, `Housing.Domain.Areas` |
+| Class, record, struct, enum, namespace | `PascalCase` | `Invoice`, `ChargeMethod`, `Housing.Domain.Rooms` |
 | Interface | `I` + `PascalCase` | `ILlmProvider` |
 | Method, property, public constant | `PascalCase` | `CreateInvoice`, `ReceivedAt` |
 | `static readonly` field, `const` | `PascalCase` | `RoomException.RoomAlreadyLet` |
@@ -24,7 +24,8 @@ Acronyms longer than two letters are written like words: `LlmProvider`, `HttpCli
 ## 2. Ids
 
 - Every id is a `Guid` v7 (`Guid.CreateVersion7()`): time-ordered, so PostgreSQL indexes stay fast (ADR-14). Ids are never shown to users; the app reaches areas, rooms and charge types by their codes, such as "AT1_P1" and "ELEC" (ADR-41).
-- An object's **own** id is `Id`; a **reference** is `<Object>Id`: `RoomId`, `FeeId`, `MeterId`.
+- An object's **own** id is `Id`; a **reference** is `<Object>Id`: `RoomId`, `ChargeTypeId`, `MeterId`.
+- A **code** is the short key the owner and the app use (`Code`: "AT1", "P1", "ELEC"); a room's full code joins its area's with `_` ("AT1_P1"). Codes go in and out of the service; ids stay inside it (ADR-41).
 - Never `ID` or a vague `ItemId`.
 
 ## 3. Suffixes that carry meaning
@@ -52,7 +53,9 @@ A method is one natural action, named by a verb the owner would use: `SignLease`
 
 | Verb | Meaning |
 | --- | --- |
-| `Add…` | Add a new child object (`AddRoom`, `AddFee`, `AddCharge`) |
+| `Add…` | Add a new child object (`AddRoom`, `AddChargeType`, `AddCharge`) |
+| `Remove…` | Take away what was added, while nothing depends on it (`RemoveMeter`, `RemoveDraft`) |
+| `Change…` / `Rename` | Change a value the owner set (`ChangeCode`, `ChangePrice`, `Rename`) |
 | `Find…` | Look one up; returns `null` if missing |
 | `Create…` | Make a new object from the current data (`CreateInvoice`) |
 | `Record` | Write down a fact (a meter reading) |
@@ -64,6 +67,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `Payment`, `LeaseParty`).
 - The domain is split by **branch** first, the same three as the services and the exceptions (ADR-29): `Rooms/` (`RoomService`, `RoomException`), `People/` (`PersonService`, `PersonException`), `Billing/` (`InvoiceService`, `InvoiceException`). Inside a branch, by **kind**: `Entities/` (things with an id that change: `Room`, `Invoice`), `ValueObjects/` (values without an id: `MeterReading`, `LeaseParty`), `Enums/` (fixed choices: `ContactKind`). A branch's exception sits at its root; `HousingException` and `HousingError` sit at the root of the domain.
 - Every folder is a namespace (`Housing.Domain.People.Entities`); projects import them with global usings in the `.csproj`.
+- The Application ring has `Ports/` (repositories, audit log, unit of work), `Services/` (the small tasks) and `Workflows/` (the workflows, `WorkflowException` and their records) (ADR-42).
 
 ### Declaring variables (ADR-29)
 
@@ -74,7 +78,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 
 ## 8. Errors (ADR-15)
 
-- Each service has its own exceptions. Housing: `HousingException` → `RoomException` (1xx), `PersonException` (2xx), `InvoiceException` (3xx).
+- Each service has its own exceptions. Housing: `HousingException` → `RoomException` (1xx), `PersonException` (2xx), `InvoiceException` (3xx) in the domain, and `WorkflowException` (4xx) in the Application ring, which lists every problem a workflow found (ADR-42).
+- A removed rule's number is never used again.
 - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, numbered like HTTP status codes.
 - Pass a message only when it adds facts the caller may not know (the last reading, the other room, a date); otherwise the message is the rule's explanation.
 - Mistakes in the calling code (null, negative price) stay .NET `ArgumentException`s.
@@ -89,11 +94,14 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
   | owner | the landlord (`Owner`) |
   | tenant | a person who rents or lives in a room (`Tenant`) |
   | area | a rental area with rooms (`Area`), not a code area |
+  | code | the short key of an area, a room or a charge type ("AT1", "AT1_P1", "ELEC"), next to its full name |
   | charge type | one kind of money in an area's list: rent, electricity, deposit, late penalty (`ChargeType`) |
   | charge | one amount of a charge type for one room, on its tab or an invoice; negative for a credit (`Charge`) |
   | document | the electronic copy of a paper a person keeps: ID card, residence registration, contact detail, lease (`Document`) |
   | lease | the rental contract, a document (`Lease`); its two parties as written are the owner (party A) and the tenant (party B), never "landlord" or "renter" |
   | tab | a room's list of the owner's charges waiting for its next invoice |
+  | small task | an Application method that does one action on one thing, such as recording one reading |
+  | workflow | an Application method that does a whole job the owner asks for, such as billing an area, checking every step before it saves |
   | message / reply | what the owner sends / what the bot sends back |
 
 ## 10. Structure

@@ -13,7 +13,7 @@ Each project may reference only the rings inside it (ADR-05, ADR-24).
 flowchart LR
     Api["Housing.Api<br/>gRPC entry point (next)"] --> Infrastructure
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository"] --> Application
-    Application["Housing.Application<br/>Ports + workflows (BillingWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
+    Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
     Bot["Telegram bot app (later)"] -. gRPC .-> Api
 ```
@@ -249,8 +249,8 @@ erDiagram
 
 ## 4. Flows
 
-The app and its LLM run these flows. Billing an area is one workflow call; the others are still small tasks in order, until their
-workflows come (ADR-42, "who does what" in the requirements).
+The app and its LLM run these flows. Billing an area, taking tenants in, moving out and the monthly purge are workflow calls;
+everything else is a small task (ADR-42, ADR-44, "who does what" in the requirements).
 
 ### Moving in (one workflow call on the move-in day)
 
