@@ -150,6 +150,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 > Exemptions are gone: a discount is a negative charge on the tab (ADR-33).
 
+> Areas and rooms are found by a short code (unique among those in use), not by a unique name; ids are never sent to the app (ADR-41).
+
 - **Context:** the owner rents rooms in several areas, and each area charges different fees in different ways. Later the product will serve other landlords too.
 - **Scope:** the MVP becomes a monthly invoice per lease: rent plus bills. Only the owner uses it, but every record belongs to one owner, so other landlords can be added later; each landlord sees only their own data.
 - **Places:** `Owner → Area → Room`. An area has a name and an address (address stored, not printed) and one owner. Areas and rooms have a Guid v7 id that is never shown, and a name unique within their parent; the bot finds them by name.
@@ -360,6 +362,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-24 — Use cases and their ports
 
+> "One action per method" now holds for the small tasks; workflows do a whole job and save once (ADR-42). Commands take codes, not ids (ADR-41).
+
 - **Context:** the owner wants strict Clean Architecture, laid out as a large company would: the use cases must not know EF Core or PostgreSQL.
 - **Chosen:**
   - **Application references only the domain.** It holds the use cases and the ports they need:
@@ -542,6 +546,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **`room.SetPrice` takes any per-room or manual type again;** rule 119 (no hand-set rent or deposit) is gone and its number is not reused. The rent is still per room: invoices bill it every period, and the deposit stays a manual charge the owner adds to the tab.
 
 ## ADR-39 — Whatever is added can be removed
+
+> RENT and DEPOSIT cannot be removed (ADR-41). Removed rooms and areas are deleted for good two years later by the purge (ADR-43).
 
 - **Context:** most things could be added but not taken away: a document typed wrong, a meter installed on the wrong room, a reading of 1,900 instead of 190, a payment recorded twice, a charge type no longer used. The owner wants every model to have its removal, with rules that block it only when something still depends on it.
 - **Chosen:** one removal per addition, each a use case with one audit line. Rows are deleted, except areas and rooms, which keep their invoices and are only taken out of use.
