@@ -1,12 +1,13 @@
-namespace Housing.Application.Queries;
+namespace Housing.Application.Workflows;
 
 /// <summary>
-/// The questions the app asks the housing service, answered without changing anything (ADR-45). Like the commands, every method
+/// The questions the app asks the housing service, answered without changing anything (ADR-45). A workflow of the first tier
+/// (ADR-42), as each question reads across rooms, people and invoices; it never saves and writes no audit line. Like the commands, every method
 /// takes the owner's id and reaches areas, rooms and invoices by code or number; another owner's data is "not found". The answers
 /// hold personal data (names, phone numbers, papers): the app keeps them away from the LLM (security rules).
 /// </summary>
 /// <param name="reader">Reads the owner's data.</param>
-public sealed class HousingQueries(IHousingReader reader)
+public sealed class QueryWorkflow(IHousingReader reader)
 {
     /// <summary>"Which areas do I have?": the owner's areas in use with their charge types, ordered by code.</summary>
     /// <param name="ownerId">The owner.</param>

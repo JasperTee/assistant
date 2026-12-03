@@ -13,14 +13,14 @@ Each project may reference only the rings inside it (ADR-05, ADR-24).
 flowchart LR
     Api["Housing.Api<br/>gRPC entry point (next)"] --> Infrastructure
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository, PostgresHousingReader"] --> Application
-    Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService) + HousingQueries"] --> Domain
+    Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow, QueryWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
     Bot["Telegram bot app (later)"] -. gRPC .-> Api
 ```
 
 A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
 check the rules → the service saves the changes and its audit lines together, once. A small task runs one step; a workflow runs
-many, room by room, collects every broken rule and saves nothing if there is one (ADR-42). A question (`HousingQueries`) reads
+many, room by room, collects every broken rule and saves nothing if there is one (ADR-42). A question (`QueryWorkflow`) reads
 without tracking and changes nothing (ADR-45).
 
 ## 2. Domain classes
