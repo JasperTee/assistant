@@ -195,8 +195,8 @@ public class ServiceTests
         _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
         _invoices.FindDraftsAsync(area.Id, 2026, 11, None).Returns(drafts);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(4);
-        _rooms.CodesAsync(OwnerId, None).Returns(codes);
-        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, InvoiceService, _auditLog, _unitOfWork, TimeProvider.System);
+        _rooms.CodesAsync(OwnerId, Arg.Any<IReadOnlyCollection<Guid>>(), None).Returns(codes);
+        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, _auditLog, _unitOfWork, TimeProvider.System);
 
         IReadOnlyList<RoomInvoice> issued = await billing.IssueAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), None);
 
@@ -206,11 +206,32 @@ public class ServiceTests
     }
 
     [Fact]
+    public async Task BillArea_LetRoom_LoadsItOnceAndMakesItsDraft()
+    {
+        Area area = Area();
+        Room room = area.AddRoom("P1", "Room 1");
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
+        Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
+        _rooms.FindLetAsync(area.Id, None).Returns([room]);
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
+        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, _auditLog, _unitOfWork, TimeProvider.System);
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P1"] = [] };
+
+        AreaBill bill = await billing.BillAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), lines, None);
+
+        Assert.Equal(InvoiceStatus.Draft, Assert.Single(bill.Drafts, pair => pair.Key == "AT1_P1").Value.Status);
+        await _rooms.Received(1).LoadForInvoiceAsync(room, None);
+        await _unitOfWork.Received(1).SaveAsync(None);
+    }
+
+    [Fact]
     public async Task BillArea_RoomOfAnotherArea_ThrowsWithTheProblemAndSavesNothing()
     {
         _areas.FindAsync(OwnerId, "AT1", None).Returns(Area());
         _rooms.FindLetAsync(Arg.Any<Guid>(), None).Returns([]);
-        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, InvoiceService, _auditLog, _unitOfWork, TimeProvider.System);
+        BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, _auditLog, _unitOfWork, TimeProvider.System);
         Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P7"] = [new BillLine("ELEC", 10)] };
 
         WorkflowException failed = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,

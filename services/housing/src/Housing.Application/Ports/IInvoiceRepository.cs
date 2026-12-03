@@ -18,12 +18,16 @@ public interface IInvoiceRepository
     /// <returns>The drafts.</returns>
     Task<IReadOnlyList<Invoice>> FindDraftsAsync(Guid areaId, int year, int month, CancellationToken cancellationToken);
 
-    /// <summary>The owner's issued invoices, with their items and payments, optionally of one area (ADR-45).</summary>
+    /// <summary>
+    /// The owner's issued invoices with something left to pay (either way), with their items and payments (ADR-45); the database
+    /// leaves out the paid ones, so the answer does not grow with years of paid invoices.
+    /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="areaId">The area, or null for every area.</param>
+    /// <param name="overdueOn">Only the invoices due before this day, or null for all.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The invoices.</returns>
-    Task<IReadOnlyList<Invoice>> ListIssuedAsync(Guid ownerId, Guid? areaId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Invoice>> ListUnpaidAsync(Guid ownerId, Guid? areaId, DateOnly? overdueOn, CancellationToken cancellationToken);
 
     /// <summary>How many of the owner's invoices for a month have a number already (issued or voided), to number the next one.</summary>
     /// <param name="ownerId">The owner.</param>
@@ -32,7 +36,6 @@ public interface IInvoiceRepository
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>The count.</returns>
     Task<int> CountNumberedAsync(Guid ownerId, int year, int month, CancellationToken cancellationToken);
-
 
     /// <summary>The owner's issued and voided invoices whose period ended before a day, with their items and payments.</summary>
     /// <param name="ownerId">The owner.</param>

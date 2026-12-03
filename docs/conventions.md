@@ -49,7 +49,7 @@ Plural nouns: `Rooms`, `Payments`, `MeterReadings`. Objects expose read-only col
 
 ## 6. Methods
 
-A method is one natural action, named by a verb the owner would use: `SignLease`, `MoveIn`, `Record`, `Issue`, `Pay`, `Void`. It sits on the thing that changes (`lease.End`, `meter.Record`, `invoice.Pay`); an action that changes only a person sits on the person (`tenant.MoveIn(room)`); creating something sits on whoever makes it (`owner.SignLease`) (ADR-20). Domain methods stay one action each. In the Application ring a small task (`RoomService`, `PersonService`, `InvoiceService`) is one action on one thing, and a workflow (`Workflows/`) does a whole job by calling the small tasks' internal steps, checking all of them before it saves once (ADR-42). Choosing and reminding belong to the app and its LLM.
+A method is one natural action, named by a verb the owner would use: `SignLease`, `MoveIn`, `Record`, `Issue`, `Pay`, `Void`. It sits on the thing that changes (`lease.End`, `meter.Record`, `invoice.Pay`); an action that changes only a person sits on the person (`tenant.MoveIn(room)`); creating something sits on whoever makes it (`owner.SignLease`) (ADR-20). Domain methods stay one action each. In the Application ring a small task (`RoomService`, `PersonService`, `InvoiceService`) is one action on one thing, and a workflow (`Workflows/`) does a whole job by calling the small tasks' internal steps and the domain's methods, loading each room once and checking every step before it saves once (ADR-42, ADR-47). Choosing and reminding belong to the app and its LLM.
 
 | Verb | Meaning |
 | --- | --- |

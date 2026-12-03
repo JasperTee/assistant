@@ -47,8 +47,9 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(Guid ownerId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(Guid ownerId, IReadOnlyCollection<Guid> roomIds, CancellationToken cancellationToken) =>
         await db.Rooms.Of(ownerId)
+            .Where(room => roomIds.Contains(room.Id))
             .Select(room => new { room.Id, Code = EF.Property<Area>(room, "_area").Code + "_" + room.Code })
             .ToDictionaryAsync(item => item.Id, item => item.Code, cancellationToken);
 

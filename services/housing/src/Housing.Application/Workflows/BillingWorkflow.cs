@@ -10,7 +10,6 @@ namespace Housing.Application.Workflows;
 /// <param name="areas">The owner's areas.</param>
 /// <param name="rooms">The owner's rooms.</param>
 /// <param name="invoices">The owner's invoices.</param>
-/// <param name="invoiceService">The small billing tasks.</param>
 /// <param name="auditLog">The audit log.</param>
 /// <param name="unitOfWork">Saves the workflow's changes.</param>
 /// <param name="time">The clock for audit lines.</param>
@@ -18,7 +17,6 @@ public sealed class BillingWorkflow(
     IAreaRepository areas,
     IRoomRepository rooms,
     IInvoiceRepository invoices,
-    InvoiceService invoiceService,
     IAuditLog auditLog,
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
@@ -86,9 +84,8 @@ public sealed class BillingWorkflow(
 
             bool applied = WorkflowSteps.ApplyAll(problems, where, room, roomLines, readOn);
 
-            Invoice? draft = applied
-                ? await WorkflowSteps.TryAsync(problems, where, () => invoiceService.CreateInvoiceAsync(room, year, month, movedInOn: null, cancellationToken))
-                : null;
+            // the room was loaded for the checks above; the draft is made from what is in memory
+            Invoice? draft = applied ? WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month)) : null;
             if (draft is not null)
             {
                 drafts[where] = draft;
@@ -146,7 +143,7 @@ public sealed class BillingWorkflow(
             return [];
         }
 
-        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);
+        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, drafts.Select(draft => draft.RoomId).ToList(), cancellationToken);
         int numbered = await invoices.CountNumberedAsync(ownerId, year, month, cancellationToken);
         foreach (Invoice draft in drafts)
         {

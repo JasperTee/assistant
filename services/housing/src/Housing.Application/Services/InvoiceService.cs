@@ -214,7 +214,8 @@ public sealed class InvoiceService(
         Guid ownerId, string roomCode, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
     {
         Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
-        Invoice invoice = await CreateInvoiceAsync(room, year, month, movedInOn, cancellationToken);
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        Invoice invoice = room.CreateInvoice(year, month, movedInOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
     }
@@ -323,19 +324,6 @@ public sealed class InvoiceService(
         Meter meter = room.MeterOf(room.Area.TypeOf(typeCode));
         meter.Record(readOn, value);
         return meter;
-    }
-
-    /// <summary>The step behind <see cref="CreateInvoiceAsync(Guid, string, int, int, DateOnly?, CancellationToken)"/>: load what the room needs and make its draft.</summary>
-    /// <param name="room">The room, already found.</param>
-    /// <param name="year">The year the period starts in.</param>
-    /// <param name="month">The month the period starts in.</param>
-    /// <param name="movedInOn">For a move-in invoice, the move-in day; null otherwise.</param>
-    /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>The draft.</returns>
-    internal async Task<Invoice> CreateInvoiceAsync(Room room, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
-    {
-        await rooms.LoadForInvoiceAsync(room, cancellationToken);
-        return room.CreateInvoice(year, month, movedInOn);
     }
 
     /// <summary>The step behind <see cref="IssueInvoiceAsync"/>: issue a draft as the given invoice of its month, numbered like "2026-12-003".</summary>

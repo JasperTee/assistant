@@ -50,6 +50,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [44](#adr-44--taking-tenants-in-and-seeing-them-out) | Taking tenants in and seeing them out | 2026-12-03 |
 | [45](#adr-45--the-apps-questions-and-the-grpc-entry) | The app's questions and the gRPC entry | 2026-12-03 |
 | [46](#adr-46--the-grpc-api) | The gRPC API | 2026-12-03 |
+| [47](#adr-47--load-once-filter-in-the-database) | Load once, filter in the database | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -635,7 +636,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-45 — The app's questions and the gRPC entry
 
-> The owner's id rides in the "owner-id" header of each call, not in its message (ADR-46).
+> The owner's id rides in the "owner-id" header of each call, not in its message (ADR-46). `ListIssuedAsync` became `ListUnpaidAsync`, which filters in the database, and `CodesAsync` takes the rooms an answer names (ADR-47).
 
 - **Context:** the service only changed data; the app also needs to answer the owner ("who still owes?", "what runs out soon?") and to learn the ids it passes back (a charge on the tab, a payment, a tenant). Before the gRPC entry is built, the owner settled who calls the service and how it knows the owner.
 - **Chosen:**
@@ -661,4 +662,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **`IssueArea` returns room codes** with the invoices it issued, like `BillArea`, so the app can say which room got which number.
 - **Tests:** real gRPC calls to the service started in memory over PostgreSQL in Docker: the header, a tenant taken in end to end, another owner's room NOT_FOUND with rule 108, a workflow's problem list, a bad day, the health check; and the conversions (enums both ways, amounts, days).
 - **Not yet:** the Dockerfile and the compose file, and the bot app.
+
+## ADR-47 — Load once, filter in the database
+
+- **Context:** a review of the data paths found two costs that grow with use. Billing an area loaded each room for its checks, then the invoice step loaded the same room again; preparing a move-out did the same. "Who still owes?" loaded every issued invoice of the owner, paid ones included, and the code of every room, then filtered in memory, so it read more each year.
+- **Chosen:**
+  - **One load per room:** a workflow loads a room once (`LoadForInvoiceAsync`), checks it, applies the lines, then calls `room.CreateInvoice` on what is in memory. The small task `CreateInvoice` does the same in one place. The workflows no longer take `InvoiceService`; numbering an invoice stays the shared static step `InvoiceService.Issue`.
+  - **The database filters unpaid invoices:** `IInvoiceRepository.ListUnpaidAsync(owner, area?, overdueOn?)` returns only issued invoices whose items and payments do not add up, due before the day when one is given; the paid ones never leave PostgreSQL.
+  - **Only the codes an answer needs:** `IRoomRepository.CodesAsync(owner, roomIds)` returns the codes of the rooms the answer names (the unpaid invoices', the leases', the tenants' homes, the issued drafts'), still only the owner's.
+- **Not measured:** this follows the data paths, not a benchmark; nothing was slow yet.
 

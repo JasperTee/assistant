@@ -91,10 +91,9 @@ public sealed class QueryWorkflow(
             areaId = (await areas.GetAsync(ownerId, areaCode, cancellationToken)).Id;
         }
 
-        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);
-        IReadOnlyList<Invoice> issued = await invoices.ListIssuedAsync(ownerId, areaId, cancellationToken);
-        return issued
-            .Where(invoice => invoice.Balance != 0 && (overdueOn is null || invoice.DueOn < overdueOn))
+        IReadOnlyList<Invoice> unpaid = await invoices.ListUnpaidAsync(ownerId, areaId, overdueOn, cancellationToken);
+        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, unpaid.Select(invoice => invoice.RoomId).ToList(), cancellationToken);
+        return unpaid
             .OrderBy(invoice => invoice.Year).ThenBy(invoice => invoice.Month).ThenBy(invoice => invoice.Number, StringComparer.Ordinal)
             .Select(invoice => new RoomInvoice(codes[invoice.RoomId], invoice))
             .ToList();
@@ -111,8 +110,10 @@ public sealed class QueryWorkflow(
     /// <returns>The papers with their holders.</returns>
     public async Task<IReadOnlyList<ExpiringPaper>> ListExpiringAsync(Guid ownerId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
-        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);
         IReadOnlyList<Tenant> tenants = await people.ListTenantsAsync(ownerId, cancellationToken);
+        List<Guid> leaseRooms = tenants.SelectMany(tenant => tenant.Documents).OfType<Lease>()
+            .Where(lease => lease.IsActive && lease.RoomId is not null).Select(lease => lease.RoomId!.Value).ToList();
+        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, leaseRooms, cancellationToken);
         List<ExpiringPaper> papers = new List<ExpiringPaper>();
         foreach (Document paper in tenants.SelectMany(tenant => tenant.Documents).DistinctBy(document => document.Id))
         {
@@ -144,8 +145,9 @@ public sealed class QueryWorkflow(
     public async Task<IReadOnlyList<TenantLine>> ListTenantsAsync(Guid ownerId, string? areaCode, CancellationToken cancellationToken)
     {
         string? prefix = areaCode is null ? null : $"{Codes.Check(areaCode)}{Codes.Separator}";
-        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);
         IReadOnlyList<Tenant> tenants = await people.ListTenantsAsync(ownerId, cancellationToken);
+        List<Guid> homes = tenants.Where(tenant => tenant.RoomId is not null).Select(tenant => tenant.RoomId!.Value).ToList();
+        IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, homes, cancellationToken);
         return tenants
             .Select(tenant => new TenantLine(tenant, tenant.RoomId is { } roomId ? codes.GetValueOrDefault(roomId) : null))
             .Where(line => prefix is null || (line.RoomCode?.StartsWith(prefix, StringComparison.Ordinal) ?? false))
