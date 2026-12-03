@@ -2,8 +2,9 @@
 # Daily database backups (ADR-43, ADR-48). Once a day at BACKUP_AT, or at start when that time has passed and today is not done,
 # each database in BACKUP_DATABASES is dumped to /backups/<database>-<day>.dump; dumps older than 30 days are deleted here; the dumps
 # are copied to the rclone remote BACKUP_REMOTE (an encrypting crypt remote), where dumps older than 30 days are deleted too.
-# A day is marked done only when every dump and the cloud copy worked; a failed run is tried again every 30 minutes, keeping a
-# readable dump already made that day, so a retry after a network failure only copies. One run at a time, scheduled or by hand.
+# A dump counts only when the whole archive reads back. A day is marked done only when every dump, the clean-up and the cloud copy
+# worked and the mark is written; a failed run is tried again every 30 minutes, keeping a good dump already made that day, so a retry
+# after a network failure only copies. One run at a time, scheduled or by hand.
 # "backup.sh now" runs once with fresh dumps and stops. The connection comes from PGHOST, PGUSER and PGPASSWORD.
 set -u
 
@@ -16,18 +17,23 @@ log() {
     echo "$(date '+%F %T') $*"
 }
 
-# dump one database for today, unless reuse is 1 and a readable dump of today is already there
+# read the whole archive, every table's data included; a cut or damaged file fails (its table of contents alone may still read)
+readable() {
+    pg_restore --file=/dev/null "$1" 2> /dev/null
+}
+
+# dump one database for today, unless reuse is 1 and a wholly readable dump of today is already there
 dump() {
     database=$1
     reuse=$2
     file="/backups/$database-$(date +%F).dump"
-    if [ "$reuse" = 1 ] && pg_restore --list "$file" > /dev/null 2>&1; then
+    if [ "$reuse" = 1 ] && readable "$file"; then
         log "$database: today's dump is already here"
         return 0
     fi
 
     if pg_dump --format=custom --file="$file.part" "$database" \
-        && pg_restore --list "$file.part" > /dev/null \
+        && readable "$file.part" \
         && mv "$file.part" "$file"; then
         log "backed up $database to $file"
     else
@@ -37,7 +43,8 @@ dump() {
     fi
 }
 
-# every dump, the clean-up here, then the cloud copy and its clean-up; today is marked done only if all of it worked
+# every dump, the clean-up here, then the cloud copy and its clean-up; today is marked done only if all of it worked and the mark
+# is written, and any failure makes the run fail
 run() {
     reuse=$1
     failed=0
@@ -45,7 +52,10 @@ run() {
         dump "$database" "$reuse" || failed=1
     done
 
-    find /backups -maxdepth 1 -name '*.dump' -mtime +$((keep_days - 1)) -delete
+    if ! find /backups -maxdepth 1 -name '*.dump' -mtime +$((keep_days - 1)) -delete; then
+        log "deleting the dumps older than $keep_days days FAILED" >&2
+        failed=1
+    fi
 
     if [ -z "${BACKUP_REMOTE:-}" ]; then
         log "BACKUP_REMOTE is not set: the dumps stay on this server only" >&2
@@ -57,8 +67,9 @@ run() {
         failed=1
     fi
 
-    if [ "$failed" = 0 ]; then
-        date +%F > "$done_file"
+    if [ "$failed" = 0 ] && ! date +%F > "$done_file"; then
+        log "marking today done FAILED" >&2
+        failed=1
     fi
 
     return "$failed"
