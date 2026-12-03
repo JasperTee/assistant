@@ -86,6 +86,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, numbered like HTTP status codes.
 - Pass a message only when it adds facts the caller may not know (the last reading, the other room, a date); otherwise the message is the rule's explanation.
 - Mistakes in the calling code (null, negative price) stay .NET `ArgumentException`s.
+- The gRPC API maps them to statuses in one place, `ErrorInterceptor` (ADR-46): a rule named `…NotFound` → NOT_FOUND, other rules → FAILED_PRECONDITION with the rule's number, argument mistakes → INVALID_ARGUMENT, a `SaveConflictException` from the unit of work → ABORTED. Database errors are translated in Infrastructure, never read by the API.
 
 ## 9. Words
 
@@ -115,11 +116,15 @@ services/<service>/
 ├── src/<Service>.Domain/          models, rules, exceptions; references nothing (ADR-05)
 ├── src/<Service>.Application/     use cases and their ports (repositories, unit of work); references only the domain
 ├── src/<Service>.Infrastructure/  database, external APIs
-├── src/<Service>.Api/             gRPC entry point, Program.cs (next)
+├── src/<Service>.Api/             gRPC entry point: Program.cs, the wiring, Rpcs/ (one class per gRPC service), Wire/ (messages to and from the use cases), ErrorInterceptor
+├── protos/<service>/v1/           the .proto contracts the app shares
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic
 ```
 
 Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The bot app (`apps/`) calls services over gRPC; services never call the app.
+
+- **Contracts:** one RPC per use case method with the same name; request `<Rpc>Request`; amounts as decimal text, days as "yyyy-MM-dd", areas, rooms and charge types by code; enum values prefixed with the enum's name (`CHARGE_METHOD_METERED`) and named like the domain's, so `Wire/` converts them by name (ADR-46).
+- **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations`; the test `Migrations_MatchTheModel` fails otherwise. A migration already on `main` is never edited.
 
 ## 11. Tests
 

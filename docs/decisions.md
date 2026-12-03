@@ -49,6 +49,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [43](#adr-43--data-is-kept-two-years-at-most) | Data is kept two years at most | 2026-12-03 |
 | [44](#adr-44--taking-tenants-in-and-seeing-them-out) | Taking tenants in and seeing them out | 2026-12-03 |
 | [45](#adr-45--the-apps-questions-and-the-grpc-entry) | The app's questions and the gRPC entry | 2026-12-03 |
+| [46](#adr-46--the-grpc-api) | The gRPC API | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -348,6 +349,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-23 — The housing database
 
+> The schema now comes from EF Core migrations, which the tests run too (ADR-46).
+
 > `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
 > Areas, rooms and charge types are unique by code, stored in capitals, no longer by a `citext` name (ADR-41).
 
@@ -632,6 +635,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-45 — The app's questions and the gRPC entry
 
+> The owner's id rides in the "owner-id" header of each call, not in its message (ADR-46).
+
 - **Context:** the service only changed data; the app also needs to answer the owner ("who still owes?", "what runs out soon?") and to learn the ids it passes back (a charge on the tab, a payment, a tenant). Before the gRPC entry is built, the owner settled who calls the service and how it knows the owner.
 - **Chosen:**
   - **Seven questions** in `QueryWorkflow`, a first-tier workflow (ADR-42), since each question reads across rooms, people and invoices; the small-task services keep only commands. Each answers one kind of question, changing nothing and writing no audit line: `ListAreas`; `GetArea` (charge types and prices, rooms in use with residents, which are let); `GetRoom` (residents, lease in force, meters and readings, tab, drafts and issued invoices); `GetInvoice` by number and `GetDraft` by room and period; `ListUnpaid` (optionally of one area, optionally only those late on a day); `ListExpiring` (leases in force by contract end, residence registrations and ID cards, between two days); `ListTenants` (with their papers and room, optionally of one area).
@@ -639,3 +644,21 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The owner on every call:** each request carries `owner_id`, as the services already do; the app keeps which Telegram account is which owner. Housing knows nothing of Telegram, and a second landlord needs no change.
   - **Who may call:** the service listens only on the internal Docker network, with no published port and no key; the bot app is its only caller.
   - **Personal data:** the answers hold names, phone numbers and papers for the app; the app keeps them away from the LLM (security rules).
+
+## ADR-46 — The gRPC API
+
+- **Context:** the use cases were done and tested; the app needs to call them. Before building the entry point, the owner settled how the app reaches the service and how the service knows the owner, after comparing with how large services carry a signed-in user.
+- **Chosen:**
+  - **Contracts** in `services/housing/protos/housing/v1/`, package `housing.v1`, shared with the app: `types.proto` (the messages), `workflows.proto` (tier 1: `Billing`, `Tenancy`, `Retention`, `Queries`) and `tasks.proto` (tier 2: `Rooms`, `Invoices`, `People`), one RPC per use case method with the same name. Moving one tenant in or out is `Rooms.MoveTenantIn` / `MoveTenantOut`, so it is not mistaken for `Tenancy.MoveOut`.
+  - **Text on the wire:** amounts and prices are decimal text ("1500000", "-3500.5", no thousands separator, no currency), since protobuf has no exact decimal; days are "yyyy-MM-dd"; areas, rooms and charge types go by code, issued invoices by number (ADR-41); charges, payments, people, documents and files by id, which every reply carries. A field that does not parse is INVALID_ARGUMENT naming the field. New documents and files get their ids in the API.
+  - **The owner in a header:** the app puts the owner's id in the `owner-id` header of every call, as large services carry the signed-in user, so the LLM that fills a call's message never sees or picks an owner. A missing or bad header is UNAUTHENTICATED. `People.AddOwner` is the one call without it: it makes the owner and returns the id.
+  - **Each service makes its own owner id:** Housing keeps making the owner's id; the app keeps which Telegram account is which owner in each service (Telegram 123456 → housing 0193…). Housing knows nothing of Telegram.
+  - **Who may call:** only the internal Docker network, with no published port and no key (ADR-45). The service listens on plain HTTP/2 at `localhost:5000` by default; Docker sets the address it listens on inside the network.
+  - **Errors** (`ErrorInterceptor`): a rule whose name ends in "NotFound" is NOT_FOUND; any other rule FAILED_PRECONDITION; both carry an `ErrorInfo` detail (reason = the rule's number, domain "housing", metadata "explanation"), and the status message holds the facts. A workflow's problems (401) are listed in a `PreconditionFailure` detail, one violation each (type = rule, subject = where, such as "AT1_P3 ELEC"). Two calls saving the same code at once is ABORTED, to try again: the unit of work turns PostgreSQL's unique-index error into `SaveConflictException`, an Application port error, so the API knows nothing of the database. Anything else is a bug and stays INTERNAL.
+  - **Wiring** (`HousingSetup`): one database context per call, shared by the repositories, small tasks and workflows of that call, so a workflow saves once. The connection string (`ConnectionStrings:Housing`) and the field key (`Housing:FieldKey`, 32 random bytes in base64) come from user secrets on the laptop and the environment on the server; the service will not start without them.
+  - **Migrations:** the schema comes from EF Core migrations in `Housing.Infrastructure/Database/Migrations`, starting with `Initial`; they are generated code, so no style rule applies to them. The service applies them when it starts (one instance on one server). The database tests build their schema by running them, and a test fails if the model changed without a new migration.
+  - **Health:** the standard gRPC health service answers SERVING while the database answers, for Docker's health check.
+  - **`IssueArea` returns room codes** with the invoices it issued, like `BillArea`, so the app can say which room got which number.
+- **Tests:** real gRPC calls to the service started in memory over PostgreSQL in Docker: the header, a tenant taken in end to end, another owner's room NOT_FOUND with rule 108, a workflow's problem list, a bad day, the health check; and the conversions (enums both ways, amounts, days).
+- **Not yet:** the Dockerfile and the compose file, and the bot app.
+

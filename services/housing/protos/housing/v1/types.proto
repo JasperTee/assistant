@@ -1,0 +1,276 @@
+// The messages the housing service's calls share (ADR-46).
+// Text conventions, for the app and its LLM:
+// - amounts and prices are decimal numbers as text, with no currency: "1500000", "-500000", "3500.5";
+// - days are "yyyy-MM-dd", such as "2026-12-05";
+// - areas, rooms and charge types are named by their codes ("AT1", "AT1_P1", "ELEC"), issued invoices by their number ("2026-12-003");
+//   charges, payments, people, documents and files by their ids (UUID text), which every reply carries.
+syntax = "proto3";
+
+package housing.v1;
+
+option csharp_namespace = "Housing.Api.Contracts";
+
+import "google/protobuf/timestamp.proto";
+
+enum ChargeMethod {
+  CHARGE_METHOD_UNSPECIFIED = 0;
+  CHARGE_METHOD_METERED = 1;
+  CHARGE_METHOD_PER_PERSON = 2;
+  CHARGE_METHOD_PER_ROOM = 3;
+  CHARGE_METHOD_MANUAL = 4;
+}
+
+enum ChargeStatus {
+  CHARGE_STATUS_UNSPECIFIED = 0;
+  CHARGE_STATUS_ON_TAB = 1;
+  CHARGE_STATUS_DRAFT = 2;
+  CHARGE_STATUS_ISSUED = 3;
+  CHARGE_STATUS_CANCELLED = 4;
+}
+
+enum InvoiceStatus {
+  INVOICE_STATUS_UNSPECIFIED = 0;
+  INVOICE_STATUS_DRAFT = 1;
+  INVOICE_STATUS_ISSUED = 2;
+  INVOICE_STATUS_VOIDED = 3;
+}
+
+enum ContactKind {
+  CONTACT_KIND_UNSPECIFIED = 0;
+  CONTACT_KIND_PHONE = 1;
+  CONTACT_KIND_EMAIL = 2;
+  CONTACT_KIND_ZALO = 3;
+  CONTACT_KIND_OTHER = 4;
+}
+
+enum LocationKind {
+  LOCATION_KIND_UNSPECIFIED = 0;
+  LOCATION_KIND_SERVER = 1;
+  LOCATION_KIND_BACKUP = 2;
+  LOCATION_KIND_CLOUD = 3;
+}
+
+// A rental area with its kinds of money.
+message Area {
+  string code = 1;
+  string name = 2;
+  string address = 3;
+  int32 collection_day = 4;
+  int32 due_days = 5;
+  repeated ChargeType charge_types = 6;
+}
+
+// A kind of money of an area, such as RENT or ELEC.
+message ChargeType {
+  string code = 1;
+  string name = 2;
+  ChargeMethod method = 3;
+  optional string unit_price = 4;
+  optional string unit = 5;
+}
+
+// A room, by its full code such as "AT1_P1", with whatever the call loaded.
+message Room {
+  string code = 1;
+  string name = 2;
+  repeated Person residents = 3;
+  repeated Meter meters = 4;
+  // the room's own price by charge type code, such as "RENT" -> "3000000"
+  map<string, string> prices = 5;
+  // the owner's charges not issued yet
+  repeated Charge tab = 6;
+  // drafts and issued invoices
+  repeated Invoice invoices = 7;
+  // what the issued invoices still wait for
+  string owed = 8;
+}
+
+// A meter of a room, by the charge type it measures.
+message Meter {
+  string charge_type = 1;
+  string installed_on = 2;
+  optional string retired_on = 3;
+  repeated MeterReading readings = 4;
+}
+
+message MeterReading {
+  string read_on = 1;
+  int32 value = 2;
+}
+
+// Usage from one reading to another.
+message MeterSegment {
+  MeterReading from = 1;
+  MeterReading to = 2;
+}
+
+// One line of money: worked out by the service (start_on/end_on, quantity) or added by the owner (added_on).
+message Charge {
+  string id = 1;
+  string name = 2;
+  string amount = 3;
+  optional string note = 4;
+  optional string start_on = 5;
+  optional string end_on = 6;
+  optional string added_on = 7;
+  optional string quantity = 8;
+  optional string unit = 9;
+  optional string unit_price = 10;
+  repeated MeterSegment meter_segments = 11;
+  ChargeStatus status = 12;
+  optional string cancel_reason = 13;
+}
+
+message Payment {
+  string id = 1;
+  // positive from the tenant, negative back to the tenant
+  string amount = 2;
+  string paid_on = 3;
+}
+
+// One invoice of a room for one billing period; a draft has no number yet.
+message Invoice {
+  optional string number = 1;
+  int32 year = 2;
+  int32 month = 3;
+  InvoiceStatus status = 4;
+  repeated Charge items = 5;
+  repeated Payment payments = 6;
+  string total = 7;
+  string paid = 8;
+  string balance = 9;
+  optional string issued_on = 10;
+  optional string due_on = 11;
+  optional string note = 12;
+  optional string void_reason = 13;
+}
+
+// An invoice with the full code of its room.
+message RoomInvoice {
+  string room = 1;
+  Invoice invoice = 2;
+}
+
+// The owner or one of their tenants, with the papers they keep.
+message Person {
+  string id = 1;
+  string last_name = 2;
+  string first_name = 3;
+  repeated Document documents = 4;
+}
+
+// A paper: exactly one kind is set.
+message Document {
+  string id = 1;
+  repeated DocumentFile files = 2;
+  oneof kind {
+    IdentityCard identity_card = 3;
+    ResidenceRegistration residence_registration = 4;
+    ContactDetail contact_detail = 5;
+    Lease lease = 6;
+  }
+}
+
+message IdentityCard {
+  string number = 1;
+  string last_name = 2;
+  string first_name = 3;
+  string birth_date = 4;
+  string sex = 5;
+  string nationality = 6;
+  string place_of_origin = 7;
+  string place_of_residence = 8;
+  string issued_on = 9;
+  optional string expires_on = 10;
+}
+
+message ResidenceRegistration {
+  string last_name = 1;
+  string first_name = 2;
+  string identity_number = 3;
+  string birth_date = 4;
+  string address = 5;
+  string start_on = 6;
+  string expires_on = 7;
+  string registered_by = 8;
+  string confirmed_on = 9;
+}
+
+message ContactDetail {
+  ContactKind kind = 1;
+  string value = 2;
+}
+
+// A party named on a lease, as printed on it.
+message LeaseParty {
+  string last_name = 1;
+  string first_name = 2;
+  string identity_number = 3;
+  string phone = 4;
+  string address = 5;
+  optional string birth_date = 6;
+}
+
+// A lease to sign, copied from the paper.
+message NewLease {
+  string number = 1;
+  string signed_on = 2;
+  LeaseParty owner = 3;
+  LeaseParty tenant = 4;
+  string start_on = 5;
+  string contract_end_on = 6;
+  string monthly_rent = 7;
+  string deposit = 8;
+  optional int32 payment_day = 9;
+  optional int32 max_occupants = 10;
+  optional string terms = 11;
+}
+
+// A signed lease.
+message Lease {
+  string number = 1;
+  string signed_on = 2;
+  LeaseParty owner = 3;
+  LeaseParty tenant = 4;
+  string start_on = 5;
+  string contract_end_on = 6;
+  string monthly_rent = 7;
+  string deposit = 8;
+  optional int32 payment_day = 9;
+  optional int32 max_occupants = 10;
+  optional string terms = 11;
+  optional string ended_on = 12;
+  optional string end_reason = 13;
+}
+
+// A stored file of a document, such as a scan; the service keeps no original name.
+message DocumentFile {
+  string id = 1;
+  string content_type = 2;
+  int64 size = 3;
+  string sha256 = 4;
+  repeated FileLocation locations = 5;
+}
+
+// A file to link to a document, with its first copy.
+message NewFile {
+  string content_type = 1;
+  int64 size = 2;
+  string sha256 = 3;
+  FileLocation location = 4;
+}
+
+// Where one copy of a file is.
+message FileLocation {
+  LocationKind kind = 1;
+  string path = 2;
+  google.protobuf.Timestamp saved_at = 3;
+}
+
+// One line given for a room when it is billed: for a metered type, the meter's new reading; for another type, an amount for its tab.
+message BillLine {
+  string charge_type = 1;
+  // the reading (a whole number), or the amount; unset for the room's own amount or the type's price
+  optional string value = 2;
+  optional string note = 3;
+}

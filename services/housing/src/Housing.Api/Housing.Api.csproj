@@ -1,0 +1,45 @@
+<!-- Housing.Api: the gRPC service the app calls (ADR-46); it wires the rings together, maps the contracts in /protos to the use cases and
+     applies the database migrations at start. Reachable only inside the Docker network. Shared settings: /Directory.Build.props -->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- the laptop's secrets (connection string, field key) live in "dotnet user-secrets", never in the repository -->
+    <UserSecretsId>housing-api</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="Grpc.AspNetCore.HealthChecks" Version="2.85.0" />
+    <PackageReference Include="Grpc.StatusProto" Version="2.85.0" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- the contracts the app shares; the client stubs are for the tests and for an app written in .NET -->
+  <ItemGroup>
+    <Protobuf Include="..\..\protos\housing\v1\*.proto" ProtoRoot="..\..\protos" GrpcServices="Both" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Housing.Infrastructure\Housing.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Grpc.Core" />
+    <Using Include="Housing.Application.Ports" />
+    <Using Include="Housing.Application.Services" />
+    <Using Include="Housing.Application.Workflows" />
+    <Using Include="Housing.Infrastructure.Database" />
+    <Using Include="Housing.Domain" />
+    <Using Include="Housing.Domain.Rooms" />
+    <Using Include="Housing.Domain.Rooms.Entities" />
+    <Using Include="Housing.Domain.People" />
+    <Using Include="Housing.Domain.People.Entities" />
+    <Using Include="Housing.Domain.People.ValueObjects" />
+    <Using Include="Housing.Domain.People.Enums" />
+    <Using Include="Housing.Domain.Billing" />
+    <Using Include="Housing.Domain.Billing.Entities" />
+    <Using Include="Housing.Domain.Billing.ValueObjects" />
+    <Using Include="Housing.Domain.Billing.Enums" />
+  </ItemGroup>
+
+</Project>

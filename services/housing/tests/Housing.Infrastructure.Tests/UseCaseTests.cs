@@ -104,7 +104,7 @@ public class UseCaseTests(PostgresFixture postgres)
         AreaBill sentAgain = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, nothing, None));
         WorkflowException twice = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
             () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None)));
-        IReadOnlyList<Invoice> issued = await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None));
+        IReadOnlyList<RoomInvoice> issued = await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None));
         AreaBill later = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, nothing, None));
         WorkflowException afterIssue = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
             () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None)));
@@ -117,7 +117,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.Equal(["AT1_P3"], bill.NoData);
         Assert.Equal(draft.Id, sentAgain.Drafts[Room1].Id);
         Assert.Equal(WorkflowException.DraftExists, Assert.Single(twice.Problems).Error);
-        Assert.Equal("2026-12-001", Assert.Single(issued).Number);
+        Assert.Equal(("AT1_P1", "2026-12-001"), (Assert.Single(issued).RoomCode, Assert.Single(issued).Invoice.Number));
         Assert.Equal("2026-12-001", later.AlreadyIssued[Room1].Number);
         Assert.Equal(["AT1_P3"], later.NoData);
         Assert.Equal(WorkflowException.PeriodIssued, Assert.Single(afterIssue.Problems).Error);
@@ -167,7 +167,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Rooms.CancelChargeAsync(m.OwnerId, Room1, waived.Id, "Waived", None));
         Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P1"] = [new BillLine("ELEC", 190)] };
         await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None));
-        Invoice december = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, None)));
+        Invoice december = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, None))).Invoice;
         // tenant C signs for P3 with the paper scanned, never moves in, and the lease ends
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
         await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
@@ -229,7 +229,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Invoices.PayAsync(owner.Id, "2026-11-001", takenIn.Draft.Total, MoveInDay, None));
         Dictionary<string, IReadOnlyList<BillLine>> december = new Dictionary<string, IReadOnlyList<BillLine>> { ["P2"] = [new BillLine("ELEC", 1_290)] };
         await RunAsync(u => u.Billing.BillAreaAsync(owner.Id, "AT1", 2026, 12, new DateOnly(2026, 12, 4), december, None));
-        Invoice decemberIssued = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(owner.Id, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None)));
+        Invoice decemberIssued = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(owner.Id, "AT1", 2026, 12, new DateOnly(2026, 12, 5), None))).Invoice;
         await RunAsync(u => u.Invoices.PayAsync(owner.Id, decemberIssued.Number!, decemberIssued.Total, new DateOnly(2026, 12, 6), None));
         DateOnly lastDay = new DateOnly(2027, 1, 4);
 

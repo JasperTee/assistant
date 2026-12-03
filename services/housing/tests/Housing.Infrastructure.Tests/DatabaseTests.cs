@@ -13,6 +13,35 @@ public class DatabaseTests(PostgresFixture postgres)
     // 23001: refused by ON DELETE RESTRICT; 23503: refused by a foreign key with no action
     private static readonly string[] Refusals = ["23001", "23503"];
 
+    [Fact]
+    public void Migrations_MatchTheModel()
+    {
+        using HousingDbContext db = postgres.NewDb();
+        Assert.False(db.Database.HasPendingModelChanges(), "The model changed: add a migration with \"dotnet ef migrations add\".");
+    }
+
+    [Fact]
+    public async Task Save_TwoAreasWithOneCodeAtOnce_TheSecondIsAConflict()
+    {
+        Person owner = new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
+        await using (HousingDbContext db = postgres.NewDb())
+        {
+            new PostgresPersonRepository(db).Add((Owner)owner);
+            await db.SaveChangesAsync();
+        }
+
+        // both commands checked that "AT1" was free before either saved
+        await using HousingDbContext first = postgres.NewDb();
+        await using HousingDbContext second = postgres.NewDb();
+        first.Areas.Add(new Area(Guid.CreateVersion7(), owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7));
+        second.Areas.Add(new Area(Guid.CreateVersion7(), owner.Id, "AT1", "Area 1 again", "1 Test Street", 5, 7));
+        await new PostgresUnitOfWork(first).SaveAsync(CancellationToken.None);
+
+        SaveConflictException conflict = await Assert.ThrowsAsync<SaveConflictException>(() => new PostgresUnitOfWork(second).SaveAsync(CancellationToken.None));
+
+        Assert.IsType<DbUpdateException>(conflict.InnerException);
+    }
+
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);
 
     // a room let on 20/11 with its own electricity meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it

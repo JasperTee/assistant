@@ -1,0 +1,211 @@
+// Tier 1 (ADR-42): whole jobs in one call. A workflow checks every step first; if any step breaks a rule it changes nothing and fails
+// with FAILED_PRECONDITION, rule 401 and the list of every problem (ADR-46). Every call carries the "owner-id" header.
+syntax = "proto3";
+
+package housing.v1;
+
+option csharp_namespace = "Housing.Api.Contracts";
+
+import "google/protobuf/empty.proto";
+import "housing/v1/types.proto";
+
+// Billing a whole area for a period.
+service Billing {
+  // Record the readings and tab amounts given for an area's let rooms and make each one's draft; rooms with no data are listed, not errors.
+  rpc BillArea(BillAreaRequest) returns (AreaBill);
+  // Issue every draft of an area for a period, numbered in room-code order, such as "2026-12-001".
+  rpc IssueArea(IssueAreaRequest) returns (IssueAreaResponse);
+}
+
+// Taking tenants in and seeing them out.
+service Tenancy {
+  // Add the newcomers, sign the lease, move everyone in, record the move-in readings, add the deposit and make the move-in draft.
+  rpc TakeInTenant(TakeInTenantRequest) returns (TakenIn);
+  // On the last day of a period: record the final readings, add the deposit back and make the final draft.
+  rpc PrepareMoveOut(PrepareMoveOutRequest) returns (Invoice);
+  // Issue and settle the final draft, move everyone out and end the lease; returns the final invoice.
+  rpc MoveOut(MoveOutRequest) returns (Invoice);
+}
+
+// Keeping data two years at most (ADR-43).
+service Retention {
+  // Delete what has been finished for more than two years; the app deletes the listed file copies.
+  rpc Purge(PurgeRequest) returns (PurgeResult);
+}
+
+// The owner's questions; they change nothing (ADR-45).
+service Queries {
+  rpc ListAreas(google.protobuf.Empty) returns (AreaList);
+  rpc GetArea(GetAreaRequest) returns (AreaOverview);
+  rpc GetRoom(GetRoomRequest) returns (RoomOverview);
+  rpc GetInvoice(GetInvoiceRequest) returns (Invoice);
+  rpc GetDraft(GetDraftRequest) returns (Invoice);
+  // Issued invoices not paid in full, optionally of one area or only those overdue on a day.
+  rpc ListUnpaid(ListUnpaidRequest) returns (RoomInvoiceList);
+  // Leases, residence registrations and ID cards of tenants that run out between two days.
+  rpc ListExpiring(ListExpiringRequest) returns (ExpiringPaperList);
+  // Tenants, optionally only those living in one area.
+  rpc ListTenants(ListTenantsRequest) returns (TenantList);
+}
+
+// What the owner gives for one room, by its code in the area, such as "P1".
+message RoomLines {
+  string room = 1;
+  repeated BillLine lines = 2;
+}
+
+message BillAreaRequest {
+  string area = 1;
+  int32 year = 2;
+  int32 month = 3;
+  string read_on = 4;
+  repeated RoomLines rooms = 5;
+}
+
+message AreaBill {
+  // drafts made now, or made earlier and sent again unchanged
+  repeated RoomInvoice drafts = 1;
+  // rooms whose invoice for the period is already issued
+  repeated RoomInvoice already_issued = 2;
+  // let rooms with no data and no invoice for the period yet
+  repeated string no_data = 3;
+}
+
+message IssueAreaRequest {
+  string area = 1;
+  int32 year = 2;
+  int32 month = 3;
+  string issued_on = 4;
+}
+
+message IssueAreaResponse {
+  repeated RoomInvoice issued = 1;
+}
+
+// A new tenant who arrives with the lease.
+message Newcomer {
+  string last_name = 1;
+  string first_name = 2;
+  string phone = 3;
+  optional IdentityCard identity_card = 4;
+}
+
+message TakeInTenantRequest {
+  string room = 1;
+  string moved_in_on = 2;
+  // tenants the owner already has
+  repeated string tenant_ids = 3;
+  repeated Newcomer newcomers = 4;
+  NewLease lease = 5;
+  // a reading on the move-in day for each meter, and any amounts for the tab
+  repeated BillLine lines = 6;
+}
+
+message TakenIn {
+  Document lease = 1;
+  repeated Person tenants = 2;
+  Invoice draft = 3;
+}
+
+message PrepareMoveOutRequest {
+  string room = 1;
+  string last_day = 2;
+  repeated BillLine lines = 3;
+}
+
+message MoveOutRequest {
+  string room = 1;
+  string last_day = 2;
+  string reason = 3;
+  optional string note = 4;
+}
+
+message PurgeRequest {
+  string today = 1;
+}
+
+message PurgeResult {
+  int32 invoices = 1;
+  int32 rooms = 2;
+  int32 areas = 3;
+  int32 tenants = 4;
+  int32 leases = 5;
+  // every copy of the deleted files, for the app to delete
+  repeated string files = 6;
+}
+
+message AreaList {
+  repeated Area areas = 1;
+}
+
+message GetAreaRequest {
+  string area = 1;
+}
+
+message AreaOverview {
+  Area area = 1;
+  // rooms in use, with their residents and meters
+  repeated Room rooms = 2;
+  // the codes of the rooms with a lease in force
+  repeated string let_rooms = 3;
+}
+
+message GetRoomRequest {
+  string room = 1;
+}
+
+message RoomOverview {
+  Room room = 1;
+  // the lease in force, if any
+  optional Document lease = 2;
+}
+
+message GetInvoiceRequest {
+  string number = 1;
+}
+
+message GetDraftRequest {
+  string room = 1;
+  int32 year = 2;
+  int32 month = 3;
+}
+
+message ListUnpaidRequest {
+  optional string area = 1;
+  optional string overdue_on = 2;
+}
+
+message RoomInvoiceList {
+  repeated RoomInvoice invoices = 1;
+}
+
+message ListExpiringRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message ExpiringPaper {
+  Document paper = 1;
+  string expires_on = 2;
+  repeated Person holders = 3;
+  // for a lease, the room it lets
+  optional string room = 4;
+}
+
+message ExpiringPaperList {
+  repeated ExpiringPaper papers = 1;
+}
+
+message ListTenantsRequest {
+  optional string area = 1;
+}
+
+message TenantLine {
+  Person tenant = 1;
+  // the room they live in, if any
+  optional string room = 2;
+}
+
+message TenantList {
+  repeated TenantLine tenants = 1;
+}

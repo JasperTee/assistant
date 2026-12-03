@@ -51,3 +51,7 @@ dotnet_diagnostic.IDE0005.severity = warning
 [**/tests/**.cs]
 # test names follow Method_Condition_Result, so underscores are allowed
 dotnet_diagnostic.CA1707.severity = none
+
+# EF Core migrations are written by "dotnet ef migrations add": treated as generated code, so no style or analyzer rule applies
+[**/Database/Migrations/*.cs]
+generated_code = true

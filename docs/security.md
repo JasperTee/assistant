@@ -5,13 +5,13 @@ Rules that hold in every service and app.
 ## Secrets
 
 - Tokens, API keys and passwords are never written into the repository, logs, prompts or chat.
-- On the laptop they live in `dotnet user-secrets`; on the server in an environment file that is not in git.
+- On the laptop they live in `dotnet user-secrets`; on the server in an environment file that is not in git. The housing service reads its database connection and its field key from there (`ConnectionStrings:Housing`, `Housing:FieldKey`) and will not start without them.
 - `.env` is gitignored; `.env.example` lists the names only, with no values.
 
 ## Access
 
 - The bot answers only its owner.
-- The housing service listens only on the internal Docker network: no published port, no key; the bot app is its only caller, and every call names the owner (ADR-45).
+- The housing service listens only on the internal Docker network: no published port, no key; the bot app is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
 - When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
 
 ## Sensitive data

@@ -181,9 +181,11 @@ public class ServiceTests
     {
         Area area = Area();
         List<Invoice> drafts = new List<Invoice>();
+        Dictionary<Guid, string> codes = new Dictionary<Guid, string>();
         foreach (string code in new[] { "P1", "P2" })
         {
             Room room = area.AddRoom(code, $"Room {code}");
+            codes[room.Id] = $"AT1_{code}";
             Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", code);
             tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
             Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
@@ -193,11 +195,12 @@ public class ServiceTests
         _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
         _invoices.FindDraftsAsync(area.Id, 2026, 11, None).Returns(drafts);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(4);
+        _rooms.CodesAsync(OwnerId, None).Returns(codes);
         BillingWorkflow billing = new BillingWorkflow(_areas, _rooms, _invoices, InvoiceService, _auditLog, _unitOfWork, TimeProvider.System);
 
-        IReadOnlyList<Invoice> issued = await billing.IssueAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), None);
+        IReadOnlyList<RoomInvoice> issued = await billing.IssueAreaAsync(OwnerId, "AT1", 2026, 11, new DateOnly(2026, 11, 5), None);
 
-        Assert.Equal(["2026-11-005", "2026-11-006"], issued.Select(invoice => invoice.Number));
+        Assert.Equal(["AT1_P1 2026-11-005", "AT1_P2 2026-11-006"], issued.Select(line => $"{line.RoomCode} {line.Invoice.Number}"));
         _auditLog.Received(2).Add(Arg.Is<AuditEntry>(entry => entry.Command == "IssueArea"));
         await _unitOfWork.Received(1).SaveAsync(None);
     }

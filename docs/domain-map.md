@@ -11,11 +11,11 @@ Each project may reference only the rings inside it (ADR-05, ADR-24).
 
 ```mermaid
 flowchart LR
-    Api["Housing.Api<br/>gRPC entry point (next)"] --> Infrastructure
+    Api["Housing.Api<br/>gRPC services (Rpcs/), Wire/,<br/>ErrorInterceptor, migrations at start"] --> Infrastructure
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository"] --> Application
     Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow, QueryWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
-    Bot["Telegram bot app (later)"] -. gRPC .-> Api
+    Bot["Telegram bot app (later)"] -. "gRPC + owner-id header" .-> Api
 ```
 
 A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
