@@ -31,6 +31,11 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
    - Add a second remote of type `crypt`, such as `backup`, whose remote is a folder of the first (`cloud:assistant-backups`), with
      file name encryption on and two new passwords. Everything written through it is encrypted, names included.
    - Put `BACKUP_REMOTE=backup:` in `.env`.
+   - **Let the cloud expire old copies too**, where it can, so retention holds while the server is off: on the backup folder only (the
+     crypt remote's root, such as the `assistant-backups/` prefix), expire objects after 31 days. On Amazon S3 that is a Lifecycle rule on
+     the prefix; if the bucket keeps versions, the rule must also expire noncurrent versions (after 1 day), or deleted copies stay as old
+     versions. Backblaze B2 has lifecycle rules per prefix; Google Drive empties its trash after 30 days. rclone's own clean-up stays as
+     well.
 6. Start everything:
 
    ```bash
@@ -40,14 +45,15 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
 ## Every day
 
 The backup container dumps each database at `BACKUP_AT` (03:00 if empty, in the time zone `TZ`), or at start when that time has
-passed and today's dump is missing. Dumps older than 30 days are deleted on the server and in the cloud, so purged data is gone from
-every copy within a month (ADR-43). See what it did:
+passed and today is not done. A day is done only when every dump and the cloud copy worked; otherwise it tries again every 30
+minutes, keeping a good dump of the day so a retry after a network failure only copies. One backup runs at a time. Dumps older than
+30 days are deleted on the server and in the cloud, so purged data is gone from every copy within a month (ADR-43). See what it did:
 
 ```bash
 docker compose logs backup
 ```
 
-Take a backup now (before an update, say):
+Take a backup now with fresh dumps (before an update, say); it stops at once if another backup is running:
 
 ```bash
 docker compose exec backup backup.sh now
@@ -69,24 +75,49 @@ The housing service applies any new migration when it starts.
 
 ## Restore a backup
 
+Restore into a new database, check it, then swap it in: the database in use is never half restored, and the old one stays until you
+drop it. The example restores the dump of 4 December 2026.
+
 1. If the dump is only in the cloud, bring it back first:
 
    ```bash
    docker compose exec backup rclone copy backup:housing-2026-12-04.dump /backups/
    ```
 
-2. Stop the service, restore over its database, and start it again:
+2. Make an empty database owned by the `housing` login, and restore into it in one transaction (an error undoes all of it):
+
+   ```bash
+   docker compose exec postgres createdb --username=postgres --owner=housing housing_restore
+   ```
+
+   ```bash
+   docker compose exec backup pg_restore --single-transaction --exit-on-error --no-owner --role=housing --dbname=housing_restore /backups/housing-2026-12-04.dump
+   ```
+
+3. Check it, such as the latest invoices:
+
+   ```bash
+   docker compose exec postgres psql --username=housing --dbname=housing_restore --command='SELECT number, status FROM invoices ORDER BY issued_on DESC NULLS LAST LIMIT 5;'
+   ```
+
+4. Swap it in: stop the service, keep the old database as `housing_old`, and start again on the restored one:
 
    ```bash
    docker compose stop housing
    ```
 
    ```bash
-   docker compose exec backup pg_restore --clean --if-exists --no-owner --role=housing --dbname=housing /backups/housing-2026-12-04.dump
+   docker compose exec postgres psql --username=postgres --command='ALTER DATABASE housing RENAME TO housing_old;' --command='ALTER DATABASE housing_restore RENAME TO housing;'
    ```
 
    ```bash
    docker compose start housing
+   ```
+
+5. Once the service works on the restored data, drop the old database:
+
+   ```bash
+   docker compose exec postgres dropdb --username=postgres housing_old
    ```
 
 The restored data opens only with the field key it was written with.
