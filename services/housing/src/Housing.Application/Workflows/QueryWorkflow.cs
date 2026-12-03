@@ -33,7 +33,7 @@ public sealed class QueryWorkflow(
     /// <returns>The area and its rooms.</returns>
     public async Task<AreaOverview> GetAreaAsync(Guid ownerId, string areaCode, CancellationToken cancellationToken)
     {
-        Area area = await HousingService.FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         IReadOnlyList<Room> inUse = await rooms.ListAsync(area.Id, cancellationToken);
         IReadOnlyList<Room> let = await rooms.FindLetAsync(area.Id, cancellationToken);
         return new AreaOverview(area, inUse, let.Select(room => room.Id).ToHashSet());
@@ -46,7 +46,7 @@ public sealed class QueryWorkflow(
     /// <returns>The room and its lease.</returns>
     public async Task<RoomOverview> GetRoomAsync(Guid ownerId, string roomCode, CancellationToken cancellationToken)
     {
-        Room room = await HousingService.FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         await rooms.LoadForInvoiceAsync(room, cancellationToken);
         Document? last = await documents.FindLastLeaseAsync(room.Id, cancellationToken);
         return new RoomOverview(room, last is not null && ((Lease)last).IsActive ? (Lease)last : null);
@@ -59,9 +59,7 @@ public sealed class QueryWorkflow(
     /// <returns>The invoice.</returns>
     public async Task<Invoice> GetInvoiceAsync(Guid ownerId, string number, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(number);
-        return await invoices.FindAsync(ownerId, number.Trim(), cancellationToken)
-            ?? throw new InvoiceException(InvoiceException.InvoiceNotFound, $"The owner has no invoice numbered {number.Trim()}.");
+        return await invoices.GetAsync(ownerId, number, cancellationToken);
     }
 
     /// <summary>A room's draft for a period: its lines, for the owner to review.</summary>
@@ -73,10 +71,9 @@ public sealed class QueryWorkflow(
     /// <returns>The draft.</returns>
     public async Task<Invoice> GetDraftAsync(Guid ownerId, string roomCode, int year, int month, CancellationToken cancellationToken)
     {
-        Room room = await HousingService.FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         await rooms.LoadTabAsync(room, cancellationToken);
-        return room.Invoices.SingleOrDefault(invoice => invoice.Status == InvoiceStatus.Draft && invoice.Year == year && invoice.Month == month)
-            ?? throw new InvoiceException(InvoiceException.InvoiceNotFound, $"{room.Code} has no draft for {month}/{year}.");
+        return room.DraftOf(year, month);
     }
 
     /// <summary>"Who still owes?": issued invoices with something left to pay (either way), oldest period first.</summary>
@@ -91,7 +88,7 @@ public sealed class QueryWorkflow(
         Guid? areaId = null;
         if (areaCode is not null)
         {
-            areaId = (await HousingService.FindAreaAsync(areas, ownerId, areaCode, cancellationToken)).Id;
+            areaId = (await areas.GetAsync(ownerId, areaCode, cancellationToken)).Id;
         }
 
         IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, cancellationToken);

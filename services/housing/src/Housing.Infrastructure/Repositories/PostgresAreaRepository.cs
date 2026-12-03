@@ -27,4 +27,15 @@ public sealed class PostgresAreaRepository(HousingDbContext db) : IAreaRepositor
 
     private IQueryable<Area> WithChargeTypes(Guid ownerId) =>
         db.Areas.Include(area => area.ChargeTypes).Where(area => area.OwnerId == ownerId);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Area>> FindRemovedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken) =>
+        await db.Areas
+            .Include(area => area.ChargeTypes)
+            .Include(area => area.Rooms)
+            .Where(area => area.OwnerId == ownerId && area.RemovedOn < day)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public void Remove(Area area) => db.Areas.Remove(area);
 }

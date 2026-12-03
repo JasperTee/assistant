@@ -10,30 +10,29 @@ public sealed class PostgresPersonRepository(HousingDbContext db) : IPersonRepos
 
     /// <inheritdoc/>
     public Task<Tenant?> FindTenantAsync(Guid ownerId, Guid tenantId, CancellationToken cancellationToken) =>
-        db.People.OfType<Tenant>().Include(tenant => tenant.Documents)
-            .SingleOrDefaultAsync(tenant => tenant.Id == tenantId && EF.Property<Guid>(tenant, "OwnerId") == ownerId, cancellationToken);
+        db.People.OfType<Tenant>().Of(ownerId).Include(tenant => tenant.Documents)
+            .SingleOrDefaultAsync(tenant => tenant.Id == tenantId, cancellationToken);
 
     /// <inheritdoc/>
     public Task<Person?> FindAsync(Guid ownerId, Guid personId, CancellationToken cancellationToken) =>
-        db.People.Include(person => person.Documents)
-            .SingleOrDefaultAsync(person => person.Id == personId && EF.Property<Guid>(person, "OwnerId") == ownerId, cancellationToken);
+        db.People.Of(ownerId).Include(person => person.Documents)
+            .SingleOrDefaultAsync(person => person.Id == personId, cancellationToken);
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<Person>> FindHoldersAsync(Guid ownerId, Guid documentId, CancellationToken cancellationToken) =>
-        await db.People.Include(person => person.Documents)
-            .Where(person => EF.Property<Guid>(person, "OwnerId") == ownerId && person.Documents.Any(document => document.Id == documentId))
+        await db.People.Of(ownerId).Include(person => person.Documents)
+            .Where(person => person.Documents.Any(document => document.Id == documentId))
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
     public async Task<bool> HasAreasOrTenantsAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Areas.AnyAsync(area => area.OwnerId == ownerId, cancellationToken)
-        || await db.People.OfType<Tenant>().AnyAsync(tenant => EF.Property<Guid>(tenant, "OwnerId") == ownerId, cancellationToken);
+        || await db.People.OfType<Tenant>().Of(ownerId).AnyAsync(cancellationToken);
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<Tenant>> ListTenantsAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        await db.People.OfType<Tenant>()
+        await db.People.OfType<Tenant>().Of(ownerId)
             .Include(tenant => tenant.Documents).ThenInclude(document => document.Files)
-            .Where(tenant => EF.Property<Guid>(tenant, "OwnerId") == ownerId)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -49,4 +48,13 @@ public sealed class PostgresPersonRepository(HousingDbContext db) : IPersonRepos
 
     /// <inheritdoc/>
     public void Add(Guid ownerId, Tenant tenant) => db.People.Add(tenant).Property("OwnerId").CurrentValue = ownerId;
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Tenant>> FindTenantsGoneBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken) =>
+        await db.People.OfType<Tenant>().Of(ownerId)
+            .Include(tenant => tenant.Documents).ThenInclude(document => document.Files)
+            .Where(tenant => tenant.RoomId == null
+                && tenant.Documents.OfType<Lease>().Any()
+                && tenant.Documents.OfType<Lease>().All(lease => lease.EndedOn < day))
+            .ToListAsync(cancellationToken);
 }

@@ -21,4 +21,11 @@ public interface IDocumentRepository
     /// <summary>Delete a document nobody keeps any more, with its files; it is deleted at the next save.</summary>
     /// <param name="document">The document.</param>
     void Remove(Document document);
+
+    /// <summary>The owner's leases that ended before a day, with their files.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The leases.</returns>
+    Task<IReadOnlyList<Lease>> FindLeasesEndedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
 }

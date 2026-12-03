@@ -55,7 +55,7 @@ public sealed class TenancyWorkflow(
         ArgumentNullException.ThrowIfNull(lease);
         ArgumentNullException.ThrowIfNull(lines);
         Person owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         string where = WorkflowSteps.CodeOf(room);
         List<WorkflowProblem> problems = new List<WorkflowProblem>();
 
@@ -141,7 +141,7 @@ public sealed class TenancyWorkflow(
         Guid ownerId, string roomCode, DateOnly lastDay, IReadOnlyList<BillLine> lines, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         string where = WorkflowSteps.CodeOf(room);
         List<WorkflowProblem> problems = new List<WorkflowProblem>();
         Document? lease = await LeaseInForceAsync(problems, room, lastDay, cancellationToken);
@@ -156,7 +156,7 @@ public sealed class TenancyWorkflow(
         }
 
         WorkflowSteps.ApplyAll(problems, where, room, lines, lastDay);
-        Guid depositTypeId = TypeOf(room.Area, Area.DepositCode).Id;
+        Guid depositTypeId = room.Area.TypeOf(Area.DepositCode).Id;
         bool givenBack = room.Tab.Any(item => item.ChargeTypeId == depositTypeId && item.Amount < 0);
         decimal deposit = ((Lease)lease!).Deposit;
         if (deposit > 0 && !givenBack)
@@ -189,7 +189,7 @@ public sealed class TenancyWorkflow(
     public async Task<Invoice> MoveOutAsync(
         Guid ownerId, string roomCode, DateOnly lastDay, string reason, string? note, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         string where = WorkflowSteps.CodeOf(room);
         List<WorkflowProblem> problems = new List<WorkflowProblem>();
         Document? lease = await LeaseInForceAsync(problems, room, lastDay, cancellationToken);

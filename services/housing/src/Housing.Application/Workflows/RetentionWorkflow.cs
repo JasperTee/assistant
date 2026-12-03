@@ -4,12 +4,20 @@ namespace Housing.Application.Workflows;
 /// Keeps an owner's data two years at most (ADR-43): the app runs <see cref="PurgeAsync"/> once a month. What is still owed is kept,
 /// however old. The database backups are kept 30 days, so what is purged is gone from them within a month.
 /// </summary>
-/// <param name="data">The owner's data older than two years.</param>
+/// <param name="areas">The owner's areas.</param>
+/// <param name="rooms">The owner's rooms.</param>
+/// <param name="invoices">The owner's invoices.</param>
+/// <param name="people">Owners and tenants.</param>
+/// <param name="documents">Documents, leases included.</param>
 /// <param name="auditLog">The audit log.</param>
 /// <param name="unitOfWork">Saves the deletions.</param>
 /// <param name="time">The clock for audit lines.</param>
 public sealed class RetentionWorkflow(
-    IRetentionRepository data,
+    IAreaRepository areas,
+    IRoomRepository rooms,
+    IInvoiceRepository invoices,
+    IPersonRepository people,
+    IDocumentRepository documents,
     IAuditLog auditLog,
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
@@ -39,26 +47,26 @@ public sealed class RetentionWorkflow(
         DateOnly cutOff = today.AddYears(-2);
         List<string> files = new List<string>();
 
-        int invoices = 0;
-        foreach (Invoice invoice in await data.FindInvoicesEndedBeforeAsync(ownerId, cutOff, cancellationToken))
+        int invoiceCount = 0;
+        foreach (Invoice invoice in await invoices.FindEndedBeforeAsync(ownerId, cutOff, cancellationToken))
         {
             if (invoice.Status == InvoiceStatus.Voided || invoice.IsPaid)
             {
-                data.Remove(invoice);
-                invoices++;
+                invoices.Remove(invoice);
+                invoiceCount++;
             }
         }
 
-        foreach (Charge charge in await data.FindCancelledChargesBeforeAsync(ownerId, cutOff, cancellationToken))
+        foreach (Charge charge in await rooms.FindCancelledChargesBeforeAsync(ownerId, cutOff, cancellationToken))
         {
-            data.Remove(charge);
+            rooms.Remove(charge);
         }
 
-        foreach (Meter meter in await data.FindMetersAsync(ownerId, cancellationToken))
+        foreach (Meter meter in await rooms.ListMetersAsync(ownerId, cancellationToken))
         {
             if (meter.RetiredOn < cutOff)
             {
-                data.Remove(meter);
+                rooms.Remove(meter);
             }
             else
             {
@@ -67,7 +75,7 @@ public sealed class RetentionWorkflow(
         }
 
         // tenants first: letting go of their papers unlinks them from their leases too
-        IReadOnlyList<Tenant> tenants = await data.FindTenantsGoneBeforeAsync(ownerId, cutOff, cancellationToken);
+        IReadOnlyList<Tenant> tenants = await people.FindTenantsGoneBeforeAsync(ownerId, cutOff, cancellationToken);
         foreach (Tenant tenant in tenants)
         {
             foreach (Document document in tenant.Remove())
@@ -75,49 +83,49 @@ public sealed class RetentionWorkflow(
                 Forget(document, files);
             }
 
-            data.Remove(tenant);
+            people.Remove(tenant);
         }
 
-        IReadOnlyList<Lease> leases = await data.FindLeasesEndedBeforeAsync(ownerId, cutOff, cancellationToken);
+        IReadOnlyList<Lease> leases = await documents.FindLeasesEndedBeforeAsync(ownerId, cutOff, cancellationToken);
         foreach (Lease lease in leases)
         {
             Forget(lease, files);
         }
 
-        HashSet<Guid> rooms = new HashSet<Guid>();
-        foreach (Room room in await data.FindRoomsRemovedBeforeAsync(ownerId, cutOff, cancellationToken))
+        HashSet<Guid> purged = new HashSet<Guid>();
+        foreach (Room room in await rooms.FindRemovedBeforeAsync(ownerId, cutOff, cancellationToken))
         {
             if (room.Owed == 0 && room.Tab.Count == 0)
             {
-                data.Remove(room);
-                rooms.Add(room.Id);
+                rooms.Remove(room);
+                purged.Add(room.Id);
             }
         }
 
-        int areas = 0;
-        foreach (Area area in await data.FindAreasRemovedBeforeAsync(ownerId, cutOff, cancellationToken))
+        int areaCount = 0;
+        foreach (Area area in await areas.FindRemovedBeforeAsync(ownerId, cutOff, cancellationToken))
         {
-            if (area.Rooms.All(room => rooms.Contains(room.Id)))
+            if (area.Rooms.All(room => purged.Contains(room.Id)))
             {
-                data.Remove(area);
-                areas++;
+                areas.Remove(area);
+                areaCount++;
             }
         }
 
-        foreach (AuditEntry entry in await data.FindAuditBeforeAsync(ownerId, new DateTimeOffset(cutOff, TimeOnly.MinValue, TimeSpan.Zero), cancellationToken))
+        foreach (AuditEntry entry in await AuditLog.FindBeforeAsync(ownerId, new DateTimeOffset(cutOff, TimeOnly.MinValue, TimeSpan.Zero), cancellationToken))
         {
-            data.Remove(entry);
+            AuditLog.Remove(entry);
         }
 
         Audit(ownerId, ownerId);
         await SaveAsync(cancellationToken);
-        return new Purge(invoices, rooms.Count, areas, tenants.Count, leases.Count, files);
+        return new Purge(invoiceCount, purged.Count, areaCount, tenants.Count, leases.Count, files);
     }
 
     // delete a document and note the paths of every copy of its files
     private void Forget(Document document, List<string> files)
     {
         files.AddRange(document.Files.SelectMany(file => file.Locations).Select(location => location.Path));
-        data.Remove(document);
+        documents.Remove(document);
     }
 }

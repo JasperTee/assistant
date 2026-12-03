@@ -57,6 +57,7 @@ A method is one natural action, named by a verb the owner would use: `SignLease`
 | `Remove…` | Take away what was added, while nothing depends on it (`RemoveMeter`, `RemoveDraft`) |
 | `Change…` / `Rename` | Change a value the owner set (`ChangeCode`, `ChangePrice`, `Rename`) |
 | `Find…` | Look one up; returns `null` if missing |
+| `Get…` | Look one up; throws the rule's "not found" if missing (`Lookups`) |
 | `Create…` | Make a new object from the current data (`CreateInvoice`) |
 | `Record` | Write down a fact (a meter reading) |
 
@@ -73,6 +74,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 
 - **No `var`.** Every variable says its type, and so does the right-hand side: `Room room = new Room(...)`, not `var room = ...` or `Room room = new(...)`. The build fails on `var` (`.editorconfig`).
 - **A local variable whose class has an abstract parent is declared as that parent:** `Person tenant = new Tenant(...)`, `Document lease = Fake.Sign(...)`, `HousingException error = ...`. To use what only the subclass has, cast: `((Tenant)tenant).MoveIn(room)`. Parameters, properties and return types keep the concrete class (`SignLease(Room room, IReadOnlyList<Tenant> tenants, Lease lease)`).
+- Finding by code or number is written once, in `Ports/Lookups.cs`: `areas.GetAsync(ownerId, "AT1")`, `rooms.GetAsync(ownerId, "AT1_P1")`, `invoices.GetAsync(ownerId, "2026-11-001")`, `area.TypeOf("ELEC")`, `room.MeterOf(type)`, `room.DraftOf(year, month)`; each says "not found" with its rule. `Get…` throws when missing, `Find…` returns `null`.
+- Every repository query that starts from rooms, invoices or people goes through the owner filter in `Repositories/OwnerScope.cs` (`db.Rooms.Of(ownerId)`, `db.Invoices.Of(db, ownerId)`, `db.People.Of(ownerId)`), so another owner's data is never found.
 - Interfaces (ports) are `I` + the role: `ILlmProvider`, `IRoomRepository`. Implementations are `<Technology><Role>`: `ClaudeLlmProvider`, `PostgresRoomRepository`.
 - No `Manager`, `Helper`, `Utils`, `Data`, `Info` suffixes.
 

@@ -49,7 +49,7 @@ public sealed class BillingWorkflow(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         IReadOnlyList<Room> let = await rooms.FindLetAsync(area.Id, cancellationToken);
         List<WorkflowProblem> problems = new List<WorkflowProblem>();
         SortedDictionary<string, Invoice> drafts = new SortedDictionary<string, Invoice>(StringComparer.Ordinal);
@@ -58,7 +58,7 @@ public sealed class BillingWorkflow(
         foreach ((string roomCode, IReadOnlyList<BillLine> roomLines) in lines)
         {
             string where = $"{area.Code}{Codes.Separator}{roomCode.Trim().ToUpperInvariant()}";
-            Room? room = await WorkflowSteps.TryAsync(problems, where, () => FindRoomAsync(rooms, ownerId, where, cancellationToken));
+            Room? room = await WorkflowSteps.TryAsync(problems, where, () => rooms.GetAsync(ownerId, where, cancellationToken));
             if (room is null)
             {
                 continue;
@@ -139,7 +139,7 @@ public sealed class BillingWorkflow(
     public async Task<IReadOnlyList<Invoice>> IssueAreaAsync(
         Guid ownerId, string areaCode, int year, int month, DateOnly issuedOn, CancellationToken cancellationToken)
     {
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         IReadOnlyList<Invoice> drafts = await invoices.FindDraftsAsync(area.Id, year, month, cancellationToken);
         if (drafts.Count == 0)
         {

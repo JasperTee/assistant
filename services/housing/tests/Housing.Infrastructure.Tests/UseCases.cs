@@ -21,7 +21,7 @@ internal sealed class UseCases : IAsyncDisposable
         Billing = new BillingWorkflow(areas, rooms, invoices, Invoices, auditLog, unitOfWork, TimeProvider.System);
         Tenancy = new TenancyWorkflow(rooms, people, documents, invoices, Rooms, Invoices, auditLog, unitOfWork, TimeProvider.System);
         Queries = new QueryWorkflow(areas, rooms, invoices, people, documents);
-        Retention = new RetentionWorkflow(new PostgresRetentionRepository(_db), auditLog, unitOfWork, TimeProvider.System);
+        Retention = new RetentionWorkflow(areas, rooms, invoices, people, documents, auditLog, unitOfWork, TimeProvider.System);
     }
 
     public RoomService Rooms { get; }

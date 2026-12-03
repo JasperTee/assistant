@@ -49,7 +49,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task ChangeAreaCodeAsync(Guid ownerId, string areaCode, string newCode, CancellationToken cancellationToken)
     {
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         if (Codes.Check(newCode) != area.Code)
         {
             await EnsureNewAreaCodeAsync(ownerId, newCode, cancellationToken);
@@ -67,7 +67,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RenameAreaAsync(Guid ownerId, string areaCode, string name, CancellationToken cancellationToken)
     {
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         area.Rename(name);
         await SaveAsync(ownerId, area.Id, cancellationToken);
     }
@@ -80,7 +80,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RemoveAreaAsync(Guid ownerId, string areaCode, DateOnly removedOn, CancellationToken cancellationToken)
     {
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         if (await rooms.AnyInUseAsync(area.Id, cancellationToken))
         {
             throw new RoomException(RoomException.AreaHasRoomsInUse);
@@ -99,7 +99,7 @@ public sealed class RoomService(
     /// <returns>The new room.</returns>
     public async Task<Room> AddRoomAsync(Guid ownerId, string areaCode, string code, string name, CancellationToken cancellationToken)
     {
-        Area area = await FindAreaAsync(areas, ownerId, areaCode, cancellationToken);
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         await EnsureNewRoomCodeAsync(area, code, cancellationToken);
         Room room = area.AddRoom(code, name);
         await SaveAsync(ownerId, room.Id, cancellationToken);
@@ -114,10 +114,10 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task ChangeRoomCodeAsync(Guid ownerId, string roomCode, string newCode, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         if (Codes.Check(newCode) != room.Code)
         {
-            Area area = await FindAreaAsync(areas, ownerId, Codes.Split(roomCode).Area, cancellationToken);
+            Area area = await areas.GetAsync(ownerId, Codes.Split(roomCode).Area, cancellationToken);
             await EnsureNewRoomCodeAsync(area, newCode, cancellationToken);
         }
 
@@ -133,7 +133,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RenameRoomAsync(Guid ownerId, string roomCode, string name, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         room.Rename(name);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
@@ -149,7 +149,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RemoveRoomAsync(Guid ownerId, string roomCode, DateOnly removedOn, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         await rooms.LoadResidentsAsync(room, cancellationToken);
         room.Remove(removedOn);
         await SaveAsync(ownerId, room.Id, cancellationToken);
@@ -164,8 +164,8 @@ public sealed class RoomService(
     /// <returns>A task that completes when the price is saved.</returns>
     public async Task SetRoomPriceAsync(Guid ownerId, string roomCode, string typeCode, decimal price, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
-        room.SetPrice(TypeOf(room, typeCode).Id, price);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        room.SetPrice(room.Area.TypeOf(typeCode).Id, price);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
@@ -177,8 +177,8 @@ public sealed class RoomService(
     /// <returns>A task that completes when the change is saved.</returns>
     public async Task RemoveRoomPriceAsync(Guid ownerId, string roomCode, string typeCode, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
-        room.RemovePrice(TypeOf(room, typeCode).Id);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        room.RemovePrice(room.Area.TypeOf(typeCode).Id);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 
@@ -199,7 +199,7 @@ public sealed class RoomService(
         ArgumentNullException.ThrowIfNull(tenantIds);
         ArgumentNullException.ThrowIfNull(lease);
         Person owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         List<Tenant> tenants = new List<Tenant>();
         foreach (Guid tenantId in tenantIds.Distinct())
         {
@@ -262,7 +262,7 @@ public sealed class RoomService(
     public async Task MoveInAsync(Guid ownerId, Guid tenantId, string roomCode, CancellationToken cancellationToken)
     {
         Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         ((Tenant)tenant).MoveIn(room);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
     }
@@ -293,7 +293,7 @@ public sealed class RoomService(
     public async Task<Charge> AddChargeAsync(
         Guid ownerId, string roomCode, string typeCode, decimal? amount, DateOnly addedOn, string? note, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         Charge item = AddCharge(room, typeCode, amount, addedOn, note);
         await SaveAsync(ownerId, item.Id, cancellationToken);
         return item;
@@ -308,7 +308,7 @@ public sealed class RoomService(
     /// <returns>A task that completes when the cancel is saved.</returns>
     public async Task CancelChargeAsync(Guid ownerId, string roomCode, Guid itemId, string reason, CancellationToken cancellationToken)
     {
-        Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         await rooms.LoadTabAsync(room, cancellationToken);
         room.CancelCharge(itemId, reason);
         await SaveAsync(ownerId, itemId, cancellationToken);
@@ -322,11 +322,7 @@ public sealed class RoomService(
     /// <param name="note">A note printed on the invoice, or null.</param>
     /// <returns>The charge on the tab.</returns>
     internal static Charge AddCharge(Room room, string typeCode, decimal? amount, DateOnly addedOn, string? note) =>
-        room.AddCharge(TypeOf(room, typeCode).Id, amount, addedOn, note);
-
-    // a room's area is loaded with it, with its charge types
-    private static ChargeType TypeOf(Room room, string typeCode) =>
-        TypeOf(room.Area, typeCode);
+        room.AddCharge(room.Area.TypeOf(typeCode).Id, amount, addedOn, note);
 
     private async Task EnsureNewAreaCodeAsync(Guid ownerId, string code, CancellationToken cancellationToken)
     {

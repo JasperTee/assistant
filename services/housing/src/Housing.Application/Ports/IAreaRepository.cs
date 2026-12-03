@@ -32,4 +32,15 @@ public interface IAreaRepository
     /// <summary>Add a new area; it is stored at the next save.</summary>
     /// <param name="area">The area.</param>
     void Add(Area area);
+
+    /// <summary>The owner's areas removed before a day, with their charge types and all their rooms.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="day">The cut-off day.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The areas.</returns>
+    Task<IReadOnlyList<Area>> FindRemovedBeforeAsync(Guid ownerId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>Delete a removed area with its charge types; its rooms must be deleted too.</summary>
+    /// <param name="area">The area.</param>
+    void Remove(Area area);
 }
