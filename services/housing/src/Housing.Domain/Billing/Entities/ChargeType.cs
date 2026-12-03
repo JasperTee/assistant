@@ -6,7 +6,7 @@ namespace Housing.Domain.Billing.Entities;
 /// </summary>
 public sealed class ChargeType
 {
-    internal ChargeType(Guid id, string name, ChargeMethod method, decimal? unitPrice, string? unit)
+    internal ChargeType(Guid id, string code, string name, ChargeMethod method, decimal? unitPrice, string? unit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (method == ChargeMethod.Metered && string.IsNullOrWhiteSpace(unit))
@@ -15,6 +15,7 @@ public sealed class ChargeType
         }
 
         Id = id;
+        Code = code;
         Name = name.Trim();
         Method = method;
         Unit = unit?.Trim();
@@ -24,8 +25,11 @@ public sealed class ChargeType
     /// <summary>The type's id; never shown to users.</summary>
     public Guid Id { get; }
 
-    /// <summary>The name printed on invoices, such as "Rent" or "Electricity".</summary>
-    public string Name { get; }
+    /// <summary>The short code the owner and the app use, such as "RENT" or "ELEC"; unique within the area (ADR-41).</summary>
+    public string Code { get; private set; }
+
+    /// <summary>The name printed on invoices, such as "Rent" or "Electricity"; each charge keeps the name it was made with.</summary>
+    public string Name { get; private set; }
 
     /// <summary>How the charge is worked out.</summary>
     public ChargeMethod Method { get; }
@@ -38,6 +42,17 @@ public sealed class ChargeType
 
     /// <summary>The unit printed for a metered type, such as "kWh"; null for the others.</summary>
     public string? Unit { get; }
+
+    /// <summary>Change the name printed on invoices from now on, such as into the owner's language; charges already made keep theirs.</summary>
+    /// <param name="name">The new name.</param>
+    public void Rename(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name.Trim();
+    }
+
+    // the area checks the code is new in it and is not RENT or DEPOSIT
+    internal void ChangeCode(string code) => Code = code;
 
     /// <summary>Change the price; it applies from the next invoice, and issued invoices keep the price they used.</summary>
     /// <param name="unitPrice">The new price, or null where the type allows none.</param>

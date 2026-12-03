@@ -13,17 +13,18 @@ public sealed class Room
     private readonly List<Invoice> _invoices = [];
     private Area _area;
 
-    internal Room(Area area, Guid id, string name)
-        : this(id, name)
+    internal Room(Area area, Guid id, string code, string name)
+        : this(id, code, name)
     {
         _area = area;
     }
 
     // for EF Core, which sets the area
-    private Room(Guid id, string name)
+    private Room(Guid id, string code, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Id = id;
+        Code = code;
         Name = name.Trim();
         _area = null!;
     }
@@ -31,8 +32,17 @@ public sealed class Room
     /// <summary>The room's id; never shown to users.</summary>
     public Guid Id { get; }
 
-    /// <summary>The room's name, printed on invoices; unique within its area.</summary>
-    public string Name { get; }
+    /// <summary>
+    /// The short code the owner and the app use, such as "P1"; unique among the rooms in use of its area, and written with the area's
+    /// code, "AT1_P1" (ADR-41).
+    /// </summary>
+    public string Code { get; private set; }
+
+    /// <summary>The room's full name, such as "Room 1, ground floor"; two rooms may share one.</summary>
+    public string Name { get; private set; }
+
+    /// <summary>The area the room is in, with its charge types.</summary>
+    public Area Area => _area;
 
     /// <summary>The people living here now.</summary>
     public IReadOnlyList<Tenant> Residents => _residents.AsReadOnly();
@@ -41,7 +51,7 @@ public sealed class Room
     public IReadOnlyList<Meter> Meters => _meters.AsReadOnly();
 
     /// <summary>
-    /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-40), and any own price for another per-room
+    /// The room's own prices by charge type: its rent and deposit, set by its lease (ADR-40, ADR-41), and any own price for another per-room
     /// or manual type; other types use the area's price (ADR-27). A price for a type the area removed is not shown (ADR-39).
     /// </summary>
     public IReadOnlyDictionary<Guid, decimal> Prices =>
@@ -71,18 +81,39 @@ public sealed class Room
         EnsureInUse();
         if (_residents.Count > 0)
         {
-            throw new RoomException(RoomException.RoomHasResidents, $"{Name} still has {_residents.Count} resident(s).");
+            throw new RoomException(RoomException.RoomHasResidents, $"{Code} still has {_residents.Count} resident(s).");
         }
 
         _meters.Clear();
         RemovedOn = removedOn;
     }
 
+    /// <summary>
+    /// Change the room's code, such as from "P1" to "P01"; it must be new among the rooms in use of its area, which the Application
+    /// ring checks (<see cref="RoomException.DuplicateRoomCode"/>). Invoices, meters and leases link by id, so they now show the new
+    /// code (ADR-41).
+    /// </summary>
+    /// <param name="code">The new code.</param>
+    public void ChangeCode(string code)
+    {
+        EnsureInUse();
+        Code = Codes.Check(code);
+    }
+
+    /// <summary>Change the room's full name.</summary>
+    /// <param name="name">The new name.</param>
+    public void Rename(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        EnsureInUse();
+        Name = name.Trim();
+    }
+
     internal void EnsureInUse()
     {
         if (RemovedOn is not null)
         {
-            throw new RoomException(RoomException.RoomRemoved, $"{Name} was removed on {RemovedOn}.");
+            throw new RoomException(RoomException.RoomRemoved, $"{Code} was removed on {RemovedOn}.");
         }
     }
 
@@ -170,9 +201,9 @@ public sealed class Room
 
     /// <summary>
     /// Set the room's own price for a per-room charge type, such as its internet, or its own default for a manual one; invoices and
-    /// charges made from now on use it. The rent and the deposit come only from a signed lease (ADR-40).
+    /// charges made from now on use it. The rent and the deposit come only from a signed lease (ADR-40, ADR-41).
     /// </summary>
-    /// <param name="chargeTypeId">A per-room or manual charge type of the area, other than "Rent" and "Deposit".</param>
+    /// <param name="chargeTypeId">A per-room or manual charge type of the area, other than RENT and DEPOSIT.</param>
     /// <param name="price">The price for one period, or the manual charge's default amount.</param>
     public void SetPrice(Guid chargeTypeId, decimal price)
     {
@@ -188,7 +219,7 @@ public sealed class Room
     }
 
     /// <summary>Remove the room's own price for a charge type; invoices and charges made from now on use the area's price (ADR-39).</summary>
-    /// <param name="chargeTypeId">The charge type, other than "Rent" and "Deposit", which come from the lease.</param>
+    /// <param name="chargeTypeId">The charge type, other than RENT and DEPOSIT, which come from the lease.</param>
     public void RemovePrice(Guid chargeTypeId)
     {
         EnsureInUse();
@@ -196,18 +227,16 @@ public sealed class Room
         _prices.Remove(chargeTypeId);
     }
 
-    // a signed lease gives the room its rent and its deposit, for the area's types named "Rent" and "Deposit" (ADR-40)
+    // a signed lease gives the room its rent and its deposit, for the area's types coded RENT and DEPOSIT (ADR-41)
     internal void TakePricesFrom(Lease lease)
     {
-        ChargeType rent = _area.FindChargeType(Area.RentName) ?? throw new RoomException(RoomException.LeaseTypeMissing);
-        ChargeType deposit = _area.FindChargeType(Area.DepositName) ?? throw new RoomException(RoomException.LeaseTypeMissing);
-        _prices[rent.Id] = lease.MonthlyRent;
-        _prices[deposit.Id] = lease.Deposit;
+        _prices[_area.FindChargeType(Area.RentCode).Id] = lease.MonthlyRent;
+        _prices[_area.FindChargeType(Area.DepositCode).Id] = lease.Deposit;
     }
 
     private void EnsureNotFromLease(Guid chargeTypeId)
     {
-        if (chargeTypeId == _area.FindChargeType(Area.RentName)?.Id || chargeTypeId == _area.FindChargeType(Area.DepositName)?.Id)
+        if (chargeTypeId == _area.FindChargeType(Area.RentCode).Id || chargeTypeId == _area.FindChargeType(Area.DepositCode).Id)
         {
             throw new RoomException(RoomException.PriceFromLease);
         }
@@ -333,7 +362,7 @@ public sealed class Room
             }
 
             decimal price = _prices.TryGetValue(type.Id, out decimal own) ? own
-                : type.UnitPrice ?? throw new InvoiceException(InvoiceException.PriceMissing, $"{Name} has no price for {type.Name}.");
+                : type.UnitPrice ?? throw new InvoiceException(InvoiceException.PriceMissing, $"{Code} has no price for {type.Code}.");
             items.Add(new Charge(
                 Guid.CreateVersion7(), type.Id, type.Name, quantity * price * days / periodDays,
                 startOn: from, endOn: periodEnd, quantity: quantity, unitPrice: price));
@@ -398,7 +427,7 @@ public sealed class Room
         if (missing.Count > 0)
         {
             throw new InvoiceException(
-                InvoiceException.MissingReading, $"{Name}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
+                InvoiceException.MissingReading, $"{Code}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
         }
 
         return items;

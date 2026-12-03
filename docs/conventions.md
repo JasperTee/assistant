@@ -23,7 +23,7 @@ Acronyms longer than two letters are written like words: `LlmProvider`, `HttpCli
 
 ## 2. Ids
 
-- Every id is a `Guid` v7 (`Guid.CreateVersion7()`): time-ordered, so PostgreSQL indexes stay fast (ADR-14). Ids are never shown to users; the bot finds areas and rooms by name.
+- Every id is a `Guid` v7 (`Guid.CreateVersion7()`): time-ordered, so PostgreSQL indexes stay fast (ADR-14). Ids are never shown to users; the app reaches areas, rooms and charge types by their codes, such as "AT1_P1" and "ELEC" (ADR-41).
 - An object's **own** id is `Id`; a **reference** is `<Object>Id`: `RoomId`, `FeeId`, `MeterId`.
 - Never `ID` or a vague `ItemId`.
 

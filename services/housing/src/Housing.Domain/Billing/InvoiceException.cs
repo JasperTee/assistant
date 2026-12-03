@@ -9,11 +9,11 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError InvoiceHasPayments = new HousingError(305, "An invoice that has payments cannot be voided.");
     public static readonly HousingError PaymentOverBalance = new HousingError(306, "A payment goes the way the balance does and is never more than it: the tenant pays what is owed, the owner pays back what the tenant is owed.");
     public static readonly HousingError ChargeNotOnTab = new HousingError(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");
-    public static readonly HousingError InvoiceNotFound = new HousingError(308, "The owner has no invoice with this id.");
+    public static readonly HousingError InvoiceNotFound = new HousingError(308, "The owner has no invoice with this number, or the room has no draft for this period.");
     public static readonly HousingError PaymentNotFound = new HousingError(309, "The invoice has no payment with this id.");
 
-    public static readonly HousingError DuplicateChargeType = new HousingError(311, "A charge type's name must be unique within its area.");
-    public static readonly HousingError ChargeTypeNotFound = new HousingError(312, "The charge type does not belong to this area.");
+    public static readonly HousingError DuplicateChargeType = new HousingError(311, "A charge type's code must be unique within its area.");
+    public static readonly HousingError ChargeTypeNotFound = new HousingError(312, "The area has no charge type with this code.");
     public static readonly HousingError MeteredTypeNeedsUnit = new HousingError(313, "A metered charge type needs a unit, such as kWh or m³.");
     public static readonly HousingError ChargeTypeInUse = new HousingError(314, "A charge type can be removed only when no meter measures it and no charge of it waits on a tab or a draft.");
     public static readonly HousingError ChargeTypeNotMetered = new HousingError(315, "Only a metered charge type can have a meter.");
@@ -22,7 +22,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError AmountNeeded = new HousingError(318, "This charge type has no set price, so the amount must be given.");
     public static readonly HousingError PriceNotPerRoom = new HousingError(319, "Only a per-room or manual charge type can have a room's own price.");
 
-    public static readonly HousingError MeterNotFound = new HousingError(321, "The meter does not belong to this room.");
+    public static readonly HousingError MeterNotFound = new HousingError(321, "The room has no meter in use for this charge type.");
     public static readonly HousingError MeterRetired = new HousingError(322, "A retired meter takes no more readings.");
     public static readonly HousingError ReadingBeforeLast = new HousingError(323, "A meter reading cannot be dated before the meter's last reading.");
     public static readonly HousingError ReadingLowerThanLast = new HousingError(324, "A meter reading cannot be lower than the meter's last reading; meters only count up.");
@@ -30,6 +30,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError MeterAlreadyInUse = new HousingError(326, "A room has one meter in use per metered charge type; replace it to change it.");
     public static readonly HousingError MeterBilled = new HousingError(327, "A meter whose usage is on an invoice cannot be removed; replace it instead.");
     public static readonly HousingError ReadingNotRemovable = new HousingError(328, "Only the last reading of a meter in use can be removed, and not its install reading or a reading on an invoice.");
+    public static readonly HousingError LeaseTypeFixed = new HousingError(329, "The charge types coded RENT and DEPOSIT take a lease's rent and deposit: their codes never change and they cannot be removed.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

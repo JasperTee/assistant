@@ -6,12 +6,12 @@ namespace Housing.Application.Ports;
 /// </summary>
 public interface IRoomRepository
 {
-    /// <summary>Whether the area already has a room with this name (case does not matter).</summary>
+    /// <summary>Whether one of the area's rooms in use already has this code (ADR-41).</summary>
     /// <param name="areaId">The area.</param>
-    /// <param name="name">The name.</param>
+    /// <param name="code">The code, in capitals.</param>
     /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>True if the name is taken.</returns>
-    Task<bool> NameExistsAsync(Guid areaId, string name, CancellationToken cancellationToken);
+    /// <returns>True if the code is taken.</returns>
+    Task<bool> CodeInUseAsync(Guid areaId, string code, CancellationToken cancellationToken);
 
     /// <summary>Whether the area has a room that is not removed (ADR-39).</summary>
     /// <param name="areaId">The area, already found for the owner.</param>
@@ -19,7 +19,15 @@ public interface IRoomRepository
     /// <returns>True if a room is still in use.</returns>
     Task<bool> AnyInUseAsync(Guid areaId, CancellationToken cancellationToken);
 
-    /// <summary>Find one of the owner's rooms.</summary>
+    /// <summary>Find one of the owner's rooms in use by its area's code and its own, as in "AT1_P1" (ADR-41).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="areaCode">The area's code, in capitals, such as "AT1".</param>
+    /// <param name="roomCode">The room's code, in capitals, such as "P1".</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The room with its area and meters, or null if the owner has no room in use with these codes.</returns>
+    Task<Room?> FindAsync(Guid ownerId, string areaCode, string roomCode, CancellationToken cancellationToken);
+
+    /// <summary>Find one of the owner's rooms by its id, such as the room a tenant lives in.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomId">The room.</param>
     /// <param name="cancellationToken">Stops the query.</param>
@@ -27,13 +35,13 @@ public interface IRoomRepository
     Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken);
 
     /// <summary>Load the people living in the room.</summary>
-    /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
+    /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when the residents are loaded.</returns>
     Task LoadResidentsAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>Load the room's tab: the owner's items on the tab or on a draft, and the drafts they are on.</summary>
-    /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
+    /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when the tab is loaded.</returns>
     Task LoadTabAsync(Room room, CancellationToken cancellationToken);
@@ -42,15 +50,8 @@ public interface IRoomRepository
     /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, and its invoices that are not voided (with
     /// their items and payments).
     /// </summary>
-    /// <param name="room">A room found with <see cref="FindAsync"/>.</param>
+    /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>
     /// <returns>A task that completes when everything is loaded.</returns>
     Task LoadForInvoiceAsync(Room room, CancellationToken cancellationToken);
-
-    /// <summary>Find the owner's room that has a meter (ADR-31).</summary>
-    /// <param name="ownerId">The owner.</param>
-    /// <param name="meterId">The meter, in use or retired.</param>
-    /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>The room as <see cref="FindAsync"/> gives it, or null if none of the owner's rooms has this meter.</returns>
-    Task<Room?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken);
 }

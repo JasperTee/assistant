@@ -10,8 +10,8 @@ public class RemovalTests
     public void RemoveChargeType_Unused_GoneWithTheRoomsOwnPrice()
     {
         Area area = Fake.Area();
-        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
-        Room room = area.AddRoom("Room 1");
+        ChargeType internet = area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m);
+        Room room = area.AddRoom("P1", "Room 1");
         room.SetPrice(internet.Id, 80_000m);
 
         area.RemoveChargeType(internet.Id);
@@ -22,22 +22,32 @@ public class RemovalTests
     }
 
     [Fact]
-    public void RemoveChargeType_DefaultRent_Removed()
+    public void RemoveChargeType_DefaultPaperwork_Removed()
     {
         Area area = Fake.Area();
 
-        area.RemoveChargeType(Fake.Type(area, "Rent").Id);
+        area.RemoveChargeType(Fake.Type(area, "Paperwork").Id);
 
-        Assert.Equal(["Deposit", "Paperwork", "Late payment"], area.ChargeTypes.Select(type => type.Name));
+        Assert.Equal(["RENT", "DEPOSIT", "LATE"], area.ChargeTypes.Select(type => type.Code));
+    }
+
+    [Fact]
+    public void RemoveOrRecode_RentOrDeposit_ThrowsBecauseLeasesNeedThem()
+    {
+        Area area = Fake.Area();
+
+        Expect.Rule<InvoiceException>(InvoiceException.LeaseTypeFixed, () => area.RemoveChargeType(Fake.Type(area, "Rent").Id));
+        Expect.Rule<InvoiceException>(InvoiceException.LeaseTypeFixed, () => area.ChangeTypeCode(Fake.Type(area, "Deposit").Id, "CAUTION"));
+        Assert.Equal(4, area.ChargeTypes.Count);
     }
 
     [Fact]
     public void RemoveChargeType_MeasuredByAMeterOrWaitingOnATab_Throws()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        ChargeType repair = area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
-        Room room = area.AddRoom("Room 1");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        ChargeType repair = area.AddChargeType("REPAIR", "Repair", ChargeMethod.Manual, unitPrice: null);
+        Room room = area.AddRoom("P1", "Room 1");
         room.AddMeter(electricity.Id, Nov1, 100);
         room.AddCharge(repair.Id, 50_000m, Nov1);
 
@@ -49,8 +59,8 @@ public class RemovalTests
     public void RemoveChargeType_ChargesAlreadyIssued_KeepTheirName()
     {
         Area area = Fake.Area();
-        ChargeType repair = area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
-        Room room = area.AddRoom("Room 1");
+        ChargeType repair = area.AddChargeType("REPAIR", "Repair", ChargeMethod.Manual, unitPrice: null);
+        Room room = area.AddRoom("P1", "Room 1");
         Fake.Sign(room, Nov1);
         room.AddCharge(repair.Id, 50_000m, Nov1);
         Invoice invoice = room.CreateInvoice(2026, 11);
@@ -65,23 +75,23 @@ public class RemovalTests
     public void RemoveArea_RoomInUse_ThrowsUntilTheRoomIsRemoved()
     {
         Area area = Fake.Area();
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
 
         Expect.Rule<RoomException>(RoomException.AreaHasRoomsInUse, () => area.Remove(Dec4));
         room.Remove(Dec4);
         area.Remove(Dec4);
 
         Assert.Equal(Dec4, area.RemovedOn);
-        Expect.Rule<RoomException>(RoomException.AreaRemoved, () => area.AddRoom("Room 2"));
-        Expect.Rule<RoomException>(RoomException.AreaRemoved, () => area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m));
+        Expect.Rule<RoomException>(RoomException.AreaRemoved, () => area.AddRoom("P2", "Room 2"));
+        Expect.Rule<RoomException>(RoomException.AreaRemoved, () => area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m));
     }
 
     [Fact]
     public void RemovePrice_TheAreasPriceAppliesAgain()
     {
         Area area = Fake.Area();
-        ChargeType papers = area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
-        Room room = area.AddRoom("Room 1");
+        ChargeType papers = area.AddChargeType("PAPERS", "Papers", ChargeMethod.Manual, 200_000m);
+        Room room = area.AddRoom("P1", "Room 1");
         room.SetPrice(papers.Id, 150_000m);
 
         room.RemovePrice(papers.Id);
@@ -93,8 +103,8 @@ public class RemovalTests
     public void RemoveMeter_NotBilled_GoneWithItsReadings()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        Room room = area.AddRoom("Room 1");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        Room room = area.AddRoom("P1", "Room 1");
         Meter wrong = room.AddMeter(electricity.Id, Nov1, 100);
 
         room.RemoveMeter(wrong.Id);
@@ -107,8 +117,8 @@ public class RemovalTests
     public void RemoveMeter_UsageOnAnInvoice_Throws()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        Room room = area.AddRoom("Room 1");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        Room room = area.AddRoom("P1", "Room 1");
         Fake.Sign(room, Nov1);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
         meter.Record(Dec4, 150);
@@ -121,8 +131,8 @@ public class RemovalTests
     public void RemoveLastReading_TypedWrong_TheRightOneCanBeRecorded()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        Room room = area.AddRoom("Room 1");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        Room room = area.AddRoom("P1", "Room 1");
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
         meter.Record(Dec4, 1_500);
 
@@ -136,8 +146,8 @@ public class RemovalTests
     public void RemoveLastReading_InstallReadingOrBilledOrRetired_Throws()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        Room room = area.AddRoom("Room 1");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        Room room = area.AddRoom("P1", "Room 1");
         Fake.Sign(room, Nov1);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
 
@@ -217,7 +227,7 @@ public class RemovalTests
         Area area = Fake.Area();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        Fake.Owner().SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
+        Fake.Owner().SignLease(area.AddRoom("P1", "Room 1"), [(Tenant)tenant], (Lease)lease);
         Document phone = tenant.Documents.OfType<ContactDetail>().Single();
 
         Expect.Rule<RoomException>(RoomException.HolderNeedsPhone, () => tenant.RemoveDocument(phone));
@@ -234,7 +244,7 @@ public class RemovalTests
         Person owner = Fake.Owner();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
+        ((Owner)owner).SignLease(area.AddRoom("P1", "Room 1"), [(Tenant)tenant], (Lease)lease);
 
         Expect.Rule<RoomException>(RoomException.LeaseInForce, () => owner.RemoveDocument(lease));
         ((Lease)lease).End(Dec4, "The tenant moved out");
@@ -263,7 +273,7 @@ public class RemovalTests
     public void RemoveTenant_LivesInARoomOrOnALeaseInForce_Throws()
     {
         Area area = Fake.Area();
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
         Fake.Owner().SignLease(room, [(Tenant)tenant], (Lease)lease);
@@ -281,7 +291,7 @@ public class RemovalTests
         Person owner = Fake.Owner();
         Person tenant = Fake.Tenant();
         Document lease = Fake.Lease(Nov1);
-        ((Owner)owner).SignLease(area.AddRoom("Room 1"), [(Tenant)tenant], (Lease)lease);
+        ((Owner)owner).SignLease(area.AddRoom("P1", "Room 1"), [(Tenant)tenant], (Lease)lease);
         ((Lease)lease).End(Dec4, "The tenant moved out");
         Document phone = tenant.Documents.OfType<ContactDetail>().Single();
 

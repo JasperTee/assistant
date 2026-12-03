@@ -7,7 +7,7 @@ internal static class Fake
 
     public static readonly LeaseParty TenantParty = new LeaseParty("Tenant", "A", "000000000002", "0900000002", "2 Test Street", new DateOnly(2000, 1, 1));
 
-    public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
+    public static Area Area() => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "AT1", "Test Area 1", "1 Test Street", 5, 5);
 
     public static ContactDetail Contact(string phone = "0900000000") => new(Guid.CreateVersion7(), ContactKind.Phone, phone);
 
@@ -15,7 +15,7 @@ internal static class Fake
     public static (Room Room, ChargeType Rent, ChargeType Deposit) RentedRoom(decimal rent = 3_000_000m)
     {
         Area area = Area();
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
         Sign(room, new DateOnly(2026, 11, 1), rent: rent);
         return (room, Type(area, "Rent"), Type(area, "Deposit"));
     }

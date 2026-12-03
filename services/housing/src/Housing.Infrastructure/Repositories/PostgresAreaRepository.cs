@@ -5,16 +5,12 @@ namespace Housing.Infrastructure.Repositories;
 public sealed class PostgresAreaRepository(HousingDbContext db) : IAreaRepository
 {
     /// <inheritdoc/>
-    public Task<bool> NameExistsAsync(Guid ownerId, string name, CancellationToken cancellationToken) =>
-        db.Areas.AnyAsync(area => area.OwnerId == ownerId && area.Name == name, cancellationToken);
+    public Task<bool> CodeInUseAsync(Guid ownerId, string code, CancellationToken cancellationToken) =>
+        db.Areas.AnyAsync(area => area.OwnerId == ownerId && area.Code == code && area.RemovedOn == null, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Area?> FindAsync(Guid ownerId, Guid areaId, CancellationToken cancellationToken) =>
-        WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.Id == areaId, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<Area?> FindByChargeTypeAsync(Guid ownerId, Guid chargeTypeId, CancellationToken cancellationToken) =>
-        WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.ChargeTypes.Any(type => type.Id == chargeTypeId), cancellationToken);
+    public Task<Area?> FindAsync(Guid ownerId, string code, CancellationToken cancellationToken) =>
+        WithChargeTypes(ownerId).SingleOrDefaultAsync(area => area.Code == code && area.RemovedOn == null, cancellationToken);
 
     /// <inheritdoc/>
     public async Task<bool> ChargeTypeInUseAsync(Guid chargeTypeId, CancellationToken cancellationToken) =>

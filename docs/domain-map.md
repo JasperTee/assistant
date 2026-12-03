@@ -18,7 +18,7 @@ flowchart LR
     Bot["Telegram bot app (later)"] -. gRPC .-> Api
 ```
 
-A command goes: the bot calls an RPC → a service loads only what it needs through its ports → one domain method changes the data and
+A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → one domain method changes the data and
 checks the rules → the service saves the changes and one audit line together.
 
 ## 2. Domain classes
@@ -31,24 +31,29 @@ classDiagram
 
     class Area {
         OwnerId
+        Code : "AT1", unique among the owner's areas in use
         Name, Address
         CollectionDay, DueDays
         RemovedOn? : taken out of use
-        AddRoom(name) Remove(removedOn)
-        AddChargeType(name, method, unitPrice?, unit?) RemoveChargeType()
+        ChangeCode() Rename() Remove(removedOn)
+        AddRoom(code, name)
+        AddChargeType(code, name, method, unitPrice?, unit?) ChangeTypeCode() RemoveChargeType()
     }
     class Room {
+        Code : "P1", written "AT1_P1"; unique among the area's rooms in use
         Name
-        Prices : own price per PerRoom or Manual type; "Rent" and "Deposit" only from the lease
+        Prices : own price per PerRoom or Manual type; RENT and DEPOSIT only from the lease
         Tab : the owner's charges waiting
         RemovedOn? : taken out of use
-        SetPrice() RemovePrice() Remove(removedOn)
+        ChangeCode() Rename() SetPrice() RemovePrice() Remove(removedOn)
         AddMeter() ReplaceMeter() RemoveMeter() RemoveLastReading()
         AddCharge() CancelCharge()
         CreateInvoice(year, month, movedInOn?) RemoveDraft()
     }
     class ChargeType {
+        Code : "ELEC"; RENT and DEPOSIT never change
         Name
+        Rename() ChangePrice()
         Method : Metered | PerPerson | PerRoom | Manual
         UnitPrice?
         Unit?
@@ -161,7 +166,7 @@ classDiagram
 
 ## 3. Database tables
 
-PostgreSQL, snake_case, ids made by the domain (ADR-23, ADR-25). No cascade over business data: a row others depend on cannot be
+PostgreSQL, snake_case, ids made by the domain (ADR-23, ADR-25); codes in capitals (ADR-41). No cascade over business data: a row others depend on cannot be
 deleted.
 
 ```mermaid
@@ -192,7 +197,8 @@ erDiagram
     areas {
         uuid id
         uuid owner_id
-        citext name
+        text code "unique per owner while in use"
+        text name
         int collection_day
         int due_days
         date removed_on
@@ -200,14 +206,16 @@ erDiagram
     rooms {
         uuid id
         uuid area_id
-        citext name
+        text code "unique per area while in use"
+        text name
         bytea prices "protobuf: price per charge type"
         date removed_on
     }
     charge_types {
         uuid id
         uuid area_id
-        citext name
+        text code "unique per area"
+        text name
         text method
         numeric unit_price
         text unit
@@ -253,19 +261,19 @@ sequenceDiagram
     participant Rooms as RoomService
     participant Billing as InvoiceService
 
-    Owner->>App: "B moves into room 2 today, deposit 3,000,000"
+    Owner->>App: "B moves into AT1_P2 today, deposit 3,000,000"
     App->>People: AddTenantAsync, AddDocumentAsync (phone, and the ID card read from a photo)
-    App->>Rooms: SignLeaseAsync(room, [tenant], lease)
+    App->>Rooms: SignLeaseAsync(AT1_P2, [tenant], lease)
     Note right of Rooms: refused if the room has a lease in force (102)
-    App->>Billing: RecordReadingAsync(each meter of the room, move-in day)
-    Note right of Rooms: the room's prices for the types named Rent and Deposit become the lease's (ADR-40)
-    App->>Rooms: AddChargeAsync(Deposit, no amount: the lease's deposit), AddChargeAsync(Paperwork)
-    App->>Rooms: MoveInAsync(tenant, room)
-    App->>Billing: CreateInvoiceAsync(room, year, month, movedInOn)
+    App->>Billing: RecordReadingAsync(AT1_P2, ELEC / WATER, move-in day)
+    Note right of Rooms: the room's prices for RENT and DEPOSIT become the lease's (ADR-41)
+    App->>Rooms: AddChargeAsync(AT1_P2, DEPOSIT, no amount: the lease's deposit), AddChargeAsync(AT1_P2, PAPERWORK)
+    App->>Rooms: MoveInAsync(tenant, AT1_P2)
+    App->>Billing: CreateInvoiceAsync(AT1_P2, year, month, movedInOn)
     Note right of Billing: rent and per-person charges from the move-in day,<br/>0-usage meter marks, deposit, paperwork
     App->>Owner: the draft, for review
     Owner->>App: "issue it"
-    App->>Billing: IssueInvoiceAsync, later PayAsync
+    App->>Billing: IssueInvoiceAsync(AT1_P2, year, month), later PayAsync(number)
 ```
 
 ### Billing every room for a period
@@ -279,16 +287,16 @@ sequenceDiagram
     Owner->>App: meter readings (typed or a photo)
     App->>Owner: reads them back for confirmation
     loop each meter
-        App->>Billing: RecordReadingAsync(meter, day, value)
+        App->>Billing: RecordReadingAsync(room code, type code, day, value)
     end
     loop each let room
-        App->>Billing: CreateInvoiceAsync(room, year, month)
+        App->>Billing: CreateInvoiceAsync(room code, year, month)
     end
     Note right of Billing: per-room and per-person charges for the period ahead,<br/>usage since the last billed reading, everything on the tab
     App->>Owner: drafts as an Excel file and a list
     Owner->>App: "issue them"
     loop each draft
-        App->>Billing: IssueInvoiceAsync(invoice, day)
+        App->>Billing: IssueInvoiceAsync(room code, year, month, day)
     end
 ```
 
@@ -301,12 +309,12 @@ sequenceDiagram
     participant Rooms as RoomService
     participant Billing as InvoiceService
 
-    Owner->>App: "Room 2 moves out on the 4th"
-    App->>Billing: RecordReadingAsync(each meter, last day)
-    App->>Rooms: AddChargeAsync(Deposit, minus the room's deposit from the lease)
-    App->>Billing: CreateInvoiceAsync(room, same period)
+    Owner->>App: "AT1_P2 moves out on the 4th"
+    App->>Billing: RecordReadingAsync(AT1_P2, each metered type, last day)
+    App->>Rooms: AddChargeAsync(AT1_P2, DEPOSIT, minus the room's deposit from the lease)
+    App->>Billing: CreateInvoiceAsync(AT1_P2, same period)
     Note right of Billing: only new usage and the tab: the period's<br/>rent and charges are already billed
-    App->>Billing: IssueInvoiceAsync, PayAsync(negative = paid back), WriteNoteAsync
+    App->>Billing: IssueInvoiceAsync(AT1_P2, period), PayAsync(number, negative = paid back), WriteNoteAsync(number)
     App->>Rooms: MoveOutAsync(tenant), EndLeaseAsync(lease, last day, reason)
 ```
 

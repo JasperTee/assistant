@@ -19,13 +19,13 @@ public class DatabaseTests(PostgresFixture postgres)
     private async Task<Saved> SaveAMonthAsync()
     {
         Person owner = new Owner(Guid.CreateVersion7(), "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
-        Area area = new Area(Guid.CreateVersion7(), owner.Id, $"Area {Guid.CreateVersion7()}", "1 Test Street", 5, 7);
+        Area area = new Area(Guid.CreateVersion7(), owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7);
         ChargeType deposit = area.ChargeTypes.Single(type => type.Name == "Deposit");
         ChargeType penalty = area.ChargeTypes.Single(type => type.Name == "Late payment");
-        Room room = area.AddRoom("Room 1");
-        Room neighbour = area.AddRoom("Room 2");
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        area.AddChargeType("Trash", ChargeMethod.PerRoom, 20_000m);
+        Room room = area.AddRoom("P1", "Room 1");
+        Room neighbour = area.AddRoom("P2", "Room 2");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        area.AddChargeType("TRASH", "Trash", ChargeMethod.PerRoom, 20_000m);
         Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
 
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
@@ -188,19 +188,19 @@ public class DatabaseTests(PostgresFixture postgres)
     public async Task Save_AreaOfAnOwnerWhoDoesNotExist_IsRefusedByTheDatabase()
     {
         await using HousingDbContext db = postgres.NewDb();
-        db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Area X", "1 Test Street", 5, 7));
+        db.Areas.Add(new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "AX", "Area X", "1 Test Street", 5, 7));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 
     [Fact]
-    public async Task Save_SameRoomNameDifferentCase_IsRefusedByTheDatabase()
+    public async Task Save_SameRoomCodeTwiceInUse_IsRefusedByTheDatabase()
     {
         Saved saved = await SaveAMonthAsync();
 
         await using HousingDbContext db = postgres.NewDb();
         Area area = await db.Areas.SingleAsync(item => item.Id == saved.AreaId);
-        area.AddRoom("ROOM 1");
+        area.AddRoom("p1", "Room 1 again");
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

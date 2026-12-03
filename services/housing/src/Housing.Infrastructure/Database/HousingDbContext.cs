@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Housing.Infrastructure.Database;
 
 /// <summary>
-/// The one housing database, in PostgreSQL (ADR-04, ADR-23): snake_case tables and columns, enums as text, names unique without
-/// regard to case (citext), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
+/// The one housing database, in PostgreSQL (ADR-04, ADR-23): snake_case tables and columns, enums as text, codes stored in
+/// capitals and unique among the things in use (ADR-41), personal fields encrypted with <see cref="FieldCipher"/>, documents one table per kind (TPT).
 /// Business data is never deleted by a cascade: a row that others depend on cannot be deleted; only pieces that mean nothing alone
 /// (readings, file copies, a replaced draft's lines) go with their parent (ADR-25).
 /// Only Infrastructure sees it; the Application ring reaches the data through its own ports.
@@ -61,7 +61,6 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
-        modelBuilder.HasPostgresExtension("citext");
         MapGetOnlyProperties(modelBuilder);
         MapAreas(modelBuilder);
         MapPeople(modelBuilder);
@@ -108,8 +107,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Area>(area =>
         {
             area.ToTable("areas");
-            area.Property(item => item.Name).HasColumnType("citext");
-            area.HasIndex(item => new { item.OwnerId, item.Name }).IsUnique();
+            // codes are stored in capitals; one area in use per code and owner, a removed area's code is free again (ADR-41)
+            area.HasIndex(item => new { item.OwnerId, item.Code }).IsUnique().HasFilter("removed_on IS NULL");
             area.HasOne<Owner>().WithMany().HasForeignKey(item => item.OwnerId).OnDelete(DeleteBehavior.Restrict);
             area.HasMany(item => item.Rooms).WithOne("_area").HasForeignKey("AreaId").IsRequired().OnDelete(DeleteBehavior.Restrict);
             // a charge type the area removes is deleted by EF Core (ADR-39); the database itself never deletes one on its own
@@ -119,8 +118,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<Room>(room =>
         {
             room.ToTable("rooms");
-            room.Property(item => item.Name).HasColumnType("citext");
-            room.HasIndex("AreaId", nameof(Room.Name)).IsUnique();
+            room.HasIndex("AreaId", nameof(Room.Code)).IsUnique().HasFilter("removed_on IS NULL");
             // a removed room's meters go with it (ADR-37): EF Core deletes the meters a command took off a room, with their readings;
             // the database itself never deletes them on its own
             room.HasMany(item => item.Meters).WithOne().HasForeignKey("RoomId").IsRequired().OnDelete(DeleteBehavior.ClientCascade);
@@ -131,6 +129,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             // EF Core deletes a replaced draft it has loaded; the database itself refuses to delete a room's invoices
             room.HasMany(item => item.Invoices).WithOne().HasForeignKey(invoice => invoice.RoomId).IsRequired()
                 .OnDelete(DeleteBehavior.ClientCascade);
+            room.Ignore(item => item.Area);
             room.Ignore(item => item.Tab);
             room.Ignore(item => item.Prices);
         });
@@ -234,8 +233,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         model.Entity<ChargeType>(type =>
         {
             type.ToTable("charge_types");
-            type.Property(item => item.Name).HasColumnType("citext");
-            type.HasIndex("AreaId", nameof(ChargeType.Name)).IsUnique();
+            type.HasIndex("AreaId", nameof(ChargeType.Code)).IsUnique();
         });
 
         model.Entity<Meter>(meter =>

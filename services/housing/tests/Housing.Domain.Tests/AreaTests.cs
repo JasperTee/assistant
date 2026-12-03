@@ -8,7 +8,7 @@ public class AreaTests
     {
         Area area = Fake.Area();
 
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
 
         Assert.Same(room, Assert.Single(area.Rooms));
         Assert.Equal(7, room.Id.Version);
@@ -18,7 +18,7 @@ public class AreaTests
     public void MoveIn_LeaseHolderNeedNotLiveThere_ResidentsAreSeparate()
     {
         Area area = Fake.Area();
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
         Fake.Sign(room, new DateOnly(2026, 1, 1));
         Person worker = Fake.Tenant("Worker 1", withPhone: false);
 
@@ -33,17 +33,17 @@ public class AreaTests
     {
         Area area = Fake.Area();
         Person worker = Fake.Tenant("Worker 1");
-        ((Tenant)worker).MoveIn(area.AddRoom("Room 1"));
+        ((Tenant)worker).MoveIn(area.AddRoom("P1", "Room 1"));
 
-        Expect.Rule<RoomException>(RoomException.ResidentLivesElsewhere, () => ((Tenant)worker).MoveIn(Fake.Area().AddRoom("Room 9")));
+        Expect.Rule<RoomException>(RoomException.ResidentLivesElsewhere, () => ((Tenant)worker).MoveIn(Fake.Area().AddRoom("P9", "Room 9")));
     }
 
     [Fact]
     public void MoveIn_AfterMovingOut_CanLiveInAnotherRoom()
     {
         Area area = Fake.Area();
-        Room room1 = area.AddRoom("Room 1");
-        Room room2 = area.AddRoom("Room 2");
+        Room room1 = area.AddRoom("P1", "Room 1");
+        Room room2 = area.AddRoom("P2", "Room 2");
         Person worker = Fake.Tenant("Worker 1");
         ((Tenant)worker).MoveIn(room1);
 
@@ -57,7 +57,7 @@ public class AreaTests
     [Fact]
     public void MoveOut_NotLivingThere_Throws()
     {
-        Room room = Fake.Area().AddRoom("Room 1");
+        Room room = Fake.Area().AddRoom("P1", "Room 1");
 
         Expect.Rule<RoomException>(RoomException.ResidentNotFound, () => Fake.Tenant().MoveOut(room));
     }

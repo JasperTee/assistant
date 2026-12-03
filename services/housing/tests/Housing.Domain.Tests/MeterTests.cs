@@ -8,10 +8,10 @@ public class MeterTests
     // a room in an area that charges electricity and water by meter
     private static (Room Room, ChargeType Electricity, ChargeType Water) RoomWithMeteredTypes()
     {
-        Area area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        ChargeType water = area.AddChargeType("Water", ChargeMethod.Metered, 15_000m, "m3");
-        return (area.AddRoom("Room 1"), electricity, water);
+        Area area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "AT1", "Test Area 1", "1 Test Street", 5, 5);
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        ChargeType water = area.AddChargeType("WATER", "Water", ChargeMethod.Metered, 15_000m, "m3");
+        return (area.AddRoom("P1", "Room 1"), electricity, water);
     }
 
     [Fact]
@@ -48,10 +48,10 @@ public class MeterTests
     [Fact]
     public void AddMeter_TypeNotMetered_Throws()
     {
-        Area area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "Test Area 1", "1 Test Street", 5, 5);
-        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
+        Area area = new Area(Guid.CreateVersion7(), Guid.CreateVersion7(), "AT1", "Test Area 1", "1 Test Street", 5, 5);
+        ChargeType internet = area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m);
 
-        Expect.Rule<InvoiceException>(InvoiceException.ChargeTypeNotMetered, () => area.AddRoom("Room 1").AddMeter(internet.Id, Nov1, 0));
+        Expect.Rule<InvoiceException>(InvoiceException.ChargeTypeNotMetered, () => area.AddRoom("P1", "Room 1").AddMeter(internet.Id, Nov1, 0));
     }
 
     [Fact]

@@ -41,6 +41,10 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [35](#adr-35--a-lease-names-its-owner-and-tenant-and-points-to-its-room) | A lease names its owner and tenant and points to its room | 2026-12-02 |
 | [36](#adr-36--a-lease-sets-the-rooms-rent-and-deposit) | A lease sets the room's rent and deposit | 2026-12-02 |
 | [37](#adr-37--removing-a-room) | Removing a room | 2026-12-02 |
+| [38](#adr-38--signing-names-the-rent-and-deposit-types) | Signing names the rent and deposit types | 2026-12-03 |
+| [39](#adr-39--whatever-is-added-can-be-removed) | Whatever is added can be removed | 2026-12-03 |
+| [40](#adr-40--rent-and-deposit-are-found-by-name) | Rent and deposit are found by name | 2026-12-03 |
+| [41](#adr-41--codes-for-areas-rooms-and-charge-types) | Codes for areas, rooms and charge types | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -335,6 +339,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 ## ADR-23 — The housing database
 
 > `Fee` and `ChargeItem` are now `ChargeType` and `Charge` (ADR-27).
+> Areas, rooms and charge types are unique by code, stored in capitals, no longer by a `citext` name (ADR-41).
 
 > `rooms.exemptions` is gone (ADR-33).
 
@@ -557,8 +562,22 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-40 — Rent and deposit are found by name
 
+> Signing now finds the types by their codes RENT and DEPOSIT, which never change and cannot be removed; rule 124 is gone (ADR-41).
+
 - **Context:** after ADR-38 the app had to pass the ids of the rent and deposit types when signing (`SignLease(room, tenants, lease, rentTypeId, depositTypeId)`), next to a lease that already holds the rent and the deposit. The owner wants the call without them, and the charge types' names and methods to stay free.
 - **Chosen:**
   - **By name:** `owner.SignLease(room, tenants, lease)` (`RoomService.SignLeaseAsync`) puts the lease's `MonthlyRent` and `Deposit` into the room's own prices for the area's types named "Rent" and "Deposit", case ignored, like every charge type name. No id is stored and no method is added.
   - **Both types are needed to sign:** an area that removed either one cannot sign a lease (rule 124) until a type of that name is added again.
   - **Only a lease sets them again:** `room.SetPrice` and `room.RemovePrice` refuse the "Rent" and "Deposit" types (rule 125, which replaces the old 119); a new lease is the only way to change the rent or the deposit, as ADR-36 first decided.
+
+## ADR-41 — Codes for areas, rooms and charge types
+
+- **Context:** the owner and the app talk about "room 2" in many ways, and ids are long strings no one should type. The owner wants a short, readable key for each place and kind of money, so the LLM copies it straight from a message ("AT1_P1 electricity 1950") and makes fewer mistakes.
+- **Chosen:**
+  - **A code and a full name:** an area, a room and a charge type each have a `Code` (the key, such as "AT1", "P1", "ELEC") and a `Name` (the full name, such as "Riverside 1"). The name is required, may be shared by two rooms, and can be changed (`Rename`). Ids stay inside the service as primary and foreign keys; the code is only what the app sends.
+  - **The format:** 1 to 10 letters A to Z and digits, stored in capitals and found whatever the case (`Codes.Check`). A room is written with its area's code, "AT1_P1"; the underscore joins them and is never part of a code (`Codes.Split`). Anything else breaks rule 126.
+  - **Unique among what is in use:** an area code among the owner's areas in use (109), a room code among the area's rooms in use (101), a charge type code within its area (311). A removed area's or room's code can be taken again; a lookup by code finds only what is in use. Partial unique indexes back the first two in the database.
+  - **Codes can change:** `area.ChangeCode`, `room.ChangeCode`, `area.ChangeTypeCode`. Everything links by id, so old invoices simply show the new code. The app must not keep a code for long (a reminder looks it up again each time).
+  - **RENT and DEPOSIT are fixed:** a new area starts with RENT "Rent", DEPOSIT "Deposit", PAPERWORK "Paperwork" and LATE "Late payment". Signing a lease puts its rent and deposit on the types coded RENT and DEPOSIT; their codes never change and they cannot be removed (329). Their names can change, such as into the owner's language. Rule 124 (a missing rent type) can no longer happen and is gone.
+  - **What the app sends:** an area by its code, a room by its full code, a charge type by the area's (or the room's) code and its own, a meter by its room and its charge type (one in use per type), a draft by its room and period, an issued or voided invoice by its number. A charge on the tab, a payment, a person, a document and a file keep their ids: the LLM reads them from a read call and passes them back, and the owner never sees them.
+  - **Draft notes:** `WriteNote` reaches invoices by number, so a note goes on an issued invoice; a draft is remade often and its note would be lost anyway.

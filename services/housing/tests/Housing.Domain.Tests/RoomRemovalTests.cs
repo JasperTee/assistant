@@ -9,8 +9,8 @@ public class RoomRemovalTests
     public void Remove_NobodyLivesThere_DropsTheMetersKeepsTheInvoices()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        Room room = area.AddRoom("Room 5");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        Room room = area.AddRoom("P5", "Room 5");
         Fake.Sign(room, new DateOnly(2026, 11, 1));
         Meter meter = room.AddMeter(electricity.Id, new DateOnly(2026, 11, 1), 100);
         meter.Record(new DateOnly(2026, 12, 4), 120);
@@ -26,7 +26,7 @@ public class RoomRemovalTests
     [Fact]
     public void Remove_SomeoneLivesThere_Throws()
     {
-        Room room = Fake.Area().AddRoom("Room 5");
+        Room room = Fake.Area().AddRoom("P5", "Room 5");
         Fake.Tenant().MoveIn(room);
 
         Expect.Rule<RoomException>(RoomException.RoomHasResidents, () => room.Remove(PulledDown));
@@ -36,7 +36,7 @@ public class RoomRemovalTests
     [Fact]
     public void Remove_Twice_Throws()
     {
-        Room room = Fake.Area().AddRoom("Room 5");
+        Room room = Fake.Area().AddRoom("P5", "Room 5");
         room.Remove(PulledDown);
 
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => room.Remove(PulledDown));
@@ -46,9 +46,9 @@ public class RoomRemovalTests
     public void RemovedRoom_TakesNothingNew()
     {
         Area area = Fake.Area();
-        ChargeType electricity = area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-        ChargeType internet = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
-        Room room = area.AddRoom("Room 5");
+        ChargeType electricity = area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        ChargeType internet = area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m);
+        Room room = area.AddRoom("P5", "Room 5");
         room.Remove(PulledDown);
 
         Expect.Rule<RoomException>(RoomException.RoomRemoved, () => Fake.Tenant().MoveIn(room));
