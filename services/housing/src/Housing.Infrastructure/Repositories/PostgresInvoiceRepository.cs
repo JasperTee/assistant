@@ -5,8 +5,8 @@ namespace Housing.Infrastructure.Repositories;
 public sealed class PostgresInvoiceRepository(HousingDbContext db) : IInvoiceRepository
 {
     /// <inheritdoc/>
-    public Task<Invoice?> FindAsync(Guid ownerId, Guid invoiceId, CancellationToken cancellationToken) =>
-        OfOwner(ownerId).Include(invoice => invoice.Items).SingleOrDefaultAsync(invoice => invoice.Id == invoiceId, cancellationToken);
+    public Task<Invoice?> FindAsync(Guid ownerId, string number, CancellationToken cancellationToken) =>
+        OfOwner(ownerId).Include(invoice => invoice.Items).SingleOrDefaultAsync(invoice => invoice.Number == number, cancellationToken);
 
     /// <inheritdoc/>
     public Task<int> CountNumberedAsync(Guid ownerId, int year, int month, CancellationToken cancellationToken) =>

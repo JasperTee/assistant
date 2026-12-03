@@ -1,18 +1,18 @@
 namespace Housing.Domain.Rooms;
 
-/// <summary>A rule about a room, its residents or its leases was broken: 10x rooms, 11x leases, 12x removed rooms and areas (ADR-15).</summary>
+/// <summary>A rule about a room, its residents or its leases was broken: 10x rooms, 11x leases, 12x removed rooms and areas, codes (ADR-15).</summary>
 /// <param name="error">Which rule, one of the fields below.</param>
 /// <param name="message">Facts the caller may not know; null to use the rule's explanation.</param>
 public sealed class RoomException(HousingError error, string? message = null) : HousingException(error, message, 100)
 {
-    public static readonly HousingError DuplicateRoomName = new HousingError(101, "A room name must be unique within its area.");
+    public static readonly HousingError DuplicateRoomCode = new HousingError(101, "A room code must be unique among the rooms in use of its area.");
     public static readonly HousingError RoomAlreadyLet = new HousingError(102, "A room can have only one lease in force at a time.");
     public static readonly HousingError LeaseStartsBeforeLastEnded = new HousingError(104, "A new lease cannot start before the room's last lease ended.");
     public static readonly HousingError ResidentLivesElsewhere = new HousingError(105, "A person can live in only one room at a time.");
     public static readonly HousingError ResidentNotFound = new HousingError(106, "The person does not live in this room, so they cannot move out of it.");
-    public static readonly HousingError AreaNotFound = new HousingError(107, "The owner has no area with this id.");
-    public static readonly HousingError RoomNotFound = new HousingError(108, "The owner has no room with this id.");
-    public static readonly HousingError DuplicateAreaName = new HousingError(109, "An area name must be unique among the owner's areas.");
+    public static readonly HousingError AreaNotFound = new HousingError(107, "The owner has no area in use with this code.");
+    public static readonly HousingError RoomNotFound = new HousingError(108, "The owner has no room in use with this code.");
+    public static readonly HousingError DuplicateAreaCode = new HousingError(109, "An area code must be unique among the owner's areas in use.");
 
     public static readonly HousingError LeaseInForce = new HousingError(110, "A lease in force cannot be removed; end it first.");
     public static readonly HousingError HolderNeedsPhone = new HousingError(111, "Every tenant on a lease must have a contact detail of kind phone.");
@@ -24,6 +24,6 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError RoomRemoved = new HousingError(121, "A removed room takes no new lease, resident, meter, price, charge or invoice.");
     public static readonly HousingError AreaHasRoomsInUse = new HousingError(122, "An area can be removed only when every room in it is removed.");
     public static readonly HousingError AreaRemoved = new HousingError(123, "A removed area takes no new room or charge type.");
-    public static readonly HousingError LeaseTypeMissing = new HousingError(124, "Signing a lease needs the area's charge types named Rent and Deposit, which take the lease's rent and deposit.");
     public static readonly HousingError PriceFromLease = new HousingError(125, "A room's rent and deposit come only from its lease; sign a new lease to change them.");
+    public static readonly HousingError InvalidCode = new HousingError(126, "A code has 1 to 10 letters A to Z and digits, such as AT1, P1 or ELEC; a room is written with its area's code, AT1_P1.");
 }

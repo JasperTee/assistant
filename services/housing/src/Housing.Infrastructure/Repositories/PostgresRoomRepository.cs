@@ -8,20 +8,23 @@ namespace Housing.Infrastructure.Repositories;
 public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepository
 {
     /// <inheritdoc/>
-    public Task<bool> NameExistsAsync(Guid areaId, string name, CancellationToken cancellationToken) =>
-        db.Rooms.AnyAsync(room => EF.Property<Guid>(room, "AreaId") == areaId && room.Name == name, cancellationToken);
+    public Task<bool> CodeInUseAsync(Guid areaId, string code, CancellationToken cancellationToken) =>
+        db.Rooms.AnyAsync(room => EF.Property<Guid>(room, "AreaId") == areaId && room.Code == code && room.RemovedOn == null, cancellationToken);
 
     /// <inheritdoc/>
     public Task<bool> AnyInUseAsync(Guid areaId, CancellationToken cancellationToken) =>
         db.Rooms.AnyAsync(room => EF.Property<Guid>(room, "AreaId") == areaId && room.RemovedOn == null, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
-        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
+    public Task<Room?> FindAsync(Guid ownerId, string areaCode, string roomCode, CancellationToken cancellationToken) =>
+        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(
+            room => room.Code == roomCode && room.RemovedOn == null
+                && EF.Property<Area>(room, "_area").Code == areaCode && EF.Property<Area>(room, "_area").RemovedOn == null,
+            cancellationToken);
 
     /// <inheritdoc/>
-    public Task<Room?> FindByMeterAsync(Guid ownerId, Guid meterId, CancellationToken cancellationToken) =>
-        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Meters.Any(meter => meter.Id == meterId), cancellationToken);
+    public Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken) =>
+        WithAreaAndMeters(ownerId).SingleOrDefaultAsync(room => room.Id == roomId, cancellationToken);
 
     /// <inheritdoc/>
     public Task LoadResidentsAsync(Room room, CancellationToken cancellationToken)

@@ -20,17 +20,19 @@ public class ServiceTests
 
     private InvoiceService InvoiceService => new(_areas, _rooms, _invoices, _auditLog, _unitOfWork, TimeProvider.System);
 
-    private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "Area 1", "1 Test Street", 5, 7);
+    private static Area Area() => new(Guid.CreateVersion7(), OwnerId, "AT1", "Area 1", "1 Test Street", 5, 7);
 
     private static Owner Owner() => new(OwnerId, "Owner", "A", new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0900000001"));
 
     [Fact]
-    public async Task AddRoom_NewName_SavesWithOneAuditLine()
+    public async Task AddRoom_NewCode_SavesWithOneAuditLine()
     {
         Area area = Area();
-        _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
 
-        Room room = await RoomService.AddRoomAsync(OwnerId, area.Id, "Room 1", None);
+        Room room = await RoomService.AddRoomAsync(OwnerId, "at1", "p1", "Room 1", None);
+
+        Assert.Equal("P1", room.Code);
 
         Assert.Same(room, Assert.Single(area.Rooms));
         _auditLog.Received(1).Add(Arg.Is<AuditEntry>(entry =>
@@ -39,43 +41,43 @@ public class ServiceTests
     }
 
     [Fact]
-    public async Task AddRoom_NameTaken_ThrowsAndSavesNothing()
+    public async Task AddRoom_CodeTaken_ThrowsAndSavesNothing()
     {
         Area area = Area();
-        _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
-        _rooms.NameExistsAsync(area.Id, "Room 1", None).Returns(true);
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
+        _rooms.CodeInUseAsync(area.Id, "P1", None).Returns(true);
 
-        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomName, () => RoomService.AddRoomAsync(OwnerId, area.Id, " Room 1 ", None));
+        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomCode, () => RoomService.AddRoomAsync(OwnerId, "AT1", " p1 ", "Room 1", None));
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task AddRoom_AreaOfAnotherOwner_Throws()
     {
-        await Expect.RuleAsync<RoomException>(RoomException.AreaNotFound, () => RoomService.AddRoomAsync(OwnerId, Guid.CreateVersion7(), "Room 1", None));
+        await Expect.RuleAsync<RoomException>(RoomException.AreaNotFound, () => RoomService.AddRoomAsync(OwnerId, "AT9", "P1", "Room 1", None));
     }
 
     [Fact]
-    public async Task AddArea_NewName_StartsWithTheDefaultChargeTypes()
+    public async Task AddArea_NewCode_StartsWithTheDefaultChargeTypes()
     {
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
 
-        Area area = await RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None);
+        Area area = await RoomService.AddAreaAsync(OwnerId, "AT1", "Area 1", "1 Test Street", 5, 7, None);
 
-        Assert.Equal(["Rent", "Deposit", "Paperwork", "Late payment"], area.ChargeTypes.Select(type => type.Name));
+        Assert.Equal(["RENT", "DEPOSIT", "PAPERWORK", "LATE"], area.ChargeTypes.Select(type => type.Code));
         Assert.Equal(ChargeMethod.PerRoom, area.ChargeTypes[0].Method);
         Assert.All(area.ChargeTypes, type => Assert.Null(type.UnitPrice));
         _areas.Received(1).Add(area);
     }
 
     [Fact]
-    public async Task AddArea_NameTaken_Throws()
+    public async Task AddArea_CodeTaken_Throws()
     {
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
-        _areas.NameExistsAsync(OwnerId, "Area 1", None).Returns(true);
+        _areas.CodeInUseAsync(OwnerId, "AT1", None).Returns(true);
 
-        await Expect.RuleAsync<RoomException>(RoomException.DuplicateAreaName,
-            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None));
+        await Expect.RuleAsync<RoomException>(RoomException.DuplicateAreaCode,
+            () => RoomService.AddAreaAsync(OwnerId, "at1", "Area 1", "1 Test Street", 5, 7, None));
         _areas.DidNotReceive().Add(Arg.Any<Area>());
     }
 
@@ -83,7 +85,7 @@ public class ServiceTests
     public async Task AddArea_UnknownOwner_Throws()
     {
         await Expect.RuleAsync<PersonException>(PersonException.PersonNotFound,
-            () => RoomService.AddAreaAsync(OwnerId, "Area 1", "1 Test Street", 5, 7, None));
+            () => RoomService.AddAreaAsync(OwnerId, "AT1", "Area 1", "1 Test Street", 5, 7, None));
     }
 
     private static Lease Lease(DateOnly startOn) => new Lease(Guid.CreateVersion7(), "L-001", startOn,
@@ -94,35 +96,35 @@ public class ServiceTests
     [Fact]
     public async Task SignLease_RoomHasALeaseInForce_ThrowsAndSavesNothing()
     {
-        Room room = Area().AddRoom("Room 1");
+        Room room = Area().AddRoom("P1", "Room 1");
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
-        _rooms.FindAsync(OwnerId, room.Id, None).Returns(room);
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
         _documents.FindLastLeaseAsync(room.Id, None).Returns(Lease(new DateOnly(2026, 1, 1)));
 
         await Expect.RuleAsync<RoomException>(RoomException.RoomAlreadyLet,
-            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), None));
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task SignLease_StartsBeforeTheLastLeaseEnded_Throws()
     {
-        Room room = Area().AddRoom("Room 1");
+        Room room = Area().AddRoom("P1", "Room 1");
         Document last = Lease(new DateOnly(2026, 1, 1));
         ((Lease)last).End(new DateOnly(2026, 6, 30), "Moved out");
         _people.FindOwnerAsync(OwnerId, None).Returns(Owner());
-        _rooms.FindAsync(OwnerId, room.Id, None).Returns(room);
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
         _documents.FindLastLeaseAsync(room.Id, None).Returns((Lease)last);
 
         await Expect.RuleAsync<RoomException>(RoomException.LeaseStartsBeforeLastEnded,
-            () => RoomService.SignLeaseAsync(OwnerId, room.Id, [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), None));
     }
 
     [Fact]
     public async Task RemoveRoom_RoomOfAnotherOwner_ThrowsAndLoadsNothingMore()
     {
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
-            () => RoomService.RemoveRoomAsync(OwnerId, Guid.CreateVersion7(), new DateOnly(2027, 1, 15), None));
+            () => RoomService.RemoveRoomAsync(OwnerId, "AT1_P9", new DateOnly(2027, 1, 15), None));
         await _rooms.DidNotReceive().LoadResidentsAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
     }
 
@@ -139,7 +141,7 @@ public class ServiceTests
     public async Task CreateInvoice_RoomOfAnotherOwner_ThrowsAndLoadsNothingMore()
     {
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
-            () => InvoiceService.CreateInvoiceAsync(OwnerId, Guid.CreateVersion7(), 2026, 11, movedInOn: null, None));
+            () => InvoiceService.CreateInvoiceAsync(OwnerId, "AT1_P9", 2026, 11, movedInOn: null, None));
         await _rooms.DidNotReceive().LoadForInvoiceAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
     }
 
@@ -147,15 +149,15 @@ public class ServiceTests
     public async Task IssueInvoice_TwoAlreadyNumbered_GetsTheThirdNumberOfItsMonth()
     {
         Area area = Area();
-        Room room = area.AddRoom("Room 1");
+        Room room = area.AddRoom("P1", "Room 1");
         Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
         tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
         Owner().SignLease(room, [(Tenant)tenant], Lease(new DateOnly(2026, 11, 5)));
-        Invoice draft = room.CreateInvoice(2026, 11);
-        _invoices.FindAsync(OwnerId, draft.Id, None).Returns(draft);
+        room.CreateInvoice(2026, 11);
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
         _invoices.CountNumberedAsync(OwnerId, 2026, 11, None).Returns(2);
 
-        Invoice issued = await InvoiceService.IssueInvoiceAsync(OwnerId, draft.Id, new DateOnly(2026, 11, 5), None);
+        Invoice issued = await InvoiceService.IssueInvoiceAsync(OwnerId, "AT1_P1", 2026, 11, new DateOnly(2026, 11, 5), None);
 
         Assert.Equal("2026-11-003", issued.Number);
         Assert.Equal(InvoiceStatus.Issued, issued.Status);
@@ -165,7 +167,34 @@ public class ServiceTests
     public async Task Pay_UnknownInvoice_Throws()
     {
         await Expect.RuleAsync<InvoiceException>(InvoiceException.InvoiceNotFound,
-            () => InvoiceService.PayAsync(OwnerId, Guid.CreateVersion7(), 1_000m, new DateOnly(2026, 11, 8), None));
+            () => InvoiceService.PayAsync(OwnerId, "2026-11-009", 1_000m, new DateOnly(2026, 11, 8), None));
+    }
+
+    [Fact]
+    public async Task RecordReading_RoomWithoutAMeterForTheType_Throws()
+    {
+        Area area = Area();
+        area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(area.AddRoom("P1", "Room 1"));
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.MeterNotFound,
+            () => InvoiceService.RecordReadingAsync(OwnerId, "AT1_P1", "ELEC", new DateOnly(2026, 11, 5), 100, None));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeNotFound,
+            () => InvoiceService.RecordReadingAsync(OwnerId, "AT1_P1", "GAS", new DateOnly(2026, 11, 5), 100, None));
+    }
+
+    [Fact]
+    public async Task ChangeRoomCode_TakenByAnotherRoomInUse_ThrowsAndSavesNothing()
+    {
+        Area area = Area();
+        Room room = area.AddRoom("P1", "Room 1");
+        _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
+        _rooms.CodeInUseAsync(area.Id, "P2", None).Returns(true);
+
+        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomCode, () => RoomService.ChangeRoomCodeAsync(OwnerId, "AT1_P1", "P2", None));
+        Assert.Equal("P1", room.Code);
+        await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -201,11 +230,11 @@ public class ServiceTests
     public async Task RemoveChargeType_InUseInTheDatabase_ThrowsAndSavesNothing()
     {
         Area area = Area();
-        Guid internetId = area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m).Id;
-        _areas.FindByChargeTypeAsync(OwnerId, internetId, None).Returns(area);
+        Guid internetId = area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m).Id;
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
         _areas.ChargeTypeInUseAsync(internetId, None).Returns(true);
 
-        await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeInUse, () => InvoiceService.RemoveChargeTypeAsync(OwnerId, internetId, None));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.ChargeTypeInUse, () => InvoiceService.RemoveChargeTypeAsync(OwnerId, "AT1", "net", None));
         Assert.Contains(area.ChargeTypes, type => type.Id == internetId);
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
@@ -214,10 +243,10 @@ public class ServiceTests
     public async Task RemoveArea_ARoomStillInUseInTheDatabase_Throws()
     {
         Area area = Area();
-        _areas.FindAsync(OwnerId, area.Id, None).Returns(area);
+        _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
         _rooms.AnyInUseAsync(area.Id, None).Returns(true);
 
-        await Expect.RuleAsync<RoomException>(RoomException.AreaHasRoomsInUse, () => RoomService.RemoveAreaAsync(OwnerId, area.Id, new DateOnly(2027, 1, 15), None));
+        await Expect.RuleAsync<RoomException>(RoomException.AreaHasRoomsInUse, () => RoomService.RemoveAreaAsync(OwnerId, "AT1", new DateOnly(2027, 1, 15), None));
         Assert.Null(area.RemovedOn);
     }
 

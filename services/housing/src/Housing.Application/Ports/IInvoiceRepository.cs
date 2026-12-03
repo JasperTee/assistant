@@ -3,12 +3,12 @@ namespace Housing.Application.Ports;
 /// <summary>Invoices of the owner's rooms.</summary>
 public interface IInvoiceRepository
 {
-    /// <summary>Find one of the owner's invoices, with its items and payments.</summary>
+    /// <summary>Find one of the owner's issued or voided invoices by its number, with its items and payments (ADR-41).</summary>
     /// <param name="ownerId">The owner.</param>
-    /// <param name="invoiceId">The invoice.</param>
+    /// <param name="number">The invoice's number, such as "2026-11-001".</param>
     /// <param name="cancellationToken">Stops the query.</param>
-    /// <returns>The invoice, or null if the owner has none with this id.</returns>
-    Task<Invoice?> FindAsync(Guid ownerId, Guid invoiceId, CancellationToken cancellationToken);
+    /// <returns>The invoice, or null if the owner has none with this number.</returns>
+    Task<Invoice?> FindAsync(Guid ownerId, string number, CancellationToken cancellationToken);
 
     /// <summary>How many of the owner's invoices for a month have a number already (issued or voided), to number the next one.</summary>
     /// <param name="ownerId">The owner.</param>

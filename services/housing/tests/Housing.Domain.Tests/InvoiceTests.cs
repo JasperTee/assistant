@@ -16,14 +16,14 @@ public class InvoiceTests
         {
             Area = Fake.Area();
             Rent = Fake.Type(Area, "Rent");
-            Electricity = Area.AddChargeType("Electricity", ChargeMethod.Metered, 3_500m, "kWh");
-            Water = Area.AddChargeType("Water", ChargeMethod.PerPerson, 100_000m);
-            Internet = Area.AddChargeType("Internet", ChargeMethod.PerRoom, 100_000m);
+            Electricity = Area.AddChargeType("ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh");
+            Water = Area.AddChargeType("WATER", "Water", ChargeMethod.PerPerson, 100_000m);
+            Internet = Area.AddChargeType("NET", "Internet", ChargeMethod.PerRoom, 100_000m);
             Deposit = Fake.Type(Area, "Deposit");
-            Papers = Area.AddChargeType("Papers", ChargeMethod.Manual, 200_000m);
+            Papers = Area.AddChargeType("PAPERS", "Papers", ChargeMethod.Manual, 200_000m);
             Penalty = Area.ChargeTypes.Single(type => type.Name == "Late payment");
-            Repair = Area.AddChargeType("Repair", ChargeMethod.Manual, unitPrice: null);
-            Room = Area.AddRoom("Room 1");
+            Repair = Area.AddChargeType("REPAIR", "Repair", ChargeMethod.Manual, unitPrice: null);
+            Room = Area.AddRoom("P1", "Room 1");
             Fake.Sign(Room, new DateOnly(2026, 11, 20), rent: RentPrice);
             Meter = Room.AddMeter(Electricity.Id, new DateOnly(2026, 11, 1), 1_000);
         }
@@ -99,7 +99,7 @@ public class InvoiceTests
     public void CreateInvoice_RoomWithoutAPriceForAPerRoomType_Throws()
     {
         Setup setup = new Setup();
-        Room room2 = setup.Area.AddRoom("Room 2"); // no rent set, and Rent has no area price
+        Room room2 = setup.Area.AddRoom("P2", "Room 2"); // no rent set, and Rent has no area price
 
         Expect.Rule<InvoiceException>(InvoiceException.PriceMissing, () => room2.CreateInvoice(2026, 12));
     }
@@ -169,7 +169,7 @@ public class InvoiceTests
     public void CreateInvoice_ElectricityAndWaterMeters_OneLineEach()
     {
         Setup setup = new Setup();
-        ChargeType meteredWater = setup.Area.AddChargeType("Metered water", ChargeMethod.Metered, 15_000m, "m3");
+        ChargeType meteredWater = setup.Area.AddChargeType("MWATER", "Metered water", ChargeMethod.Metered, 15_000m, "m3");
         Meter waterMeter = setup.Room.AddMeter(meteredWater.Id, new DateOnly(2026, 11, 1), 20);
         waterMeter.Record(MoveInDay, 21);
         setup.MoveIn().Issue("2026-11-001", MoveInDay);
