@@ -1,0 +1,11 @@
+# what never goes into an image's build context: build output, secrets, git, docs and tests
+**/bin
+**/obj
+.git
+.github
+.env
+*.env
+CLAUDE.md
+docs
+ops
+services/*/tests

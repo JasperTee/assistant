@@ -51,6 +51,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [45](#adr-45--the-apps-questions-and-the-grpc-entry) | The app's questions and the gRPC entry | 2026-12-03 |
 | [46](#adr-46--the-grpc-api) | The gRPC API | 2026-12-03 |
 | [47](#adr-47--load-once-filter-in-the-database) | Load once, filter in the database | 2026-12-03 |
+| [48](#adr-48--docker-on-the-home-server) | Docker on the home server | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -648,6 +649,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-46 — The gRPC API
 
+> The gRPC health service is for the bot app; in Docker, the service waits for PostgreSQL's own health check instead (ADR-48).
+
 - **Context:** the use cases were done and tested; the app needs to call them. Before building the entry point, the owner settled how the app reaches the service and how the service knows the owner, after comparing with how large services carry a signed-in user.
 - **Chosen:**
   - **Contracts** in `services/housing/protos/housing/v1/`, package `housing.v1`, shared with the app: `types.proto` (the messages), `workflows.proto` (tier 1: `Billing`, `Tenancy`, `Retention`, `Queries`) and `tasks.proto` (tier 2: `Rooms`, `Invoices`, `People`), one RPC per use case method with the same name. Moving one tenant in or out is `Rooms.MoveTenantIn` / `MoveTenantOut`, so it is not mistaken for `Tenancy.MoveOut`.
@@ -671,4 +674,18 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The database filters unpaid invoices:** `IInvoiceRepository.ListUnpaidAsync(owner, area?, overdueOn?)` returns only issued invoices whose items and payments do not add up, due before the day when one is given; the paid ones never leave PostgreSQL.
   - **Only the codes an answer needs:** `IRoomRepository.CodesAsync(owner, roomIds)` returns the codes of the rooms the answer names (the unpaid invoices', the leases', the tenants' homes, the issued drafts'), still only the owner's.
 - **Not measured:** this follows the data paths, not a benchmark; nothing was slow yet.
+
+## ADR-48 — Docker on the home server
+
+- **Context:** the housing service and its database need to run on the Ubuntu home server, with the daily backups kept 30 days (ADR-43) and the service reachable only by the app (ADR-46). Later services (Finance, Life...) will join the same server.
+- **Chosen:**
+  - **One compose file** (`compose.yaml` at the repository root) with `postgres`, `housing` and `backup`; the bot app and later services join it. Secrets come from the server's `.env` (names in `.env.example`).
+  - **One PostgreSQL, one database per service:** a single PostgreSQL 18 container; each service gets its own database and login, which owns only that database (`deploy/postgres/init-databases.sh`, run on an empty volume). Less memory and one place to back up and upgrade, while each service still keeps its own data (ADR-02).
+  - **Built on the server:** `git pull` then `docker compose up -d --build`; no image registry and no deploy secret on GitHub. The housing image builds from the repository root (shared build settings), publishes in Release and runs as a user without root.
+  - **No published port:** the services and PostgreSQL share the `backend` network, marked internal, so they reach neither the internet nor the LAN. Looking at data goes through `docker compose exec postgres psql` on the server.
+  - **Backups** (`deploy/backup`): once a day at `BACKUP_AT` (03:00 by default, in the server's time zone), or at start when that time has passed and today's dump is missing, `pg_dump` writes each database to the server's `BACKUP_DIR`. Dumps older than 30 days are deleted there and in the cloud.
+  - **Cloud copy through rclone, set up by the owner:** the code knows only the remote's name (`BACKUP_REMOTE`), so the cloud can change without a code change. The remote is an rclone `crypt` remote, which encrypts the whole file and its name, so the cloud provider reads nothing; personal fields are encrypted inside the dump as well.
+  - **Keys kept outside the server:** the field key and the crypt passwords, in the owner's password manager; a backup is useless without them.
+- **Tried:** the stack built and ran on the laptop with throwaway secrets: the migration applied as the `housing` login, a dump held every table, the copy went through a crypt remote and an old copy was deleted, and a restore with `pg_restore --role=housing` brought the service back.
+- **Not yet:** a failed backup only shows in `docker compose logs backup`; the bot app will tell the owner. The image has no gRPC health probe; the bot app checks the service.
 

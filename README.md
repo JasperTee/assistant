@@ -10,14 +10,13 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Housing database: PostgreSQL tables, encrypted personal fields | Done, tested on PostgreSQL |
 | Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), the owner's questions (`QueryWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
 | Housing gRPC API: contracts in `protos/`, the workflows and small tasks as RPCs, the owner in the `owner-id` header, rule codes as gRPC statuses, migrations, health check (ADR-46) | Done, tested over gRPC |
-| Docker image and compose file for the home server | Next |
+| Docker on the home server: one PostgreSQL with a database per service, the housing image built on the server, no published port, daily backups kept 30 days on the server and in an encrypted cloud copy (ADR-48) | Done, tried on the laptop |
 | Telegram bot app | Next |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
 ## Next
 
-1. **Docker**: an image for the housing service and a compose file with PostgreSQL, the service on the internal network only (no published port), its secrets from the server's environment file, and the daily database backup kept 30 days (ADR-43).
-2. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
+1. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
 
@@ -26,7 +25,11 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 ## Layout
 
 ```text
+compose.yaml                      postgres, housing, backup on the home server (docs/operations.md)
+.env.example                      the names of every secret; the values live in .env, never committed
+deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
+├── Dockerfile                    the housing image, built from the repository root
 ├── Housing.slnx
 ├── src/Housing.Domain/
 │   ├── HousingException, HousingError, Codes
@@ -78,6 +81,8 @@ dotnet user-secrets --project src/Housing.Api set "Housing:FieldKey" "$(openssl 
 
 Then `dotnet run --project src/Housing.Api`: it brings the database up to date and listens for gRPC on `localhost:5000`. Every call but `People.AddOwner` needs the owner's id in the `owner-id` header. Losing the field key makes every encrypted field unreadable, so keep a copy of it outside the laptop.
 
+On the home server everything runs with Docker Compose from the repository root; see [docs/operations.md](docs/operations.md).
+
 ## Docs
 
 | File | What it holds |
@@ -87,3 +92,4 @@ Then `dotnet run --project src/Housing.Api`: it brings the database up to date a
 | [docs/decisions.md](docs/decisions.md) | Architecture decisions (ADRs), newest last |
 | [docs/conventions.md](docs/conventions.md) | Naming, structure, errors, tests, commits and pull requests |
 | [docs/security.md](docs/security.md) | Security rules for every service and app |
+| [docs/operations.md](docs/operations.md) | Running on the home server: setup, backups, updates, restore |

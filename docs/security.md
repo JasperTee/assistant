@@ -11,7 +11,7 @@ Rules that hold in every service and app.
 ## Access
 
 - The bot answers only its owner.
-- The housing service listens only on the internal Docker network: no published port, no key; the bot app is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
+- The housing service and PostgreSQL publish no port: they share an internal Docker network with no way out (ADR-48), and there is no key; the bot app is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
 - When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
 
 ## Sensitive data
@@ -27,7 +27,8 @@ Rules that hold in every service and app.
 
 - Everything is kept two years at most (ADR-43). Once a month the app runs the purge, which deletes what an owner finished with more than two years ago: invoices paid in full or voided, waived charges, old meter readings (the newest one before the cut-off stays as the next start), ended leases, tenants gone, removed rooms and areas, and audit lines. What is still owed is kept, however old.
 - Copies follow the data: the purge returns the path of every copy of each deleted file (server, backup, cloud) and the app deletes them all at once. No archive is exported before a purge.
-- Database backups are taken daily and kept 30 days, so purged data is gone from every backup within a month.
+- Database backups are taken daily and kept 30 days, on the server and in a cloud copy encrypted by an rclone crypt remote (file and name), so purged data is gone from every backup within a month and the cloud provider reads nothing (ADR-48).
+- The field key and the crypt passwords are kept outside the server too, in the owner's password manager: without them a backup cannot be read.
 
 ## Business rules and the LLM
 
