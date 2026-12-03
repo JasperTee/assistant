@@ -93,6 +93,15 @@ public class ServiceTests
         new LeaseParty("Tenant", "A", "000000000001", "0911111111", "1 Test Street"),
         startOn, startOn.AddYears(1).AddDays(-1), 3_000_000m, 3_000_000m);
 
+    // a tenant of the owner with a phone, found by the fake repository
+    private Guid Tenant()
+    {
+        Person tenant = new Tenant(Guid.CreateVersion7(), "Tenant", "A");
+        tenant.AddDocument(new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"));
+        _people.FindTenantAsync(OwnerId, tenant.Id, None).Returns((Tenant)tenant);
+        return tenant.Id;
+    }
+
     [Fact]
     public async Task SignLease_RoomHasALeaseInForce_ThrowsAndSavesNothing()
     {
@@ -101,8 +110,10 @@ public class ServiceTests
         _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
         _documents.FindLastLeaseAsync(room.Id, None).Returns(Lease(new DateOnly(2026, 1, 1)));
 
+        Guid tenantId = Tenant();
+
         await Expect.RuleAsync<RoomException>(RoomException.RoomAlreadyLet,
-            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [Guid.CreateVersion7()], Lease(new DateOnly(2026, 7, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [tenantId], Lease(new DateOnly(2026, 7, 1)), None));
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
@@ -116,8 +127,10 @@ public class ServiceTests
         _rooms.FindAsync(OwnerId, "AT1", "P1", None).Returns(room);
         _documents.FindLastLeaseAsync(room.Id, None).Returns((Lease)last);
 
+        Guid tenantId = Tenant();
+
         await Expect.RuleAsync<RoomException>(RoomException.LeaseStartsBeforeLastEnded,
-            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [Guid.CreateVersion7()], Lease(new DateOnly(2026, 6, 1)), None));
+            () => RoomService.SignLeaseAsync(OwnerId, "AT1_P1", [tenantId], Lease(new DateOnly(2026, 6, 1)), None));
     }
 
     [Fact]

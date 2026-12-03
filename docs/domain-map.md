@@ -252,29 +252,21 @@ erDiagram
 The app and its LLM run these flows. Billing an area is one workflow call; the others are still small tasks in order, until their
 workflows come (ADR-42, "who does what" in the requirements).
 
-### Moving in
+### Moving in (one workflow call on the move-in day)
 
 ```mermaid
 sequenceDiagram
     actor Owner
     participant App as Bot app + LLM
-    participant People as PersonService
-    participant Rooms as RoomService
-    participant Billing as InvoiceService
+    participant Tenancy as TenancyWorkflow
 
-    Owner->>App: "B moves into AT1_P2 today, deposit 3,000,000"
-    App->>People: AddTenantAsync, AddDocumentAsync (phone, and the ID card read from a photo)
-    App->>Rooms: SignLeaseAsync(AT1_P2, [tenant], lease)
-    Note right of Rooms: refused if the room has a lease in force (102)
-    App->>Billing: RecordReadingAsync(AT1_P2, ELEC / WATER, move-in day)
-    Note right of Rooms: the room's prices for RENT and DEPOSIT become the lease's (ADR-41)
-    App->>Rooms: AddChargeAsync(AT1_P2, DEPOSIT, no amount: the lease's deposit), AddChargeAsync(AT1_P2, PAPERWORK)
-    App->>Rooms: MoveInAsync(tenant, AT1_P2)
-    App->>Billing: CreateInvoiceAsync(AT1_P2, year, month, movedInOn)
-    Note right of Billing: rent and per-person charges from the move-in day,<br/>0-usage meter marks, deposit, paperwork
+    Owner->>App: "B and C move into AT1_P2 today, 3,000,000, deposit 3,000,000, power 1200, papers 200k" + ID card photos
+    App->>Owner: reads the lease and the cards back for confirmation
+    App->>Tenancy: TakeInTenantAsync(AT1_P2, 20/11, [], [B, C with phone and card], lease, [ELEC 1200, PAPERWORK 200000])
+    Note right of Tenancy: new tenants and their papers → sign (102, 104; RENT and DEPOSIT take the lease's)<br/>→ readings of the day → the lease's deposit and the amounts on the tab<br/>→ everyone moves in → the move-in draft; any broken rule → nothing saved
     App->>Owner: the draft, for review
     Owner->>App: "issue it"
-    App->>Billing: IssueInvoiceAsync(AT1_P2, year, month), later PayAsync(number)
+    App->>Tenancy: (small tasks) IssueInvoiceAsync(AT1_P2, year, month), later PayAsync(number)
 ```
 
 ### Billing an area for a period
@@ -294,22 +286,21 @@ sequenceDiagram
     App->>Billing: IssueAreaAsync(AT1, year, month, day)
 ```
 
-### Moving out (at the end of a period)
+### Moving out (only on the last day of a period, two workflow calls)
 
 ```mermaid
 sequenceDiagram
     actor Owner
     participant App as Bot app + LLM
-    participant Rooms as RoomService
-    participant Billing as InvoiceService
+    participant Tenancy as TenancyWorkflow
 
-    Owner->>App: "AT1_P2 moves out on the 4th"
-    App->>Billing: RecordReadingAsync(AT1_P2, each metered type, last day)
-    App->>Rooms: AddChargeAsync(AT1_P2, DEPOSIT, minus the room's deposit from the lease)
-    App->>Billing: CreateInvoiceAsync(AT1_P2, same period)
-    Note right of Billing: only new usage and the tab: the period's<br/>rent and charges are already billed
-    App->>Billing: IssueInvoiceAsync(AT1_P2, period), PayAsync(number, negative = paid back), WriteNoteAsync(number)
-    App->>Rooms: MoveOutAsync(tenant), EndLeaseAsync(lease, last day, reason)
+    Owner->>App: "AT1_P2 moves out on 4/1, power 1350, 300k off the deposit for a window"
+    App->>Tenancy: PrepareMoveOutAsync(AT1_P2, 4/1, [ELEC 1350, REPAIR 300000 "broken window"])
+    Note right of Tenancy: refused mid-period (406): rent paid is not given back.<br/>Readings, the lease's deposit back (negative DEPOSIT), the amounts,<br/>then the final draft of the period: new usage and the tab
+    App->>Owner: the final draft, such as -2,490,000 (the owner pays back)
+    Owner->>App: "done, sent by transfer"
+    App->>Tenancy: MoveOutAsync(AT1_P2, 4/1, reason, note)
+    Note right of Tenancy: needs the final draft (407) and every earlier invoice paid (408):<br/>issues it, records the settlement for what is left, moves everyone out, ends the lease
 ```
 
 ### Keeping data two years (once a month)

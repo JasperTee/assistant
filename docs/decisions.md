@@ -47,6 +47,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [41](#adr-41--codes-for-areas-rooms-and-charge-types) | Codes for areas, rooms and charge types | 2026-12-03 |
 | [42](#adr-42--two-tiers-of-use-cases-workflows-and-small-tasks) | Two tiers of use cases: workflows and small tasks | 2026-12-03 |
 | [43](#adr-43--data-is-kept-two-years-at-most) | Data is kept two years at most | 2026-12-03 |
+| [44](#adr-44--taking-tenants-in-and-seeing-them-out) | Taking tenants in and seeing them out | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -596,7 +597,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Check everything, then save once:** a workflow runs every step on the loaded data, collects every rule broken instead of stopping at the first, and saves only when there is none. Otherwise it throws `WorkflowException` (401) with every problem: where (such as "AT1_P3 ELEC") and the rule (a domain rule such as 325, or a workflow rule such as 402). Nothing is saved.
   - **Audit:** one line per room a workflow changed, named after the workflow ("BillArea"); a small task still writes one line.
   - **Billing an area** (`BillAreaAsync(area, year, month, readOn, lines)`): it bills only the rooms the data is given for. `lines` maps a room code inside the area ("P1") to its lines: for a metered type the meter's new reading (a whole number), usage running from the last billed reading as before; for another type an amount put on the room's tab with a note. A room with no meter is given with no lines ("P5": []). A room given must have a lease in force (403) and no invoice for the period yet: a draft is removed first, with any wrong reading (404); an issued one is final, and a final invoice still uses `CreateInvoice` (405). Readings not given must have been recorded before (325). The result shows every room with a lease in force: its draft (made now, or made earlier and sent again unchanged), its invoice already issued, or "no data yet", which is not an error. Rooms without a lease and without data are left out.
-  - **Later:** the tenancy workflows (taking in a tenant, renewing, moving out) wait for their business rules.
+  - **Later:** taking tenants in and seeing them out became workflows too; renewing and changing residents stay small tasks (ADR-44).
 
 ## ADR-43 — Data is kept two years at most
 
@@ -608,3 +609,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The app runs it once a month** and writes one "Purge" audit line. Invoices keep their own copy of the readings they billed, so deleting old readings changes no invoice.
   - **Copies follow the data:** the purge returns the path of every copy of each deleted file (server, backup, cloud), and the app deletes them at the same time. No archive is exported before a purge (this replaces the earlier plan of three years and an Excel archive).
   - **Backups:** the database is backed up daily and each backup is kept 30 days, so purged data is gone from every backup within a month and nothing lives longer than two years and a month.
+
+## ADR-44 — Taking tenants in and seeing them out
+
+- **Context:** after the billing workflows (ADR-42), the owner asked which other workflows are worth having. A workflow pays off where a job has many steps in a fixed order and a missed step costs money. Moving in (about ten small calls) and moving out (about seven) are such jobs; renewing a lease (end it, sign a new one), changing who lives in a room (one move) and setting up an area (once) are not.
+- **Chosen:**
+  - **Only two more workflows**, in `TenancyWorkflow`; everything else stays a small task. The app's LLM then chooses among four workflows (bill an area, issue an area, take in, move out) and the small tasks for corrections.
+  - **Taking in** (`TakeInTenantAsync(room, movedInOn, tenantIds, newcomers, lease, lines)`), called on the move-in day: new tenants with their phone and ID card, the lease signed (102, 104; RENT and DEPOSIT take its rent and deposit), every meter read that day, the lease's deposit added to the tab by itself with the owner's other amounts (such as PAPERWORK), everyone on the lease moved in, and the move-in draft made. The owner reviews and issues it as before.
+  - **Moving out only on the last day of a period**, the day before the collection day (406): the rent of a period is paid at its start and is not given back, so there is no early move-out mid-period.
+  - **Moving out in two calls**, so the owner sees the money before paying a deposit back: `PrepareMoveOutAsync(room, lastDay, lines)` records the readings, puts the lease's deposit back on the tab as a negative DEPOSIT charge (once), adds the owner's amounts (a repair), and makes the final draft of the period (new usage and the tab); a draft already there must be removed first (404). `MoveOutAsync(room, lastDay, reason, note)` needs that draft (407) and every earlier invoice paid (408), issues it, records the settlement for exactly what is left (from the tenant, or back to them), writes the note, moves everyone out and ends the lease.
+  - **Same safety as every workflow:** steps run in stages (people, lease, readings and money, moves, draft); every rule broken in a stage is reported and nothing is saved. One audit line per room.

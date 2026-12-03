@@ -15,10 +15,11 @@ internal sealed class UseCases : IAsyncDisposable
         PostgresAuditLog auditLog = new PostgresAuditLog(_db);
         PostgresUnitOfWork unitOfWork = new PostgresUnitOfWork(_db);
         Rooms = new RoomService(areas, rooms, people, documents, auditLog, unitOfWork, TimeProvider.System);
-        People = new PersonService(people, documents, auditLog, unitOfWork, TimeProvider.System);
         PostgresInvoiceRepository invoices = new PostgresInvoiceRepository(_db);
+        People = new PersonService(people, documents, auditLog, unitOfWork, TimeProvider.System);
         Invoices = new InvoiceService(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
         Billing = new BillingWorkflow(areas, rooms, invoices, Invoices, auditLog, unitOfWork, TimeProvider.System);
+        Tenancy = new TenancyWorkflow(rooms, people, documents, invoices, Rooms, Invoices, auditLog, unitOfWork, TimeProvider.System);
         Retention = new RetentionWorkflow(new PostgresRetentionRepository(_db), auditLog, unitOfWork, TimeProvider.System);
     }
 
@@ -31,6 +32,8 @@ internal sealed class UseCases : IAsyncDisposable
     public BillingWorkflow Billing { get; }
 
     public RetentionWorkflow Retention { get; }
+
+    public TenancyWorkflow Tenancy { get; }
 
     public HousingDbContext Db => _db;
 

@@ -200,6 +200,30 @@ public sealed class RoomService(
         ArgumentNullException.ThrowIfNull(lease);
         Person owner = await people.FindOwnerAsync(ownerId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
         Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
+        List<Tenant> tenants = new List<Tenant>();
+        foreach (Guid tenantId in tenantIds.Distinct())
+        {
+            tenants.Add(await people.FindTenantAsync(ownerId, tenantId, cancellationToken)
+                ?? throw new PersonException(PersonException.PersonNotFound));
+        }
+
+        await SignLeaseAsync((Owner)owner, room, tenants, lease, cancellationToken);
+        await SaveAsync(ownerId, lease.Id, cancellationToken);
+        return lease;
+    }
+
+    /// <summary>
+    /// The step behind <see cref="SignLeaseAsync(Guid, string, IReadOnlyList{Guid}, Lease, CancellationToken)"/>: check the room's
+    /// other leases in the database (102, 104), then sign (ADR-32); a workflow calls it too (ADR-42).
+    /// </summary>
+    /// <param name="owner">The owner, already found.</param>
+    /// <param name="room">The room, already found.</param>
+    /// <param name="tenants">The tenants, already found or just made.</param>
+    /// <param name="lease">The contract, copied from the paper.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>A task that completes when the lease is signed.</returns>
+    internal async Task SignLeaseAsync(Owner owner, Room room, IReadOnlyList<Tenant> tenants, Lease lease, CancellationToken cancellationToken)
+    {
         Document? last = await documents.FindLastLeaseAsync(room.Id, cancellationToken);
         if (last is not null && ((Lease)last).IsActive)
         {
@@ -212,16 +236,7 @@ public sealed class RoomService(
                 RoomException.LeaseStartsBeforeLastEnded, $"{room.Code}: a new lease cannot start before the last one ended on {((Lease)last).EndedOn}.");
         }
 
-        List<Tenant> tenants = new List<Tenant>();
-        foreach (Guid tenantId in tenantIds.Distinct())
-        {
-            tenants.Add(await people.FindTenantAsync(ownerId, tenantId, cancellationToken)
-                ?? throw new PersonException(PersonException.PersonNotFound));
-        }
-
-        ((Owner)owner).SignLease(room, tenants, lease);
-        await SaveAsync(ownerId, lease.Id, cancellationToken);
-        return lease;
+        owner.SignLease(room, tenants, lease);
     }
 
     /// <summary>End one of the owner's leases.</summary>
