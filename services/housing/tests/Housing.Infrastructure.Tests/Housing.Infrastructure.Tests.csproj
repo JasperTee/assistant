@@ -20,6 +20,7 @@
     <Using Include="Housing.Infrastructure.Repositories" />
     <Using Include="Housing.Application.Ports" />
     <Using Include="Housing.Application.Services" />
+    <Using Include="Housing.Application.Workflows" />
     <Using Include="Housing.Domain" />
     <Using Include="Housing.Domain.Rooms" />
     <Using Include="Housing.Domain.Rooms.Entities" />

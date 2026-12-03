@@ -34,6 +34,12 @@ public interface IRoomRepository
     /// <returns>The room with its area and meters, or null if the owner has none with this id.</returns>
     Task<Room?> FindAsync(Guid ownerId, Guid roomId, CancellationToken cancellationToken);
 
+    /// <summary>The area's rooms in use that have a lease in force, as an area is billed (ADR-42), ordered by code.</summary>
+    /// <param name="areaId">The area, already found for the owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The rooms with their area and meters.</returns>
+    Task<IReadOnlyList<Room>> FindLetAsync(Guid areaId, CancellationToken cancellationToken);
+
     /// <summary>Load the people living in the room.</summary>
     /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>

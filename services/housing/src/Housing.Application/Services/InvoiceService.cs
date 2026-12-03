@@ -138,8 +138,7 @@ public sealed class InvoiceService(
     public async Task RecordReadingAsync(Guid ownerId, string roomCode, string typeCode, DateOnly readOn, int value, CancellationToken cancellationToken)
     {
         Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
-        Meter meter = MeterOf(room, TypeOf(room.Area, typeCode));
-        meter.Record(readOn, value);
+        Meter meter = RecordReading(room, typeCode, readOn, value);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
     }
 
@@ -215,8 +214,7 @@ public sealed class InvoiceService(
         Guid ownerId, string roomCode, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
     {
         Room room = await FindRoomAsync(rooms, ownerId, roomCode, cancellationToken);
-        await rooms.LoadForInvoiceAsync(room, cancellationToken);
-        Invoice invoice = room.CreateInvoice(year, month, movedInOn);
+        Invoice invoice = await CreateInvoiceAsync(room, year, month, movedInOn, cancellationToken);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
     }
@@ -252,7 +250,7 @@ public sealed class InvoiceService(
         await rooms.LoadTabAsync(room, cancellationToken);
         Invoice invoice = DraftOf(room, year, month);
         int numbered = await invoices.CountNumberedAsync(ownerId, invoice.Year, invoice.Month, cancellationToken);
-        invoice.Issue(string.Create(CultureInfo.InvariantCulture, $"{invoice.Year}-{invoice.Month:00}-{numbered + 1:000}"), issuedOn);
+        Issue(invoice, numbered + 1, issuedOn);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
         return invoice;
     }
@@ -313,6 +311,39 @@ public sealed class InvoiceService(
         invoice.WriteNote(note);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
+
+    /// <summary>The step behind <see cref="RecordReadingAsync"/>, for a room already found; a workflow calls it too (ADR-42).</summary>
+    /// <param name="room">The room.</param>
+    /// <param name="typeCode">The metered charge type, such as "ELEC".</param>
+    /// <param name="readOn">The day it was read.</param>
+    /// <param name="value">The number on the meter.</param>
+    /// <returns>The meter read.</returns>
+    internal static Meter RecordReading(Room room, string typeCode, DateOnly readOn, int value)
+    {
+        Meter meter = MeterOf(room, TypeOf(room.Area, typeCode));
+        meter.Record(readOn, value);
+        return meter;
+    }
+
+    /// <summary>The step behind <see cref="CreateInvoiceAsync(Guid, string, int, int, DateOnly?, CancellationToken)"/>: load what the room needs and make its draft.</summary>
+    /// <param name="room">The room, already found.</param>
+    /// <param name="year">The year the period starts in.</param>
+    /// <param name="month">The month the period starts in.</param>
+    /// <param name="movedInOn">For a move-in invoice, the move-in day; null otherwise.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The draft.</returns>
+    internal async Task<Invoice> CreateInvoiceAsync(Room room, int year, int month, DateOnly? movedInOn, CancellationToken cancellationToken)
+    {
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        return room.CreateInvoice(year, month, movedInOn);
+    }
+
+    /// <summary>The step behind <see cref="IssueInvoiceAsync"/>: issue a draft as the given invoice of its month, numbered like "2026-12-003".</summary>
+    /// <param name="draft">The draft, with its items.</param>
+    /// <param name="sequence">Its place among the owner's invoices of the month, from 1.</param>
+    /// <param name="issuedOn">The day it is issued.</param>
+    internal static void Issue(Invoice draft, int sequence, DateOnly issuedOn) =>
+        draft.Issue(string.Create(CultureInfo.InvariantCulture, $"{draft.Year}-{draft.Month:00}-{sequence:000}"), issuedOn);
 
     // the room's tab must be loaded: its drafts come with it
     private static Invoice DraftOf(Room room, int year, int month) =>
