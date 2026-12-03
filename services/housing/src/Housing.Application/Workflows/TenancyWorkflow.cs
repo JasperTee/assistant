@@ -9,7 +9,6 @@ namespace Housing.Application.Workflows;
 /// <param name="documents">Documents, leases included.</param>
 /// <param name="invoices">The owner's invoices.</param>
 /// <param name="roomService">The small room tasks.</param>
-/// <param name="invoiceService">The small billing tasks.</param>
 /// <param name="auditLog">The audit log.</param>
 /// <param name="unitOfWork">Saves the workflow's changes.</param>
 /// <param name="time">The clock for audit lines.</param>
@@ -19,7 +18,6 @@ public sealed class TenancyWorkflow(
     IDocumentRepository documents,
     IInvoiceRepository invoices,
     RoomService roomService,
-    InvoiceService invoiceService,
     IAuditLog auditLog,
     IUnitOfWork unitOfWork,
     TimeProvider time) : HousingService(auditLog, unitOfWork, time)
@@ -116,7 +114,8 @@ public sealed class TenancyWorkflow(
 
         WorkflowSteps.ThrowIfAny(problems);
         (int year, int month) = WorkflowSteps.PeriodOf(room.Area, movedInOn);
-        Invoice? draft = await WorkflowSteps.TryAsync(problems, where, () => invoiceService.CreateInvoiceAsync(room, year, month, movedInOn, cancellationToken));
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month, movedInOn));
         WorkflowSteps.ThrowIfAny(problems);
 
         Audit(ownerId, room.Id);
@@ -165,7 +164,8 @@ public sealed class TenancyWorkflow(
         }
 
         WorkflowSteps.ThrowIfAny(problems);
-        Invoice? draft = await WorkflowSteps.TryAsync(problems, where, () => invoiceService.CreateInvoiceAsync(room, year, month, movedInOn: null, cancellationToken));
+        // the room was loaded for the draft check above; the draft is made from what is in memory
+        Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month));
         WorkflowSteps.ThrowIfAny(problems);
 
         Audit(ownerId, room.Id);

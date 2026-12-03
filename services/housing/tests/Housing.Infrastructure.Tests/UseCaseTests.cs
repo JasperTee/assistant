@@ -335,6 +335,11 @@ public class UseCaseTests(PostgresFixture postgres)
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound, () => RunAsync(u => u.Queries.GetRoomAsync(other.Id, Room1, None)));
         await Expect.RuleAsync<InvoiceException>(InvoiceException.InvoiceNotFound, () => RunAsync(u => u.Queries.GetInvoiceAsync(other.Id, "2026-11-001", None)));
         Assert.Empty(await RunAsync(u => u.Queries.ListTenantsAsync(other.Id, null, None)));
+        Assert.Empty(await RunAsync(u => u.Queries.ListUnpaidAsync(other.Id, null, null, None)));
+
+        // paid in full, it leaves the list: the database filters on the balance
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Number!, november.Total - 1_000_000m, MoveInDay, None));
+        Assert.Empty(await RunAsync(u => u.Queries.ListUnpaidAsync(m.OwnerId, null, null, None)));
     }
 
     [Fact]

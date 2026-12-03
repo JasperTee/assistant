@@ -18,8 +18,8 @@ internal sealed class UseCases : IAsyncDisposable
         PostgresInvoiceRepository invoices = new PostgresInvoiceRepository(_db);
         People = new PersonService(people, documents, auditLog, unitOfWork, TimeProvider.System);
         Invoices = new InvoiceService(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
-        Billing = new BillingWorkflow(areas, rooms, invoices, Invoices, auditLog, unitOfWork, TimeProvider.System);
-        Tenancy = new TenancyWorkflow(rooms, people, documents, invoices, Rooms, Invoices, auditLog, unitOfWork, TimeProvider.System);
+        Billing = new BillingWorkflow(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
+        Tenancy = new TenancyWorkflow(rooms, people, documents, invoices, Rooms, auditLog, unitOfWork, TimeProvider.System);
         Queries = new QueryWorkflow(areas, rooms, invoices, people, documents);
         Retention = new RetentionWorkflow(areas, rooms, invoices, people, documents, auditLog, unitOfWork, TimeProvider.System);
     }

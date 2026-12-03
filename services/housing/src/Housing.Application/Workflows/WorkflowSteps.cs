@@ -38,6 +38,20 @@ internal static class WorkflowSteps
         }
     }
 
+    public static T? Try<T>(List<WorkflowProblem> problems, string where, Func<T> step)
+        where T : class
+    {
+        try
+        {
+            return step();
+        }
+        catch (HousingException exception)
+        {
+            problems.Add(new WorkflowProblem(where, exception.Error, exception.Message));
+            return null;
+        }
+    }
+
     public static void Try(List<WorkflowProblem> problems, string where, Action step)
     {
         try
