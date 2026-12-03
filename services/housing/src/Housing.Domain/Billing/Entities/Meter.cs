@@ -36,7 +36,7 @@ public sealed class Meter
     /// <summary>The day it was taken out, or null while in use.</summary>
     public DateOnly? RetiredOn { get; private set; }
 
-    /// <summary>Every reading, oldest first; the first is the install reading.</summary>
+    /// <summary>Every reading, oldest first; the first is the install reading, or the oldest one kept (ADR-43).</summary>
     public IReadOnlyList<MeterReading> Readings => _readings.AsReadOnly();
 
     /// <summary>True while the meter is in use.</summary>
@@ -68,6 +68,20 @@ public sealed class Meter
 
     // the room checks first that the reading may go (ADR-39)
     internal void RemoveLastReading() => _readings.RemoveAt(_readings.Count - 1);
+
+    /// <summary>
+    /// Forget the readings older than a day, keeping the newest of them, where the usage after it starts; the data is kept two years
+    /// at most (ADR-43). Issued invoices keep their own copy of the readings they billed.
+    /// </summary>
+    /// <param name="day">The first day whose readings are all kept.</param>
+    public void ForgetReadingsBefore(DateOnly day)
+    {
+        int newestBefore = _readings.FindLastIndex(reading => reading.ReadOn < day);
+        if (newestBefore > 0)
+        {
+            _readings.RemoveRange(0, newestBefore);
+        }
+    }
 
     /// <summary>Take the meter out of use with its final reading.</summary>
     /// <param name="retiredOn">The day it was taken out.</param>

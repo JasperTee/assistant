@@ -46,6 +46,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [40](#adr-40--rent-and-deposit-are-found-by-name) | Rent and deposit are found by name | 2026-12-03 |
 | [41](#adr-41--codes-for-areas-rooms-and-charge-types) | Codes for areas, rooms and charge types | 2026-12-03 |
 | [42](#adr-42--two-tiers-of-use-cases-workflows-and-small-tasks) | Two tiers of use cases: workflows and small tasks | 2026-12-03 |
+| [43](#adr-43--data-is-kept-two-years-at-most) | Data is kept two years at most | 2026-12-03 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -596,3 +597,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Audit:** one line per room a workflow changed, named after the workflow ("BillArea"); a small task still writes one line.
   - **Billing an area** (`BillAreaAsync(area, year, month, readOn, lines)`): it bills only the rooms the data is given for. `lines` maps a room code inside the area ("P1") to its lines: for a metered type the meter's new reading (a whole number), usage running from the last billed reading as before; for another type an amount put on the room's tab with a note. A room with no meter is given with no lines ("P5": []). A room given must have a lease in force (403) and no invoice for the period yet: a draft is removed first, with any wrong reading (404); an issued one is final, and a final invoice still uses `CreateInvoice` (405). Readings not given must have been recorded before (325). The result shows every room with a lease in force: its draft (made now, or made earlier and sent again unchanged), its invoice already issued, or "no data yet", which is not an error. Rooms without a lease and without data are left out.
   - **Later:** the tenancy workflows (taking in a tenant, renewing, moving out) wait for their business rules.
+
+## ADR-43 — Data is kept two years at most
+
+- **Context:** a removed room or area stayed in the database forever with its invoices, and so did every paid invoice, reading, ended lease and audit line. The owner does not want data, personal data above all, kept without end, in the database or in its copies.
+- **Chosen:**
+  - **Two years, everywhere:** `RetentionWorkflow.PurgeAsync(owner, today)` deletes, in one save, what was finished before the day two years earlier: invoices paid in full or voided whose period ended before it (items and payments with them); charges cancelled on a tab and added before it; meter readings older than it, keeping the newest of them as where the next usage starts, and meters retired before it; leases that ended before it; tenants who live nowhere and whose every lease ended before it, with their papers; rooms removed before it with nothing owed and nothing on their tab, with their invoices; areas removed before it once all their rooms go; audit lines older than it.
+  - **Owed is kept:** an issued invoice with a balance, a draft and a charge still on a tab stay, however old, and keep their room.
+  - **A tenant who never signed a lease** has no date to count from and stays until the owner removes them (ADR-39).
+  - **The app runs it once a month** and writes one "Purge" audit line. Invoices keep their own copy of the readings they billed, so deleting old readings changes no invoice.
+  - **Copies follow the data:** the purge returns the path of every copy of each deleted file (server, backup, cloud), and the app deletes them at the same time. No archive is exported before a purge (this replaces the earlier plan of three years and an Excel archive).
+  - **Backups:** the database is backed up daily and each backup is kept 30 days, so purged data is gone from every backup within a month and nothing lives longer than two years and a month.

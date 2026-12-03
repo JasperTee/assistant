@@ -154,6 +154,62 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Purge_TwoYearsLater_DeletesWhatIsFinishedKeepsWhatIsOwed()
+    {
+        Month m = await SetUpAsync();
+        DateOnly dec4 = new DateOnly(2026, 12, 4);
+        DateOnly dec10 = new DateOnly(2026, 12, 10);
+        // November paid in full; a late payment added then waived; December issued and never paid
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        Invoice november = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Number!, november.Total, MoveInDay, None));
+        Charge waived = await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "LATE", 50_000m, new DateOnly(2026, 11, 28), null, None));
+        await RunAsync(u => u.Rooms.CancelChargeAsync(m.OwnerId, Room1, waived.Id, "Waived", None));
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P1"] = [new BillLine("ELEC", 190)] };
+        await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, lines, None));
+        Invoice december = Assert.Single(await RunAsync(u => u.Billing.IssueAreaAsync(m.OwnerId, "AT1", 2026, 12, dec4, None)));
+        // tenant C signs for P3 with the paper scanned, never moves in, and the lease ends
+        Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", None));
+        Document paper = Lease(Nov1);
+        paper.AddFile(new DocumentFile(Guid.CreateVersion7(), "application/pdf", 2_048, "fake-sha256",
+            new FileLocation(LocationKind.Server, "/data/docs/lease-p3.pdf", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero))));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(m.OwnerId, "AT1_P3", [tenant.Id], (Lease)paper, None));
+        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, paper.Id, dec4, "Changed their mind", None));
+        // P2 is pulled down; area AT2 and its only room are given up
+        Room p2 = await RunAsync(u => u.Db.Rooms.Include(room => room.Residents)
+            .SingleAsync(room => room.Code == "P2" && EF.Property<Area>(room, "_area").OwnerId == m.OwnerId));
+        Guid neighbourId = Assert.Single(p2.Residents).Id;
+        await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, neighbourId, None));
+
+        await RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, Room2, dec10, None));
+        Area second = await RunAsync(u => u.Rooms.AddAreaAsync(m.OwnerId, "AT2", "Area 2", "2 Test Street", 5, 7, None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT2", "Q1", "Room Q1", None));
+        await RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, "AT2_Q1", dec10, None));
+        await RunAsync(u => u.Rooms.RemoveAreaAsync(m.OwnerId, "AT2", dec10, None));
+
+        Purge purge = await RunAsync(u => u.Retention.PurgeAsync(m.OwnerId, new DateOnly(2029, 1, 1), None));
+
+        Assert.Equal((1, 2, 1, 1, 1), (purge.Invoices, purge.Rooms, purge.Areas, purge.Tenants, purge.Leases));
+        Assert.Equal(["/data/docs/lease-p3.pdf"], purge.Files);
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.False(await check.Invoices.AnyAsync(invoice => invoice.Id == november.Id));
+        Assert.True(await check.Invoices.AnyAsync(invoice => invoice.Id == december.Id));
+        Assert.False(await check.Charges.AnyAsync(item => item.Id == waived.Id));
+        Assert.Equal([190], (await check.Meters.SingleAsync(meter => meter.Id == m.MeterId)).Readings.Select(reading => reading.Value));
+        Assert.False(await check.People.AnyAsync(person => person.Id == tenant.Id));
+        Assert.True(await check.People.AnyAsync(person => person.Id == m.TenantId));
+        // the neighbour never signed a lease, so nothing says when they left: they stay until the owner removes them
+        Assert.True(await check.People.AnyAsync(person => person.Id == neighbourId));
+        Assert.False(await check.Documents.AnyAsync(document => document.Id == paper.Id));
+        Assert.True(await check.Documents.AnyAsync(document => document.Id == m.LeaseId));
+        Assert.False(await check.Rooms.AnyAsync(room => room.Code == "P2" && EF.Property<Area>(room, "_area").OwnerId == m.OwnerId));
+        Assert.False(await check.Areas.AnyAsync(area => area.Id == second.Id));
+        Assert.Equal(["Purge"], await check.AuditEntries.Where(entry => entry.OwnerId == m.OwnerId).Select(entry => entry.Command).ToListAsync());
+    }
+
+    [Fact]
     public async Task RemoveRoom_ThroughTheUseCases_DeletesItsMetersKeepsItsInvoices()
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));

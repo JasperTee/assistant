@@ -62,7 +62,7 @@ classDiagram
     class Meter {
         ChargeTypeId
         InstalledOn, RetiredOn?
-        Record(readOn, value)
+        Record(readOn, value) ForgetReadingsBefore(day)
     }
     class MeterReading {
         ReadOn
@@ -311,6 +311,22 @@ sequenceDiagram
     App->>Billing: IssueInvoiceAsync(AT1_P2, period), PayAsync(number, negative = paid back), WriteNoteAsync(number)
     App->>Rooms: MoveOutAsync(tenant), EndLeaseAsync(lease, last day, reason)
 ```
+
+### Keeping data two years (once a month)
+
+```mermaid
+sequenceDiagram
+    participant App as Bot app (monthly)
+    participant Retention as RetentionWorkflow
+    participant Files as File copies
+
+    App->>Retention: PurgeAsync(owner, today)
+    Note right of Retention: deletes what was finished before today minus two years:<br/>paid or voided invoices, waived charges, old readings (newest kept),<br/>ended leases, tenants gone, removed rooms and areas, audit lines;<br/>never what is still owed (ADR-43)
+    Retention-->>App: counts + the path of every copy of each deleted file
+    App->>Files: delete every copy (server, backup, cloud)
+```
+
+Database backups are kept 30 days, so purged data leaves them within a month.
 
 ## 5. How an invoice is made
 

@@ -107,4 +107,19 @@ public class MeterTests
 
         Expect.Rule<InvoiceException>(InvoiceException.MeterNotFound, () => room.ReplaceMeter(otherMeter.Id, new DateOnly(2026, 11, 15), 10, 0));
     }
+
+    [Fact]
+    public void ForgetReadingsBefore_KeepsTheNewestOlderOneAsTheStart()
+    {
+        (Room room, ChargeType electricity, ChargeType _) = RoomWithMeteredTypes();
+        Meter meter = room.AddMeter(electricity.Id, Nov1, 100);
+        meter.Record(new DateOnly(2026, 12, 4), 190);
+        meter.Record(new DateOnly(2027, 1, 4), 260);
+        meter.Record(new DateOnly(2029, 1, 4), 900);
+
+        meter.ForgetReadingsBefore(new DateOnly(2027, 1, 1));
+        meter.ForgetReadingsBefore(new DateOnly(2027, 1, 1));
+
+        Assert.Equal([190, 260, 900], meter.Readings.Select(reading => reading.Value));
+    }
 }
