@@ -20,3 +20,10 @@ jobs:
       - run: dotnet format --verify-no-changes
       - run: dotnet build
       - run: dotnet test --no-build
+      - name: Test backup and restore with a local encrypted remote
+        working-directory: .
+        run: |
+          docker build --tag housing-backup-test deploy/backup
+          docker run --rm --network none --tmpfs /backups \
+            --mount "type=bind,src=$PWD/deploy/tests/backup.sh,dst=/test.sh,readonly" \
+            housing-backup-test sh /test.sh
