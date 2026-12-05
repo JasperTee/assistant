@@ -28,14 +28,12 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
 
    - Add a remote for the cloud (any kind rclone offers: Google Drive, OneDrive, S3, Backblaze B2...), such as `cloud`. A cloud that
      signs in through a browser asks you to run `rclone authorize` on the laptop and paste the result.
-   - Add a second remote of type `crypt`, such as `backup`, whose remote is a folder of the first (`cloud:assistant-backups`), with
-     file name encryption on and two new passwords. Everything written through it is encrypted, names included.
+   - Add a second remote of type `crypt` named `backup`. For Amazon S3, set its storage path to `cloud:assistant-backups/housing`,
+     using your own bucket name in place of `assistant-backups`. Enable file name encryption and set both crypt passwords.
    - Put `BACKUP_REMOTE=backup:` in `.env`.
-   - **Let the cloud expire old copies too**, where it can, so retention holds while the server is off: on the backup folder only (the
-     crypt remote's root, such as the `assistant-backups/` prefix), expire objects after 31 days. On Amazon S3 that is a Lifecycle rule on
-     the prefix; if the bucket keeps versions, the rule must also expire noncurrent versions (after 1 day), or deleted copies stay as old
-     versions. Backblaze B2 has lifecycle rules per prefix; Google Drive empties its trash after 30 days. rclone's own clean-up stays as
-     well.
+   - In that S3 bucket, set a Lifecycle rule with the prefix `housing/` and expire current objects after 30 days. This prefix is
+     the folder containing the encrypted names. If versioning is enabled, also expire noncurrent versions after 1 day. S3 applies
+     the rule while the server is offline. For another cloud provider, configure expiration on its backup folder where supported.
 6. Start everything:
 
    ```bash
@@ -45,9 +43,14 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
 ## Every day
 
 The backup container dumps each database at `BACKUP_AT` (03:00 if empty, in the time zone `TZ`), or at start when that time has
-passed and today is not done. A day is done only when every dump and the cloud copy worked; otherwise it tries again every 30
-minutes, keeping a good dump of the day so a retry after a network failure only copies. One backup runs at a time. Dumps older than
-30 days are deleted on the server and in the cloud, so purged data is gone from every copy within a month (ADR-43). See what it did:
+passed and today is not done. It validates each archive before including it in the upload, including earlier days kept locally after
+an outage. An earlier archive that no longer reads back is renamed to `.damaged` and left out, and its cloud copy is kept; it fails
+that one run only, does not stop the cloud clean-up, and is deleted with the dumps older than 30 days. A failed run is retried after
+30 minutes: a dump that worked is reused, so a retry after a failed upload only copies, while a dump that failed is made again (the
+older dump of the day is marked stale and never reused). A manual refresh clears the day's completion mark so a failed upload can
+retry using the fresh local dump. The cloud clean-up runs only after today's dumps reached the cloud, so failing uploads never empty
+it. Backup files are readable by their owner (root) only: use `sudo` to copy one. One backup runs at a time. The script removes dumps
+older than 30 days locally and on the configured remote (ADR-43).
 
 ```bash
 docker compose logs backup
