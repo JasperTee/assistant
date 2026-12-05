@@ -28,12 +28,13 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
 
    - Add a remote for the cloud (any kind rclone offers: Google Drive, OneDrive, S3, Backblaze B2...), such as `cloud`. A cloud that
      signs in through a browser asks you to run `rclone authorize` on the laptop and paste the result.
-   - Add a second remote of type `crypt` named `backup`. For Amazon S3, set its storage path to `cloud:assistant-backups/housing`,
+   - Add a second remote of type `crypt` named `backup`. For Amazon S3, set its storage path to `cloud:assistant-backups/db`,
      using your own bucket name in place of `assistant-backups`. Enable file name encryption and set both crypt passwords.
-   - Put `BACKUP_REMOTE=backup:` in `.env`.
-   - In that S3 bucket, set a Lifecycle rule with the prefix `housing/` and expire current objects after 30 days. This prefix is
-     the folder containing the encrypted names. If versioning is enabled, also expire noncurrent versions after 1 day. S3 applies
-     the rule while the server is offline. For another cloud provider, configure expiration on its backup folder where supported.
+   - Put `BACKUP_REMOTE=backup:` in `.env`. Each database gets its own folder there, such as `backup:housing/` and later
+     `backup:finance/`; in the bucket, these folder names are encrypted too.
+   - In that S3 bucket, set a Lifecycle rule with the prefix `db/` and expire current objects after 30 days. This one rule covers
+     every database's folder. If versioning is enabled, also expire noncurrent versions after 1 day. S3 applies the rule while the
+     server is offline. For another cloud provider, configure expiration on its backup folder where supported.
 6. Start everything:
 
    ```bash
@@ -84,7 +85,7 @@ drop it. The example restores the dump of 4 December 2026.
 1. If the dump is only in the cloud, bring it back first:
 
    ```bash
-   docker compose exec backup rclone copy backup:housing-2026-12-04.dump /backups/
+   docker compose exec backup rclone copy backup:housing/housing-2026-12-04.dump /backups/
    ```
 
 2. Make an empty database owned by the `housing` login, closed to the other services' logins like the one in use, and restore into

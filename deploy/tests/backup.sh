@@ -3,7 +3,7 @@
 set -eu
 
 work=$(mktemp -d)
-export PGHOST=/tmp PGUSER=postgres BACKUP_DATABASES=housing BACKUP_AT=00:00 BACKUP_REMOTE=encrypted:
+export PGHOST=/tmp PGUSER=postgres BACKUP_DATABASES='housing finance' BACKUP_AT=00:00 BACKUP_REMOTE=encrypted:
 export RCLONE_CONFIG="$work/rclone.conf"
 touch "$RCLONE_CONFIG"
 export RCLONE_CONFIG_ENCRYPTED_TYPE=crypt RCLONE_CONFIG_ENCRYPTED_REMOTE="$work/cloud"
@@ -11,6 +11,7 @@ RCLONE_CONFIG_ENCRYPTED_PASSWORD=$(rclone obscure fixture)
 export RCLONE_CONFIG_ENCRYPTED_PASSWORD
 su postgres -c 'initdb -D /tmp/testpg >/dev/null && pg_ctl -D /tmp/testpg -o "-k /tmp -c listen_addresses=" -l /tmp/testpg.log -w start >/dev/null'
 createdb housing
+createdb finance
 psql -Xq -v ON_ERROR_STOP=1 -d housing -c 'CREATE TABLE sample AS SELECT i, md5(i::text) FROM generate_series(1, 10000) AS i'
 
 day=$(date +%F)
@@ -20,6 +21,10 @@ touch /backups/loose-file
 chmod 644 /backups/loose-file
 backup.sh now
 cp "/backups/$name" "$work/original"
+
+# each database goes to its own folder of the remote
+test "$(rclone lsf encrypted:housing)" = "$name"
+test "$(rclone lsf encrypted:finance)" = "finance-$day.dump"
 
 # only the owner can read what the backup writes, and earlier files are tightened
 test "$(stat -c %a "/backups/$name")" = 600
@@ -31,21 +36,21 @@ size=$(wc -c < "$work/original")
 head -c $((size / 2)) "$work/original" > "/backups/$name"
 if PGHOST=/missing backup.sh now; then exit 1; fi
 test ! -e /backups/.last-run
-rclone cat "encrypted:$name" > "$work/download"
+rclone cat "encrypted:housing/$name" > "$work/download"
 cmp "$work/original" "$work/download"
-rclone cat "encrypted:$previous" > "$work/download"
+rclone cat "encrypted:housing/$previous" > "$work/download"
 cmp "$work/original" "$work/download"
 
 # an unreadable older file is set aside and excluded from transfers: it fails that run only, keeps its cloud copy, and does not
 # keep expired cloud copies
 head -c $((size / 2)) "$work/original" > "/backups/$previous"
-rclone touch --timestamp 2000-01-01T00:00:00 encrypted:housing-2000-01-01.dump
+rclone touch --timestamp 2000-01-01T00:00:00 encrypted:housing/housing-2000-01-01.dump
 if backup.sh now; then exit 1; fi
 test ! -e "/backups/$previous"
 test -e "/backups/$previous.damaged"
-rclone cat "encrypted:$previous" > "$work/download"
+rclone cat "encrypted:housing/$previous" > "$work/download"
 cmp "$work/original" "$work/download"
-test -z "$(rclone lsf encrypted: --include housing-2000-01-01.dump)"
+test -z "$(rclone lsf encrypted:housing --include housing-2000-01-01.dump)"
 
 # the next run is not held back by it, and the set-aside file goes with the old dumps
 touch -d '2000-01-01 00:00:00' "/backups/$previous.damaged"
@@ -70,7 +75,7 @@ for attempt in $(seq 1 30); do
     sleep 1
 done
 test "$(cat /backups/.last-run)" = "$day"
-rclone cat "encrypted:$name" > "$work/download"
+rclone cat "encrypted:housing/$name" > "$work/download"
 cmp "/backups/$name" "$work/download"
 createdb restored
 pg_restore --exit-on-error --dbname=restored "$work/download"
@@ -90,7 +95,7 @@ for attempt in $(seq 1 30); do
 done
 test "$(cat /backups/.last-run)" = "$day"
 test ! -e "/backups/$name.stale"
-rclone cat "encrypted:$name" > "$work/download"
+rclone cat "encrypted:housing/$name" > "$work/download"
 dropdb restored
 createdb restored
 pg_restore --exit-on-error --dbname=restored "$work/download"
