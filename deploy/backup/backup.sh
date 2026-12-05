@@ -1,7 +1,8 @@
 #!/bin/sh
 # Daily database backups (ADR-43, ADR-48). Once a day at BACKUP_AT, or at start when that time has passed and today is not done,
 # each database in BACKUP_DATABASES is dumped to /backups/<database>-<day>.dump; dumps older than 30 days are deleted here; the dumps
-# are copied to the rclone remote BACKUP_REMOTE (an encrypting crypt remote), where dumps older than 30 days are deleted too.
+# are copied to the rclone remote BACKUP_REMOTE (an encrypting crypt remote), one folder per database (backup:housing/...), where
+# dumps older than 30 days are deleted too.
 # A dump counts only when the whole archive reads back. A day is marked done only when every dump, the clean-up and the cloud copy
 # worked and the mark is written; a failed run is tried again every 30 minutes, keeping a good dump already made that day, so a retry
 # after a network failure only copies; a dump whose replacement failed is marked stale and made again. Dumps of earlier days still
@@ -73,11 +74,24 @@ copy_dumps() (
         fi
     done
 
-    if [ "$#" -gt 0 ]; then
-        printf '%s\n' "$@" | rclone copy /backups "$BACKUP_REMOTE" --files-from-raw - || return 1
-    fi
+    # each database into its own folder of the remote, such as backup:housing/housing-2026-12-05.dump
+    copied=0
+    for database in $(for name in "$@"; do echo "${name%-????-??-??.dump}"; done | sort -u); do
+        for name in "$@"; do
+            [ "${name%-????-??-??.dump}" != "$database" ] || echo "$name"
+        done | rclone copy /backups "$(folder "$database")" --files-from-raw - || copied=1
+    done
+    [ "$copied" = 0 ] || return 1
     [ "$failed" = 0 ] || return 2
 )
+
+# the remote's folder for one database
+folder() {
+    case "$BACKUP_REMOTE" in
+        *: | */) echo "$BACKUP_REMOTE$1" ;;
+        *) echo "$BACKUP_REMOTE/$1" ;;
+    esac
+}
 
 # every dump, the clean-up here, then the cloud copy and its clean-up; today is marked done only if all of it worked and the mark
 # is written, and any failure makes the run fail
@@ -122,6 +136,7 @@ run() {
         # expire old cloud copies only once today's dumps are safely there, so failing uploads never empty the cloud; a damaged
         # earlier dump does not hold this back
         if [ "$dumped" = 1 ] && [ "$copied" != 1 ]; then
+            # every database's folder: rclone delete goes into subfolders
             if rclone delete "$BACKUP_REMOTE" --include '*.dump' --min-age "${keep_days}d"; then
                 log "copied the verified dumps to $BACKUP_REMOTE"
             else
