@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 
@@ -53,6 +54,74 @@ public class DatabaseTests(PostgresFixture postgres)
         december.Issue("2026-11-001", new DateOnly(2026, 12, 5));
 
         await Assert.ThrowsAsync<SaveConflictException>(() => new PostgresUnitOfWork(db).SaveAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RotateFieldKey_ToANewKeyAndBack_EncryptsEveryValueAgain()
+    {
+        Saved saved = await SaveAMonthAsync();
+        FieldCipher newCipher = new FieldCipher(RandomNumberGenerator.GetBytes(32));
+        int encrypted = await CountOpeningAsync(PostgresFixture.Cipher);
+
+        // every column is found: afterwards no value opens with the old key any more
+        await using (HousingDbContext db = postgres.NewDb())
+        {
+            Assert.Equal(encrypted, await FieldKeyRotation.RotateAsync(db, PostgresFixture.Cipher, newCipher, CancellationToken.None));
+        }
+
+        Assert.Equal((0, encrypted), (await CountOpeningAsync(PostgresFixture.Cipher), await CountOpeningAsync(newCipher)));
+        await using (HousingDbContext db = postgres.NewDb())
+        {
+            await FieldKeyRotation.RotateAsync(db, newCipher, PostgresFixture.Cipher, CancellationToken.None);
+        }
+
+        await using HousingDbContext check = postgres.NewDb();
+        Person tenant = await check.People.Include(person => person.Documents).SingleAsync(person => person.Id == saved.TenantId);
+        Assert.Equal(("Tenant", "A"), (tenant.LastName, tenant.FirstName));
+        Assert.Equal("000000000001", tenant.Documents.OfType<IdentityCard>().Single().Number);
+        Assert.Equal("0900000001", (await check.Documents.OfType<Lease>().SingleAsync(lease => lease.Id == saved.LeaseId)).Owner.Phone);
+    }
+
+    [Fact]
+    public async Task RotateFieldKey_WithTheWrongOldKey_ChangesNothing()
+    {
+        await SaveAMonthAsync();
+        int encrypted = await CountOpeningAsync(PostgresFixture.Cipher);
+        FieldCipher wrong = new FieldCipher(RandomNumberGenerator.GetBytes(32));
+        await using HousingDbContext db = postgres.NewDb();
+
+        await Assert.ThrowsAnyAsync<CryptographicException>(
+            () => FieldKeyRotation.RotateAsync(db, wrong, new FieldCipher(RandomNumberGenerator.GetBytes(32)), CancellationToken.None));
+
+        Assert.Equal(encrypted, await CountOpeningAsync(PostgresFixture.Cipher));
+    }
+
+    // how many stored byte values, in every table, open with this key; the other byte columns (prices, meter segments) never do
+    private async Task<int> CountOpeningAsync(FieldCipher cipher)
+    {
+        await using HousingDbContext db = postgres.NewDb();
+        List<string> columns = await db.Database
+            .SqlQuery<string>($"SELECT format('SELECT %I FROM %I WHERE %I IS NOT NULL', column_name, table_name, column_name) AS \"Value\" FROM information_schema.columns WHERE table_schema = 'public' AND data_type = 'bytea'")
+            .ToListAsync();
+        int opening = 0;
+        foreach (string select in columns)
+        {
+            // the statement comes from the database's own catalogue, quoted by format()
+            string query = string.Concat("SELECT value AS \"Value\" FROM (", select, ") AS item(value)");
+            foreach (byte[] value in await db.Database.SqlQueryRaw<byte[]>(query).ToListAsync())
+            {
+                try
+                {
+                    cipher.Decrypt(value);
+                    opening++;
+                }
+                catch (Exception exception) when (exception is CryptographicException or OverflowException or ArgumentException)
+                {
+                }
+            }
+        }
+
+        return opening;
     }
 
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);

@@ -6,8 +6,8 @@ namespace Housing.Infrastructure.Tests;
 /// <summary>One PostgreSQL in Docker for every test class of the "postgres" collection; each test uses its own owner and area.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    // a random key per test run: the model is built once per process, so every context of the run shares it
-    private static readonly FieldCipher Cipher = new FieldCipher(RandomNumberGenerator.GetBytes(32));
+    /// <summary>A random key per test run: the model is built once per process, so every context of the run shares it.</summary>
+    public static FieldCipher Cipher { get; } = new FieldCipher(RandomNumberGenerator.GetBytes(32));
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
