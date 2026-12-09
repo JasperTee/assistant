@@ -263,6 +263,7 @@ sequenceDiagram
 
     Owner->>App: "B and C move into AT1_P2 today, 3,000,000, deposit 3,000,000, power 1200, papers 200k" + ID card photos
     App->>Owner: reads the lease and the cards back for confirmation
+    Note over App: stores the photos and the lease PDF, encrypted (ADR-49)
     App->>Tenancy: TakeInTenantAsync(AT1_P2, 20/11, [], [B, C with phone and card], lease, [ELEC 1200, PAPERWORK 200000])
     Note right of Tenancy: new tenants and their papers → sign (102, 104; RENT and DEPOSIT take the lease's)<br/>→ readings of the day → the lease's deposit and the amounts on the tab<br/>→ everyone moves in → the move-in draft; any broken rule → nothing saved
     App->>Owner: the draft, for review
@@ -285,6 +286,7 @@ sequenceDiagram
     App->>Owner: drafts as an Excel file and a list
     Owner->>App: "issue them"
     App->>Billing: IssueAreaAsync(AT1, year, month, day)
+    App->>App: draws each issued invoice as a PNG with no personal data and stores it (ADR-49)
 ```
 
 ### Moving out (only on the last day of a period, two workflow calls)

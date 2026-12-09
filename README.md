@@ -16,7 +16,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 
 ## Next
 
-1. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
+1. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), stores every file (the papers' scans, encrypted, and each issued invoice as a PNG, ADR-49), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
 
