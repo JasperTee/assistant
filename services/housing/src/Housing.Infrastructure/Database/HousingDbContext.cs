@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Housing.Infrastructure.Database;
@@ -48,6 +49,20 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+    }
+
+    /// <inheritdoc/>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        FillInvoiceOwners();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    /// <inheritdoc/>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        FillInvoiceOwners();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -251,6 +266,11 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         {
             invoice.ToTable("invoices");
             invoice.Property<int>("_dueDays").HasColumnName("due_days");
+            // the owner, filled in when the invoice is first saved: numbers are counted per owner (ADR-24), and this index makes sure
+            // two of an owner's invoices never share one (ADR-50)
+            invoice.Property<Guid>("OwnerId");
+            invoice.HasOne<Owner>().WithMany().HasForeignKey("OwnerId").OnDelete(DeleteBehavior.Restrict);
+            invoice.HasIndex("OwnerId", nameof(Invoice.Number)).IsUnique().HasFilter("number IS NOT NULL");
             invoice.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.InvoiceId).OnDelete(DeleteBehavior.Cascade);
             invoice.OwnsMany(item => item.Payments, payment =>
             {
@@ -268,5 +288,15 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             item.HasIndex(charge => charge.ChargeTypeId);
             item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!);
         });
+    }
+
+    // a new invoice is made by its room (room.CreateInvoice), which the command has loaded with its area
+    private void FillInvoiceOwners()
+    {
+        foreach (EntityEntry<Invoice> entry in ChangeTracker.Entries<Invoice>().Where(entry => entry.State == EntityState.Added))
+        {
+            Room room = Rooms.Local.First(room => room.Id == entry.Entity.RoomId);
+            entry.Property("OwnerId").CurrentValue = room.Area.OwnerId;
+        }
     }
 }

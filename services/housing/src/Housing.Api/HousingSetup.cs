@@ -37,6 +37,7 @@ public static class HousingSetup
         services.AddScoped<IInvoiceRepository, PostgresInvoiceRepository>();
         services.AddScoped<IAuditLog, PostgresAuditLog>();
         services.AddScoped<IUnitOfWork, PostgresUnitOfWork>();
+        services.AddScoped<OwnerLock>();
 
         services.AddScoped<RoomService>();
         services.AddScoped<PersonService>();

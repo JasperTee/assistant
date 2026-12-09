@@ -42,6 +42,19 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.IsType<DbUpdateException>(conflict.InnerException);
     }
 
+    [Fact]
+    public async Task Save_TwoInvoicesOfAnOwnerWithOneNumber_IsAConflict()
+    {
+        Saved saved = await SaveAMonthAsync();
+        await using HousingDbContext db = postgres.NewDb();
+        Invoice december = await db.Invoices.SingleAsync(invoice => invoice.Id == saved.DraftId);
+
+        // November's invoice already has this number: counting it twice must never reach the database
+        december.Issue("2026-11-001", new DateOnly(2026, 12, 5));
+
+        await Assert.ThrowsAsync<SaveConflictException>(() => new PostgresUnitOfWork(db).SaveAsync(CancellationToken.None));
+    }
+
     private sealed record Saved(Guid OwnerId, Guid AreaId, Guid RoomId, Guid TenantId, Guid LeaseId, Guid MeterId, Guid DraftId, decimal DraftTotal);
 
     // a room let on 20/11 with its own electricity meter: an issued and part-paid move-in invoice, then a December draft with an owner's item on it

@@ -703,3 +703,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Invoice images belong to the bot alone:** once an invoice is issued, the bot draws it as a PNG from the invoice's data (lines, readings, totals, due day) in the owner's language and stores it. The service does not know the image: not when it was drawn, how often, or which one is current. Drafts may be shown as images in chat; they are not stored.
   - **An invoice image carries no personal data:** the area's name, the room's code, the period, the invoice number, the lines, readings, total and due day, never a person's name or phone. So it may be sent over Telegram, and it is stored unencrypted.
 - **Not yet:** how the bot names its invoice images and deletes them when the purge removes their invoice, decided with the bot's design.
+
+## ADR-50 — One call at a time for each owner
+
+- **Context:** each call loads what it needs, checks the rules, then saves. Two calls of one owner at the same moment both checked before either saved: two payments of the whole balance both passed the "never past the balance" rule (306), and two issues counted the same invoice number (ADR-24), which nothing in the database refused.
+- **Chosen:**
+  - **The calls of one owner wait for each other:** every call with an `owner-id` header runs in one transaction that first takes a PostgreSQL lock for that owner (`pg_advisory_xact_lock`), held until it commits or is undone (`OwnerLock`, run by the API's `OwnerLockInterceptor`). The next call loads only once the previous one is saved, so it checks the rules against it. Other owners never wait; `AddOwner` has no owner and takes no lock.
+  - **The database refuses a number twice:** invoices keep their owner (`invoices.owner_id`, filled from the room's area when an invoice is first saved), and a unique index on owner and number refuses a second invoice with an owner's number. If it ever fires, the call is undone and answers ABORTED, to try again (ADR-46).
+  - The lock sits in the API, which wires the rings; the use cases and their rules do not change.
+- **Tried:** five payments of the whole balance at once: one is taken, four get 306; issuing two rooms at once gives 001 and 002. Without the lock, two payments passed and the second issue was refused by the index.
