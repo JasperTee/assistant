@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using Grpc.Net.Client;
+using Housing.Infrastructure.Database;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
 namespace Housing.Api.Tests;
@@ -21,6 +24,9 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             builder.UseSetting($"ConnectionStrings:{HousingSetup.ConnectionName}", _container.GetConnectionString());
             builder.UseSetting(HousingSetup.FieldKeySetting, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            // an EF Core warning fails the test
+            builder.ConfigureServices(services => services.ConfigureDbContext<HousingDbContext>(
+                options => options.ConfigureWarnings(warnings => warnings.Default(WarningBehavior.Throw))));
         });
         Channel = GrpcChannel.ForAddress(_factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = _factory.Server.CreateHandler() });
     }
