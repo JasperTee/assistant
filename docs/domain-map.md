@@ -182,6 +182,7 @@ erDiagram
     meters ||--o{ meter_readings : meter_id
     rooms ||--o{ people : "residents (room_id)"
     rooms ||--o{ invoices : room_id
+    people ||--o{ invoices : "owner_id (unique with number)"
     invoices ||--o{ payments : invoice_id
     invoices ||--o{ charges : invoice_id
     rooms ||--o{ charges : "tab (room_id)"

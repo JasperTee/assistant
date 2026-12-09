@@ -4,7 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHousing(builder.Configuration);
-builder.Services.AddGrpc(options => options.Interceptors.Add<ErrorInterceptor>());
+// errors outermost, so a call undone by the owner lock's transaction still answers with its rule
+builder.Services.AddGrpc(options =>
+{
+    options.Interceptors.Add<ErrorInterceptor>();
+    options.Interceptors.Add<OwnerLockInterceptor>();
+});
 builder.Services.AddGrpcHealthChecks().AddDbContextCheck<HousingDbContext>();
 
 WebApplication app = builder.Build();
@@ -14,6 +19,7 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<HousingDbContext>().Database.MigrateAsync();
 }
+
 
 // workflows first: the app lists them first in its LLM's tools (ADR-42)
 app.MapGrpcService<BillingRpc>();

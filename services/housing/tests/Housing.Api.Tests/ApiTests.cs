@@ -114,6 +114,68 @@ public class ApiTests(ApiFixture api)
         Assert.Contains("read_on", refused.Status.Detail, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Pay_TheWholeBalanceSeveralTimesAtOnce_TakesOnlyOne()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        Invoice issued = await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+
+        // each call checks the balance before it pays; without one call at a time per owner, several would pass
+        Task<Payment>[] payments = Enumerable.Range(0, 5)
+            .Select(_ => _invoices.PayAsync(new PayRequest { Number = issued.Number, Amount = issued.Total, PaidOn = "2026-11-21" }, owner).ResponseAsync)
+            .ToArray();
+        List<string> outcomes = [];
+        foreach (Task<Payment> payment in payments)
+        {
+            try
+            {
+                await payment;
+                outcomes.Add("paid");
+            }
+            catch (RpcException refused)
+            {
+                outcomes.Add(refused.GetRpcStatus()!.GetDetail<ErrorInfo>()!.Reason);
+            }
+        }
+
+        // 306: more than the balance
+        Assert.Equal(["306", "306", "306", "306", "paid"], outcomes.Order());
+        RoomOverview room = await _queries.GetRoomAsync(new GetRoomRequest { Room = "AT1_P1" }, owner);
+        Assert.Equal("0", Assert.Single(room.Room.Invoices).Balance);
+    }
+
+    [Fact]
+    public async Task IssueInvoice_ForTwoRoomsAtOnce_GivesEachItsOwnNumber()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await _rooms.AddRoomAsync(new AddRoomRequest { Area = "AT1", Code = "P2", Name = "Room 2" }, owner);
+        await _invoices.AddMeterAsync(new AddMeterRequest { Room = "AT1_P2", ChargeType = "ELEC", InstalledOn = "2026-11-01", StartValue = 500 }, owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        await TakeInAsync(owner, "AT1_P2", "L-002", "C", "500");
+
+        // both count the numbers already given in November before either saves
+        string[] rooms = ["AT1_P1", "AT1_P2"];
+        Invoice[] issued = await Task.WhenAll(rooms.Select(room =>
+            _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = room, Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner).ResponseAsync));
+
+        Assert.Equal(["2026-11-001", "2026-11-002"], issued.Select(invoice => invoice.Number).Order());
+    }
+
+    private async Task TakeInAsync(Metadata owner, string room, string leaseNumber, string tenant, string reading = "1000") =>
+        await _tenancy.TakeInTenantAsync(
+            new TakeInTenantRequest
+            {
+                Room = room,
+                MovedInOn = "2026-11-20",
+                Newcomers = { new Newcomer { LastName = "Tenant", FirstName = tenant, Phone = "0900000002" } },
+                Lease = Lease(leaseNumber),
+                Lines = { new BillLine { ChargeType = "ELEC", Value = reading } },
+            },
+            owner);
+
     private static NewLease Lease(string number)
     {
         LeaseParty landlord = new LeaseParty { LastName = "Owner", FirstName = "A", IdentityNumber = "001", Phone = "0900000001", Address = "1 Main Street" };

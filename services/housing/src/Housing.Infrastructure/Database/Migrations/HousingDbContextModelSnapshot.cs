@@ -207,6 +207,10 @@ namespace Housing.Infrastructure.Database.Migrations
                         .HasColumnType("text")
                         .HasColumnName("number");
 
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<Guid>("RoomId")
                         .HasColumnType("uuid")
                         .HasColumnName("room_id");
@@ -233,6 +237,11 @@ namespace Housing.Infrastructure.Database.Migrations
 
                     b.HasIndex("RoomId")
                         .HasDatabaseName("ix_invoices_room_id");
+
+                    b.HasIndex("OwnerId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invoices_owner_id_number")
+                        .HasFilter("number IS NOT NULL");
 
                     b.ToTable("invoices", (string)null);
                 });
@@ -765,6 +774,13 @@ namespace Housing.Infrastructure.Database.Migrations
 
             modelBuilder.Entity("Housing.Domain.Billing.Entities.Invoice", b =>
                 {
+                    b.HasOne("Housing.Domain.People.Entities.Owner", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_invoices_people_owner_id");
+
                     b.HasOne("Housing.Domain.Rooms.Entities.Room", null)
                         .WithMany("Invoices")
                         .HasForeignKey("RoomId")
