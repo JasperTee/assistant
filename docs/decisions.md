@@ -712,3 +712,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The database refuses a number twice:** invoices keep their owner (`invoices.owner_id`, filled from the room's area when an invoice is first saved), and a unique index on owner and number refuses a second invoice with an owner's number. If it ever fires, the call is undone and answers ABORTED, to try again (ADR-46).
   - The lock sits in the API, which wires the rings; the use cases and their rules do not change.
 - **Tried:** five payments of the whole balance at once: one is taken, four get 306; issuing two rooms at once gives 001 and 002. Without the lock, two payments passed and the second issue was refused by the index.
+
+## ADR-51 — Changing the field key
+
+- **Context:** personal fields are encrypted with one field key (ADR-23), and it could not be changed: a key that leaked would stay in use.
+- **Chosen:**
+  - **One command changes it, all at once:** with the service stopped, `rotate-field-key` reads every encrypted value with the key in use and writes it again with `Housing:NewFieldKey`, in one transaction: it all changes or nothing does. A wrong old key, or a key already changed, changes nothing. The columns are found from the model (every text or date stored as bytes through the cipher), so a new encrypted field is included without a change. The database always holds one key; values carry no key number.
+  - **Steps** in `docs/operations.md`: make the new key, keep it in the password manager, run the command, put the new key in place of the old one, start the service, take a backup.
+  - **The old key is kept 30 days more** in the password manager, because the backups taken before the change are encrypted with it; it is deleted once the last of them is gone (ADR-48).
+- **Tried:** a key changed and changed back: afterwards no stored value opened with the old key, then every field read as before; a wrong old key left every value as it was.
+

@@ -136,6 +136,32 @@ drop it. The example restores the dump of 4 December 2026.
 
 The restored data opens only with the field key it was written with.
 
+## Change the field key
+
+Change `HOUSING_FIELD_KEY` when it may have leaked (ADR-51). Every encrypted field is written again with the new key in one go;
+if anything fails, nothing changes.
+
+1. Make the new key with `openssl rand -base64 32` and keep it in the password manager next to the old one. Keep the old one 30
+   more days, until the last backup taken with it is deleted: write that day beside it.
+2. Put the new key in `.env` as `HOUSING_NEW_FIELD_KEY`.
+3. Stop the service and change the key:
+
+   ```bash
+   docker compose stop housing
+   docker compose run --rm housing rotate-field-key
+   ```
+
+   It prints how many values it encrypted again. An error leaves every value as it was, still under the old key.
+4. In `.env`, put the new key in `HOUSING_FIELD_KEY` and empty `HOUSING_NEW_FIELD_KEY`, then start again and take a fresh backup:
+
+   ```bash
+   docker compose up -d housing
+   docker compose exec backup backup.sh now
+   ```
+
+A backup from before the change opens only with the old key: to restore one, start the restored database with that key, then
+change it again.
+
 ## Look at the data
 
 PostgreSQL publishes no port. Open a session on the server instead; personal fields are encrypted, so SQL shows them as bytes:

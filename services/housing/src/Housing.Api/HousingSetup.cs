@@ -15,6 +15,12 @@ public static class HousingSetup
     /// <summary>The field key's setting: 32 random bytes in base64, "Housing:FieldKey" or "Housing__FieldKey" (ADR-20).</summary>
     public const string FieldKeySetting = "Housing:FieldKey";
 
+    /// <summary>The new field key, set only to run "rotate-field-key": "Housing:NewFieldKey" or "Housing__NewFieldKey" (ADR-51).</summary>
+    public const string NewFieldKeySetting = "Housing:NewFieldKey";
+
+    /// <summary>The command that changes the field key, with the service stopped (docs/operations.md).</summary>
+    public const string RotateFieldKey = "rotate-field-key";
+
     /// <summary>Add the database, the repositories, the small tasks and the workflows.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">Where the connection string and the field key come from; never the repository.</param>

@@ -30,6 +30,8 @@ services:
     environment:
       ConnectionStrings__Housing: Host=postgres;Database=housing;Username=housing;Password=${HOUSING_DB_PASSWORD}
       Housing__FieldKey: ${HOUSING_FIELD_KEY:?set HOUSING_FIELD_KEY in .env}
+      # only while changing the key (docs/operations.md)
+      Housing__NewFieldKey: ${HOUSING_NEW_FIELD_KEY:-}
       TZ: ${TZ:-UTC}
     depends_on:
       postgres:
