@@ -286,7 +286,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
             item.ToTable("charges");
             // no foreign key to charge_types: an issued or cancelled charge keeps its type's id and name after the type is removed (ADR-39)
             item.HasIndex(charge => charge.ChargeTypeId);
-            item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!);
+            item.Property(charge => charge.MeterSegments).HasConversion(StoredValues.MeterSegments!, StoredValues.MeterSegmentsComparer!);
         });
     }
 

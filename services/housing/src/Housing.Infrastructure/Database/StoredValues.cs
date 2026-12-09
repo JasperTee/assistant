@@ -12,6 +12,12 @@ internal static class StoredValues
     public static readonly ValueConverter<IReadOnlyList<MeterSegment>, byte[]> MeterSegments =
         new ValueConverter<IReadOnlyList<MeterSegment>, byte[]>(segments => ToBytes(segments), data => ToMeterSegments(data));
 
+    /// <summary>Meter segments are never changed in place, but EF Core compares their contents so a new list with the same segments is no change.</summary>
+    public static readonly ValueComparer<IReadOnlyList<MeterSegment>> MeterSegmentsComparer = new ValueComparer<IReadOnlyList<MeterSegment>>(
+        (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+        segments => segments.Aggregate(0, (hash, segment) => HashCode.Combine(hash, segment)),
+        segments => segments.ToList());
+
     /// <summary>An amount per charge type: a room's own prices.</summary>
     public static readonly ValueConverter<Dictionary<Guid, decimal>, byte[]> AmountsByType =
         new ValueConverter<Dictionary<Guid, decimal>, byte[]>(amounts => ToBytes(amounts), data => ToAmounts(data));
