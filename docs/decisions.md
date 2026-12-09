@@ -304,6 +304,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 > Partly superseded by ADR-26: invoices no longer read the rent or the dates from the lease; the lease has no real move-in day and no first-invoice setting. The deposit given back is a charge, not part of the lease (ADR-30).
 
+> Files: the Housing bot stores them, encrypted, and makes their copies; the service keeps only each file's record and copies (ADR-49).
+
 - **Context:** the owner wants every paper (ID card, lease, residence registration) as an electronic copy with every field on the paper, not only an id and a photo. Papers describe a person and also link objects together: a lease links the owner, the tenant and the room. A paper belongs to people, and the lease and the contract are the same thing, so they are one class.
 - **Chosen:**
 
@@ -691,3 +693,13 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Tried:** the stack built and ran on the laptop with throwaway secrets: the migration applied as the `housing` login, a dump held every table, the copy went through a crypt remote and an old copy was deleted; a failed dump and a failed copy left the day unmarked and a retry only copied; a second run waited on the lock; a dump cut in half was dumped again rather than reused; a failed clean-up or mark failed the run; a damaged earlier dump failed one run and not the next; a restore into a new database kept the access of the one in use (another login could open neither), was swapped in, and the service came back.
 - **Not yet:** a failed backup only shows in `docker compose logs backup`; the bot app will tell the owner. The image has no gRPC health probe; the bot app checks the service.
 
+## ADR-49 — The bot keeps the files, the service keeps the data
+
+- **Context:** the owner wants every issued invoice kept as a PNG image. ADR-20 had the housing service encrypt and store each document file itself; that part was never built. The owner decided the housing service keeps data only, and the Housing bot, which makes or receives every file, stores it.
+- **Chosen:**
+  - **The service never handles a file's bytes:** it receives, writes and reads no file, only data.
+  - **The Housing bot stores every file:** the scans the owner sends (ID card, residence registration, lease PDF) and the invoice images it draws, on the server, with their backup and cloud copies.
+  - **Document files keep their record in the service:** the bot encrypts each scan, names it after its id (ADR-25), stores it, then records it with `document.AddFile` (type, size, SHA-256) and each copy with `AddLocation`, as before. The purge still returns every copy of each deleted file, and the bot deletes them (ADR-43).
+  - **Invoice images belong to the bot alone:** once an invoice is issued, the bot draws it as a PNG from the invoice's data (lines, readings, totals, due day) in the owner's language and stores it. The service does not know the image: not when it was drawn, how often, or which one is current. Drafts may be shown as images in chat; they are not stored.
+  - **An invoice image carries no personal data:** the area's name, the room's code, the period, the invoice number, the lines, readings, total and due day, never a person's name or phone. So it may be sent over Telegram, and it is stored unencrypted.
+- **Not yet:** how the bot names its invoice images and deletes them when the purge removes their invoice, decided with the bot's design.
