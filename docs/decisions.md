@@ -675,6 +675,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **One load per room:** a workflow loads a room once (`LoadForInvoiceAsync`), checks it, applies the lines, then calls `room.CreateInvoice` on what is in memory. The small task `CreateInvoice` does the same in one place. The workflows no longer take `InvoiceService`; numbering an invoice stays the shared static step `InvoiceService.Issue`.
   - **The database filters unpaid invoices:** `IInvoiceRepository.ListUnpaidAsync(owner, area?, overdueOn?)` returns only issued invoices whose items and payments do not add up, due before the day when one is given; the paid ones never leave PostgreSQL.
   - **Only the codes an answer needs:** `IRoomRepository.CodesAsync(owner, roomIds)` returns the codes of the rooms the answer names (the unpaid invoices', the leases', the tenants' homes, the issued drafts'), still only the owner's.
+  - **One query per collection (2026-12-09):** a load that includes several collections runs as split queries (`QuerySplittingBehavior.SplitQuery`), so a room's rows do not multiply (meters x readings x charge types x residents). A gRPC call runs in its owner's transaction with the owner lock (ADR-50), so the queries of one load see the same rows. Every EF Core warning fails the database and API tests.
 - **Not measured:** this follows the data paths, not a benchmark; nothing was slow yet.
 
 ## ADR-48 — Docker on the home server

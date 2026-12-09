@@ -17,6 +17,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         DbContextOptionsBuilder<HousingDbContext> builder = new DbContextOptionsBuilder<HousingDbContext>();
         HousingDbContext.Configure(builder, _container.GetConnectionString());
+        builder.ConfigureWarnings(warnings => warnings.Default(WarningBehavior.Throw)); // an EF Core warning fails the test
         return new HousingDbContext(builder.Options, Cipher);
     }
 
