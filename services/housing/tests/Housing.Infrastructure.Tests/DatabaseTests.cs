@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Housing.Infrastructure.Tests;
@@ -19,6 +20,21 @@ public class DatabaseTests(PostgresFixture postgres)
     {
         using HousingDbContext db = postgres.NewDb();
         Assert.False(db.Database.HasPendingModelChanges(), "The model changed: add a migration with \"dotnet ef migrations add\".");
+    }
+
+    [Fact]
+    public void Model_BuildsWithoutWarnings()
+    {
+        List<string> warnings = new List<string>();
+        DbContextOptionsBuilder<HousingDbContext> builder = new DbContextOptionsBuilder<HousingDbContext>();
+        HousingDbContext.Configure(builder, "Host=unused");
+        // a fresh model, not the one the fixture already built and cached
+        builder.EnableServiceProviderCaching(false).LogTo(warnings.Add, LogLevel.Warning);
+        using HousingDbContext db = new HousingDbContext(builder.Options, PostgresFixture.Cipher);
+
+        _ = db.Model;
+
+        Assert.Empty(warnings);
     }
 
     [Fact]
