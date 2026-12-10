@@ -103,7 +103,8 @@ classDiagram
     }
     class Tenant {
         RoomId? : where they live now
-        MoveIn(room) MoveOut(room)
+        MoveIn(room)
+        MoveOut(room) : the last one leaves nothing owed
         Remove() : lives nowhere, no lease in force
     }
     class Document {
@@ -317,7 +318,7 @@ sequenceDiagram
     participant Files as File copies
 
     App->>Retention: PurgeAsync(owner, today)
-    Note right of Retention: deletes what was finished before today minus two years:<br/>paid or voided invoices, waived charges, old readings (newest kept),<br/>ended leases, tenants gone, removed rooms and areas, audit lines;<br/>never what is still owed (ADR-43)
+    Note right of Retention: deletes what was finished before today minus two years:<br/>paid or voided invoices, waived charges, old readings (newest kept),<br/>ended leases, tenants gone, removed rooms and areas, audit lines;<br/>never what is still owed, each invoice on its own (ADR-43, ADR-53)
     Retention-->>App: counts + the path of every copy of each deleted file
     App->>Files: delete every copy (server, backup, cloud)
 ```

@@ -56,6 +56,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [50](#adr-50--one-call-at-a-time-for-each-owner) | One call at a time for each owner | 2026-12-09 |
 | [51](#adr-51--changing-the-field-key) | Changing the field key | 2026-12-09 |
 | [52](#adr-52--housing-records-the-issued-invoice-image-location) | Housing records the issued invoice image location | 2026-12-10 |
+| [53](#adr-53--leaving-a-room) | Leaving a room | 2026-12-10 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -625,6 +626,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-43 — Data is kept two years at most
 
+> A removed room's invoices are checked one by one, and its leftover drafts go with it: a draft is not owed yet (ADR-53).
+
 - **Context:** a removed room or area stayed in the database forever with its invoices, and so did every paid invoice, reading, ended lease and audit line. The owner does not want data, personal data above all, kept without end, in the database or in its copies.
 - **Chosen:**
   - **Two years, everywhere:** `RetentionWorkflow.PurgeAsync(owner, today)` deletes, in one save, what was finished before the day two years earlier: invoices paid in full or voided whose period ended before it (items and payments with them); charges cancelled on a tab and added before it; meter readings older than it, keeping the newest of them as where the next usage starts, and meters retired before it; leases that ended before it; tenants who live nowhere and whose every lease ended before it, with their papers; rooms removed before it with nothing owed and nothing on their tab, with their invoices; areas removed before it once all their rooms go; audit lines older than it.
@@ -636,6 +639,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Backups:** the database is backed up daily and each backup is kept 30 days, so purged data is gone from every backup within a month and nothing lives longer than two years and a month.
 
 ## ADR-44 — Taking tenants in and seeing them out
+
+> One person moves in or out with a small task only while the room has a lease in force, and not a tenant on that lease while others stay (ADR-53).
 
 - **Context:** after the billing workflows (ADR-42), the owner asked which other workflows are worth having. A workflow pays off where a job has many steps in a fixed order and a missed step costs money. Moving in (about ten small calls) and moving out (about seven) are such jobs; renewing a lease (end it, sign a new one), changing who lives in a room (one move) and setting up an area (once) are not.
 - **Chosen:**
@@ -739,3 +744,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen:** the app draws the issued invoice from Housing's data and saves the PNG in a folder. Once the file is written, it sends the filename and the path to Housing, which stores both on that invoice. The app still stores the image itself; the service never handles its bytes.
 - **Cost:** one more call after the file is written, so a file can exist whose location was never recorded; the app must be able to send it again.
 - **Not yet:** the call itself, the form of the path, and returning the image's path when the purge removes its invoice, decided with the bot's design.
+
+## ADR-53 — Leaving a room
+
+- **Context:** the `MoveOut` workflow refused a room with an unpaid invoice (408), but the small task that moves one person out checked nothing: the last one could leave an unpaid room, and the tenant who signed the lease could leave the others behind. A person could also be put in a room with no lease, which can never be given back. And the purge added up a removed room's balances: an invoice the tenant still owed and one the owner still owed back came to 0, and both were deleted.
+- **Chosen:**
+  - **Giving a room back is the `MoveOut` workflow** (ADR-44): the room is settled, everyone moves out and the lease ends.
+  - **`MoveTenantIn` and `MoveTenantOut` add and take out one person**, such as someone who shares the room or was put in the wrong one, and only while the room has a lease in force (128).
+  - **A tenant on the lease does not leave the others behind** (129). When others stay, the room is given back, then they sign a new lease and move in again. Who is on the lease is read from the papers the tenant keeps (ADR-20); no field is added.
+  - **The last person leaves only a settled room** (127): every issued invoice is paid, whichever way the money goes, and no charge of the owner waits on the tab or on a draft. The rule sits in the domain, so the workflow follows it too, and a charge added after the final draft is caught. Anyone else leaves whatever the room owes.
+  - **A draft is not owed:** a draft with only worked-out charges (rent, usage) stops nobody, and the purge deletes it with its removed room.
+  - **The purge checks each invoice:** a removed room goes only when every issued invoice is paid and its tab is empty. An invoice can be unpaid again after the move-out when a payment recorded by mistake is removed.

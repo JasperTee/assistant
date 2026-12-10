@@ -253,7 +253,7 @@ public sealed class RoomService(
         await SaveAsync(ownerId, lease.Id, cancellationToken);
     }
 
-    /// <summary>Move one of the owner's tenants into one of the owner's rooms.</summary>
+    /// <summary>Add one of the owner's tenants to a room that has a lease in force, such as someone who shares it (ADR-53).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="tenantId">The tenant.</param>
     /// <param name="roomCode">The room's full code, such as "AT1_P1".</param>
@@ -263,11 +263,16 @@ public sealed class RoomService(
     {
         Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
         Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        await FindLeaseInForceAsync(room, cancellationToken);
         ((Tenant)tenant).MoveIn(room);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
     }
 
-    /// <summary>Move one of the owner's tenants out of the room they live in.</summary>
+    /// <summary>
+    /// Take one of the owner's tenants out of the room they live in, which has a lease in force (ADR-53). A tenant on that lease cannot
+    /// leave while others still live there (129), and the last one leaves only a settled room (127). Giving the room back is
+    /// <c>TenancyWorkflow.MoveOutAsync</c>.
+    /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="tenantId">The tenant.</param>
     /// <param name="cancellationToken">Stops the command.</param>
@@ -277,8 +282,22 @@ public sealed class RoomService(
         Person tenant = await people.FindTenantAsync(ownerId, tenantId, cancellationToken) ?? throw new PersonException(PersonException.PersonNotFound);
         Guid roomId = ((Tenant)tenant).RoomId ?? throw new RoomException(RoomException.ResidentNotFound);
         Room room = await rooms.FindAsync(ownerId, roomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        Document lease = await FindLeaseInForceAsync(room, cancellationToken);
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        if (room.Residents.Count > 1 && tenant.Documents.Any(document => document.Id == lease.Id))
+        {
+            throw new RoomException(
+                RoomException.LeaseholderLeavesOthers, $"{tenant.LastName} {tenant.FirstName} is on the lease of {room.Code}, where {room.Residents.Count - 1} other(s) still live.");
+        }
+
         ((Tenant)tenant).MoveOut(room);
         await SaveAsync(ownerId, tenant.Id, cancellationToken);
+    }
+
+    private async Task<Lease> FindLeaseInForceAsync(Room room, CancellationToken cancellationToken)
+    {
+        Document? last = await documents.FindLastLeaseAsync(room.Id, cancellationToken);
+        return last is Lease lease && lease.IsActive ? lease : throw new RoomException(RoomException.RoomHasNoLease);
     }
 
     /// <summary>Put one of the owner's charges on a room's tab: a deposit, the papers, a penalty, a repair, a credit. It goes on the room's next invoice.</summary>

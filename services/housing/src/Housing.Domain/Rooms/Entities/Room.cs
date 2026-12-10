@@ -123,7 +123,16 @@ public sealed class Room
         _residents.Add(tenant);
     }
 
-    internal void RemoveResident(Tenant tenant) => _residents.Remove(tenant);
+    // a room is left with nothing owed either way; a draft's worked-out charges are not owed yet, the owner's charges are (ADR-53)
+    internal void RemoveResident(Tenant tenant)
+    {
+        if (_residents.Count == 1 && (Tab.Count > 0 || _invoices.Exists(invoice => invoice.Status == InvoiceStatus.Issued && !invoice.IsPaid)))
+        {
+            throw new RoomException(RoomException.RoomNotSettled, $"{Code} still has an unpaid invoice or a charge on its tab.");
+        }
+
+        _residents.Remove(tenant);
+    }
 
     // a meter measures the type, or a charge of it waits on the tab or a draft
     internal bool Uses(Guid chargeTypeId) =>

@@ -26,4 +26,7 @@ public sealed class RoomException(HousingError error, string? message = null) : 
     public static readonly HousingError AreaRemoved = new HousingError(123, "A removed area takes no new room or charge type.");
     public static readonly HousingError PriceFromLease = new HousingError(125, "A room's rent and deposit come only from its lease; sign a new lease to change them.");
     public static readonly HousingError InvalidCode = new HousingError(126, "A code has 1 to 10 letters A to Z and digits, such as AT1, P1 or ELEC; a room is written with its area's code, AT1_P1.");
+    public static readonly HousingError RoomNotSettled = new HousingError(127, "The last resident moves out only once every issued invoice of the room is paid and no charge waits on its tab.");
+    public static readonly HousingError RoomHasNoLease = new HousingError(128, "A person is moved into or out of a room only while the room has a lease in force.");
+    public static readonly HousingError LeaseholderLeavesOthers = new HousingError(129, "A tenant on the room's lease cannot leave while others still live there: give the room back, then the ones who stay sign a new lease and move in again.");
 }
