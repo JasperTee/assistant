@@ -32,6 +32,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError ReadingNotRemovable = new HousingError(328, "Only the last reading of a meter in use can be removed, and not its install reading or a reading on an invoice.");
     public static readonly HousingError LeaseTypeFixed = new HousingError(329, "The charge types coded RENT and DEPOSIT take a lease's rent and deposit: their codes never change and they cannot be removed.");
     public static readonly HousingError DraftWaiting = new HousingError(330, "A room has one draft at a time: issue or remove it before the next period's reading or draft.");
+    public static readonly HousingError EarlierMonthVoided = new HousingError(331, "An earlier month's invoice was voided and not made again: make it again before a later month's.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

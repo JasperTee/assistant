@@ -165,7 +165,7 @@ public sealed class TenancyWorkflow(
 
         WorkflowSteps.ThrowIfAny(problems);
         // the room was loaded for the draft check above; the draft is made from what is in memory
-        Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month));
+        Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month, movingOut: true));
         WorkflowSteps.ThrowIfAny(problems);
 
         Audit(ownerId, room.Id);
