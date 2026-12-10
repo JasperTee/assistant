@@ -25,7 +25,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
 | [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document (billing from the lease: superseded by ADR-26) | 2026-11-30 |
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
-| [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card | 2026-11-30 |
+| [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card, and the residence registration the same way | 2026-11-30 |
 | [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
 | [24](#adr-24--use-cases-and-their-ports) | Use cases and their ports | 2026-11-30 |
 | [25](#adr-25--the-database-protects-its-data) | The database protects its data | 2026-11-30 |
@@ -52,6 +52,10 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [46](#adr-46--the-grpc-api) | The gRPC API | 2026-12-03 |
 | [47](#adr-47--load-once-filter-in-the-database) | Load once, filter in the database | 2026-12-03 |
 | [48](#adr-48--docker-on-the-home-server) | Docker on the home server | 2026-12-03 |
+| [49](#adr-49--the-bot-keeps-the-files-the-service-keeps-the-data) | The bot keeps the files, the service keeps the data (invoice images: changed by ADR-52) | 2026-12-09 |
+| [50](#adr-50--one-call-at-a-time-for-each-owner) | One call at a time for each owner | 2026-12-09 |
+| [51](#adr-51--changing-the-field-key) | Changing the field key | 2026-12-09 |
+| [52](#adr-52--housing-records-the-issued-invoice-image-location) | Housing records the issued invoice image location | 2026-12-10 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -399,6 +403,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 > A removed room's meters and their readings are deleted with it, by EF Core, not by the database (ADR-37).
 
+> Invoices now keep their owner, and a unique index refuses an owner's number twice (ADR-50).
+
 - **Context:** a review of the database found that deleting an area deleted its rooms, invoices and payments with it, and that an area or a tenant could point to an owner who does not exist. The Application ring checks these things first, but the database is the last guard against a new command that forgets a check, or a manual fix in SQL.
 - **Chosen:**
   - **No cascade over business data.** An owner, an area, a room, a fee or a lease that other rows depend on cannot be deleted (`RESTRICT` or no action). Only pieces that mean nothing alone go with their parent:
@@ -537,6 +543,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-37 — Removing a room
 
+> Rooms are found by code, and a removed room's code can be taken again (ADR-41). A removed room is deleted for good two years later by the purge (ADR-43).
+
 - **Context:** a room can be pulled down or merged into another, and there was no way to take it out of use. Its invoices, charges and leases still matter, and the database refuses to delete a room that other rows point to (ADR-25).
 - **Chosen:**
   - **A room is removed, not deleted:** `room.Remove(removedOn)` (`RoomService.RemoveRoomAsync`) sets `RemovedOn` (`rooms.removed_on`). Its invoices, charges, payments and leases stay as they are and still show the room.
@@ -557,7 +565,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-39 — Whatever is added can be removed
 
-> RENT and DEPOSIT cannot be removed (ADR-41). Removed rooms and areas are deleted for good two years later by the purge (ADR-43).
+> RENT and DEPOSIT cannot be removed, and a removed area's code can be taken again (ADR-41). Removed rooms and areas are deleted for good two years later by the purge (ADR-43).
 
 - **Context:** most things could be added but not taken away: a document typed wrong, a meter installed on the wrong room, a reading of 1,900 instead of 190, a payment recorded twice, a charge type no longer used. The owner wants every model to have its removal, with rules that block it only when something still depends on it.
 - **Chosen:** one removal per addition, each a use case with one audit line. Rows are deleted, except areas and rooms, which keep their invoices and are only taken out of use.
@@ -696,6 +704,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-49 — The bot keeps the files, the service keeps the data
 
+> The service now records each invoice image's filename and path after the bot saves it (ADR-52).
+
 - **Context:** the owner wants every issued invoice kept as a PNG image. ADR-20 had the housing service encrypt and store each document file itself; that part was never built. The owner decided the housing service keeps data only, and the Housing bot, which makes or receives every file, stores it.
 - **Chosen:**
   - **The service never handles a file's bytes:** it receives, writes and reads no file, only data.
@@ -723,3 +733,9 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The old key is kept 30 days more** in the password manager, because the backups taken before the change are encrypted with it; it is deleted once the last of them is gone (ADR-48).
 - **Tried:** a key changed and changed back: afterwards no stored value opened with the old key, then every field read as before; a wrong old key left every value as it was.
 
+## ADR-52 — Housing records the issued invoice image location
+
+- **Context:** the bot draws and stores the PNG of each issued invoice, and the service knew nothing of it (ADR-49). The owner wants Housing to keep where the saved image is, next to its invoice.
+- **Chosen:** the app draws the issued invoice from Housing's data and saves the PNG in a folder. Once the file is written, it sends the filename and the path to Housing, which stores both on that invoice. The app still stores the image itself; the service never handles its bytes.
+- **Cost:** one more call after the file is written, so a file can exist whose location was never recorded; the app must be able to send it again.
+- **Not yet:** the call itself, the form of the path, and returning the image's path when the purge removes its invoice, decided with the bot's design.
