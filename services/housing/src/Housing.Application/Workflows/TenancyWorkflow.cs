@@ -155,14 +155,13 @@ public sealed class TenancyWorkflow(
         }
 
         WorkflowSteps.ApplyAll(problems, where, room, lines, lastDay);
-        Guid depositTypeId = room.Area.TypeOf(Area.DepositCode).Id;
-        bool givenBack = room.Tab.Any(item => item.ChargeTypeId == depositTypeId && item.Amount < 0);
         decimal deposit = ((Lease)lease!).Deposit;
-        if (deposit > 0 && !givenBack)
+        if (deposit > 0 && DepositGivenBack(room, (Lease)lease, room.Tab) == 0)
         {
             WorkflowSteps.Try(problems, $"{where} DEPOSIT", () => RoomService.AddCharge(room, Area.DepositCode, -deposit, lastDay, note: null));
         }
 
+        CheckDeposit(problems, where, room, (Lease)lease, room.Tab);
         WorkflowSteps.ThrowIfAny(problems);
         // the room was loaded for the draft check above; the draft is made from what is in memory
         Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month, movingOut: true));
@@ -207,6 +206,10 @@ public sealed class TenancyWorkflow(
             problems.Add(new WorkflowProblem(
                 where, WorkflowException.NoFinalDraft, $"The draft of {where} for {month}/{year} stops before the latest reading; remove it and prepare the move-out."));
         }
+        else
+        {
+            CheckDeposit(problems, where, room, (Lease)lease!, final.Items);
+        }
 
         List<string> owed = room.Invoices
             .Where(invoice => invoice.Status == InvoiceStatus.Issued && invoice.Balance != 0)
@@ -241,6 +244,27 @@ public sealed class TenancyWorkflow(
         Audit(ownerId, room.Id);
         await SaveAsync(cancellationToken);
         return final;
+    }
+
+    // the whole deposit of the lease is given back, once; what the owner keeps is another charge, so the invoice says why (ADR-55)
+    private static void CheckDeposit(List<WorkflowProblem> problems, string where, Room room, Lease lease, IEnumerable<Charge> charges)
+    {
+        decimal givenBack = DepositGivenBack(room, lease, charges);
+        if (givenBack != lease.Deposit)
+        {
+            problems.Add(new WorkflowProblem(
+                where, WorkflowException.DepositNotGivenBack, $"The final invoice of {where} gives back {givenBack} of the deposit of {lease.Deposit}."));
+        }
+    }
+
+    // with these charges and on what was issued since the lease started
+    private static decimal DepositGivenBack(Room room, Lease lease, IEnumerable<Charge> charges)
+    {
+        Guid depositTypeId = room.Area.TypeOf(Area.DepositCode).Id;
+        IEnumerable<Charge> issued = room.Invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued)
+            .SelectMany(invoice => invoice.Items)
+            .Where(item => item.AddedOn >= lease.StartOn);
+        return -charges.Concat(issued).Where(item => item.ChargeTypeId == depositTypeId && item.Amount < 0).Sum(item => item.Amount);
     }
 
     // nobody is left to bill what a meter shows after the final invoice (ADR-54)

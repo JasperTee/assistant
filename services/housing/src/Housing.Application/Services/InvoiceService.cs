@@ -208,7 +208,7 @@ public sealed class InvoiceService(
     /// <param name="roomCode">The room's full code, such as "AT1_P1".</param>
     /// <param name="year">The year the period starts in.</param>
     /// <param name="month">The month the period starts in, 1 to 12.</param>
-    /// <param name="movedInOn">For a move-in invoice, the move-in day inside the period; null otherwise.</param>
+    /// <param name="movedInOn">For a move-in invoice, the move-in day inside the period; null otherwise, or to keep the day of the move-in draft it replaces (ADR-55).</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The draft.</returns>
     public async Task<Invoice> CreateInvoiceAsync(

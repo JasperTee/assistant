@@ -15,6 +15,7 @@ public sealed class WorkflowException : HousingException
     public static readonly HousingError NotPeriodEnd = new HousingError(406, "A tenant moves out only on the last day of a period, the day before the collection day; rent already paid is not given back.");
     public static readonly HousingError NoFinalDraft = new HousingError(407, "Prepare the move-out first: its final draft is what is issued and settled at move-out.");
     public static readonly HousingError RoomOwes = new HousingError(408, "A tenant moves out only once every earlier invoice of the room is paid.");
+    public static readonly HousingError DepositNotGivenBack = new HousingError(409, "The final invoice gives the whole deposit of the lease back, once; what the owner keeps for damage is a charge of its own.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

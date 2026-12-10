@@ -58,6 +58,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [52](#adr-52--housing-records-the-issued-invoice-image-location) | Housing records the issued invoice image location | 2026-12-10 |
 | [53](#adr-53--leaving-a-room) | Leaving a room | 2026-12-10 |
 | [54](#adr-54--a-month-is-closed-once) | A month is closed once | 2026-12-10 |
+| [55](#adr-55--the-final-draft-and-the-move-in-draft) | The final draft and the move-in draft | 2026-12-10 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -484,6 +485,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-30 — The deposit is a charge; payments go both ways
 
+> The move-out workflow checks that the whole deposit of the lease is given back, once (ADR-55).
+
 - **Context:** the deposit was in three places: the amount written on the lease, the deposit charge on the move-in invoice, and `Lease.DepositReturn` with its own rules. Payments could be marked as taken from the deposit. The owner sees the deposit as a charge like any other: written on the lease, billed as a charge, given back as a charge.
 - **Chosen:**
   - **The lease keeps what the paper says,** the rent and the deposit, for the owner to read. `Lease.ReturnDeposit` and `DepositReturn` are gone, with rules 114 and 115.
@@ -643,7 +646,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-44 — Taking tenants in and seeing them out
 
-> One person moves in or out with a small task only while the room has a lease in force, and not a tenant on that lease while others stay (ADR-53).
+> One person moves in or out with a small task only while the room has a lease in force, and not a tenant on that lease while others stay (ADR-53). The final draft gives the whole deposit back on a line of its own (409, ADR-55).
 
 - **Context:** after the billing workflows (ADR-42), the owner asked which other workflows are worth having. A workflow pays off where a job has many steps in a fixed order and a missed step costs money. Moving in (about ten small calls) and moving out (about seven) are such jobs; renewing a lease (end it, sign a new one), changing who lives in a room (one move) and setting up an area (once) are not.
 - **Chosen:**
@@ -750,6 +753,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-53 — Leaving a room
 
+> The last person also stays while a voided month was not made again (ADR-55).
+
 - **Context:** the `MoveOut` workflow refused a room with an unpaid invoice (408), but the small task that moves one person out checked nothing: the last one could leave an unpaid room, and the tenant who signed the lease could leave the others behind. A person could also be put in a room with no lease, which can never be given back. And the purge added up a removed room's balances: an invoice the tenant still owed and one the owner still owed back came to 0, and both were deleted.
 - **Chosen:**
   - **Giving a room back is the `MoveOut` workflow** (ADR-44): the room is settled, everyone moves out and the lease ends.
@@ -761,6 +766,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-54 — A month is closed once
 
+> A move-in draft made again keeps its move-in day (ADR-55).
+
 - **Context:** a draft starts from the last issued reading, so two drafts of one room did not know about each other: with readings 100, 110 and 130, November and December billed 40 units instead of 30, and a move-in draft not issued yet made the tenant pay for the empty room. An invoice voided and made again took the latest reading, or could not be made at all when the next month was already issued: its usage was never billed.
 - **Chosen:**
   - **One draft per room** (330): while a draft waits, the room takes no draft of another period and no new reading, none of its invoices can be voided (the draft was made next to them), and it cannot be removed (nothing could take the draft away later). Issue it or remove it first, so issuing leaves only the official invoice.
@@ -770,3 +777,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The final invoice bills up to the last day:** `PrepareMoveOut` takes the latest reading even when that month's invoice was voided, and `MoveOut` refuses a draft that stops before it (407), because no later invoice would bill the rest to the tenant who leaves.
   - **A wrong reading** is corrected as before (ADR-39): remove it once no invoice uses it, record the right one, and the new invoice uses that. When the next month already starts from it, that invoice is voided first.
 - **Stored:** only `Invoice.MovedInOn` (`invoices.moved_in_on`), empty on an invoice that is not a move-in. The closing reading is read from the voided invoice's own lines (`MeterSegment`).
+
+## ADR-55 — The final draft and the move-in draft
+
+- **Context:** `MoveOut` took any draft of the period, so a draft made with `CreateInvoice` was issued without the deposit on it. `PrepareMoveOut` took a smaller deposit already on the tab without a word, and gave the deposit back a second time when the final invoice had been issued by itself. The last person could leave with the small task while a voided month was not made again, and nothing asked for it any more. A move-in draft made again without its day, such as to take in a charge, became an ordinary invoice: the new tenant paid the whole period and the empty room's usage.
+- **Chosen:**
+  - **The whole deposit is given back, once** (409): the lines that give it back, on the final draft and on what was issued since the lease started, add up to the deposit written on the lease. What the owner keeps is a charge of its own, so the invoice says why: deposit -3,000,000 and door repair +500,000, not deposit -2,500,000. Checked when the move-out is prepared and again when it is done; a lease without a deposit gives none back.
+  - **The last person stays while a voided month was not made again** (331), when they leave with `MoveTenantOut`. `MoveOut` asks only for the months before the final one: an invoice of a later month, made by mistake for a tenant who was leaving, is voided and holds nobody. Someone who shares the room leaves as before.
+  - **A move-in draft made again stays one:** without a day it keeps the day of the draft it replaces. Remove the draft first for an ordinary invoice. An issued move-in invoice that was voided is made again with its day given.
+- **Not stored:** no field is added; the deposit is read from the lease and from the charges.
