@@ -164,6 +164,20 @@ public class ApiTests(ApiFixture api)
         Assert.Equal(["2026-11-001", "2026-11-002"], issued.Select(invoice => invoice.Number).Order());
     }
 
+    [Fact]
+    public async Task GetRoom_WithAVoidedInvoice_ListsOnlyTheOthers()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        Invoice issued = await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+
+        await _invoices.VoidInvoiceAsync(new VoidInvoiceRequest { Number = issued.Number, Reason = "wrong" }, owner);
+        RoomOverview overview = await _queries.GetRoomAsync(new GetRoomRequest { Room = "AT1_P1" }, owner);
+
+        Assert.Empty(overview.Room.Invoices);
+    }
+
     private async Task TakeInAsync(Metadata owner, string room, string leaseNumber, string tenant, string reading = "1000") =>
         await _tenancy.TakeInTenantAsync(
             new TakeInTenantRequest

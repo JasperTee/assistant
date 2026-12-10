@@ -57,6 +57,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [51](#adr-51--changing-the-field-key) | Changing the field key | 2026-12-09 |
 | [52](#adr-52--housing-records-the-issued-invoice-image-location) | Housing records the issued invoice image location | 2026-12-10 |
 | [53](#adr-53--leaving-a-room) | Leaving a room | 2026-12-10 |
+| [54](#adr-54--a-month-is-closed-once) | A month is closed once | 2026-12-10 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -422,6 +423,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 > Signing a lease now sets the room's rent and deposit (ADR-36); invoices still read them from the room.
 
+> A room has one draft at a time, and an invoice made again after a void keeps its closing reading (ADR-54).
+
 - **Context:** the owner bills the way rooms are let in practice. A tenant pays the deposit, the papers and the rent up to the next collection day when moving in. Bills (electricity, water) are paid at the next collection day, because a new tenant has used nothing yet. A lease is the paper, not the source of the price.
 - **Chosen:**
   - **Periods:** a billing period runs from the area's collection day to the day before it next month (5/12 to 4/1). An invoice is for one room and one period (`room.CreateInvoice(year, month, movedInOn?)`). It holds:
@@ -755,3 +758,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The last person leaves only a settled room** (127): every issued invoice is paid, whichever way the money goes, and no charge of the owner waits on the tab or on a draft. The rule sits in the domain, so the workflow follows it too, and a charge added after the final draft is caught. Anyone else leaves whatever the room owes.
   - **A draft is not owed:** a draft with only worked-out charges (rent, usage) stops nobody, and the purge deletes it with its removed room.
   - **The purge checks each invoice:** a removed room goes only when every issued invoice is paid and its tab is empty. An invoice can be unpaid again after the move-out when a payment recorded by mistake is removed.
+
+## ADR-54 — A month is closed once
+
+- **Context:** a draft starts from the last issued reading, so two drafts of one room did not know about each other: with readings 100, 110 and 130, November and December billed 40 units instead of 30, and a move-in draft not issued yet made the tenant pay for the empty room. An invoice voided and made again took the latest reading, or could not be made at all when the next month was already issued: its usage was never billed.
+- **Chosen:**
+  - **One draft per room** (330): while a draft waits, the room takes no draft of another period and no new reading. Issue it or remove it first, so issuing leaves only the official invoice.
+  - **The closing reading of a month does not move:** what the meter shows later is the next month's. An invoice made again after a void stops at the reading the voided one stopped at, even when later months are issued, and those do not change.
+  - **A wrong reading** is corrected as before (ADR-39): remove it once no invoice uses it, record the right one, and the new invoice uses that. When the next month already starts from it, that invoice is voided first.
+- **Not stored:** the closing reading is read from the voided invoice's own lines (`MeterSegment`); no field is added.

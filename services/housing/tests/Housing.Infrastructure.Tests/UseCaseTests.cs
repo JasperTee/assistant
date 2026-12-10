@@ -713,4 +713,127 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.True((await check.Documents.OfType<Lease>().SingleAsync(lease => lease.Id == again.Lease.Id)).IsActive);
         Assert.False((await check.Documents.OfType<Lease>().SingleAsync(lease => lease.Id == m.LeaseId)).IsActive);
     }
+
+    // the months below: the meter reads 100 when installed, 110 on 20/11 and 130 on 5/12, so November uses 10 and December 20
+    private static int Used(Invoice invoice) =>
+        invoice.Items.SelectMany(item => item.MeterSegments ?? []).Sum(segment => segment.Usage);
+
+    private async Task<Invoice> MakeAsync(Month m, int month, DateOnly? movedInOn = null) =>
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, month, movedInOn, None));
+
+    private async Task<Invoice> MakeAndIssueAsync(Month m, int month, DateOnly? movedInOn = null)
+    {
+        await MakeAsync(m, month, movedInOn);
+        return await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, month, new DateOnly(2026, 12, 5), None));
+    }
+
+    private async Task ReadAsync(Month m, int value) =>
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2026, 12, 5), value, None));
+
+    private async Task VoidAsync(Month m, Invoice invoice) =>
+        await RunAsync(u => u.Invoices.VoidInvoiceAsync(m.OwnerId, invoice.Number!, "wrong", None));
+
+    [Fact]
+    public async Task CreateInvoice_DraftOfAnotherPeriodWaits_RefusedUntilIssued()
+    {
+        Month m = await SetUpAsync();
+        await MakeAsync(m, 11);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => MakeAsync(m, 12));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => ReadAsync(m, 130));
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        await ReadAsync(m, 130);
+        Invoice december = await MakeAndIssueAsync(m, 12);
+
+        Assert.Equal((10, 20), (Used(november), Used(december)));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Equal(2, await check.Invoices.CountAsync(invoice => invoice.RoomId == m.RoomId));
+        Assert.False(await check.Invoices.AnyAsync(invoice => invoice.RoomId == m.RoomId && invoice.Status == InvoiceStatus.Draft));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_MoveInDraftIssuedFirst_NextPeriodStartsAtTheMoveInReading()
+    {
+        Month m = await SetUpAsync();
+        await MakeAsync(m, 11, MoveInDay);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => MakeAsync(m, 12));
+        Invoice moveIn = await MakeAndIssueAsync(m, 11, MoveInDay);
+        await ReadAsync(m, 130);
+
+        Assert.Equal((0, 20), (Used(moveIn), Used(await MakeAsync(m, 12))));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_VoidedMonthMadeAgain_KeepsItsClosingReading()
+    {
+        Month m = await SetUpAsync();
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        await ReadAsync(m, 130);
+        Invoice december = await MakeAndIssueAsync(m, 12);
+
+        await VoidAsync(m, november);
+        Invoice again = await MakeAndIssueAsync(m, 11);
+
+        Assert.Equal((10, 20), (Used(again), Used(december)));
+        // the month is billed again, so the next reading belongs to the next invoice, whatever its period
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2027, 1, 4), 190, None));
+        Assert.Equal(60, Used(await MakeAsync(m, 12)));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_VoidedMonthWithALaterDraft_MadeAgainInOrder()
+    {
+        Month m = await SetUpAsync();
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        await ReadAsync(m, 130);
+        await MakeAsync(m, 12);
+        await VoidAsync(m, november);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => MakeAsync(m, 11));
+        await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, Room1, 2026, 12, None));
+        Invoice again = await MakeAndIssueAsync(m, 11);
+        Invoice december = await MakeAndIssueAsync(m, 12);
+
+        Assert.Equal((10, 20), (Used(again), Used(december)));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_VoidedMonthWithItsReadingCorrected_UsesTheNewReading()
+    {
+        Month m = await SetUpAsync();
+        await VoidAsync(m, await MakeAndIssueAsync(m, 11));
+        await RunAsync(u => u.Invoices.RemoveLastReadingAsync(m.OwnerId, Room1, "ELEC", None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", MoveInDay, 115, None));
+
+        Assert.Equal(15, Used(await MakeAsync(m, 11)));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_SamePeriodTwiceThenTheFirstVoided_EachKeepsItsUsage()
+    {
+        Month m = await SetUpAsync();
+        Invoice regular = await MakeAndIssueAsync(m, 11);
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2026, 12, 4), 190, None));
+        Invoice final = await MakeAndIssueAsync(m, 11);
+
+        await VoidAsync(m, regular);
+
+        Assert.Equal((80, 10), (Used(final), Used(await MakeAsync(m, 11))));
+    }
+
+    [Fact]
+    public async Task BillArea_DraftOfAnotherPeriodWaits_ListedAndNothingSaved()
+    {
+        Month m = await SetUpAsync();
+        await MakeAsync(m, 11);
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P1"] = [new BillLine("ELEC", 130)] };
+
+        WorkflowException refused = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, new DateOnly(2026, 12, 5), lines, None)));
+
+        Assert.Equal([InvoiceException.DraftWaiting], refused.Problems.Select(problem => problem.Error));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Equal(110, (await check.Meters.SingleAsync(meter => meter.Id == m.MeterId)).Readings[^1].Value);
+    }
 }

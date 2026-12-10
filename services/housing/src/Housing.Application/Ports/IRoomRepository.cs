@@ -66,7 +66,7 @@ public interface IRoomRepository
     Task LoadTabAsync(Room room, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, and its invoices that are not voided (with
+    /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, and its invoices, voided ones included (with
     /// their items and payments).
     /// </summary>
     /// <param name="room">A room found by this repository.</param>

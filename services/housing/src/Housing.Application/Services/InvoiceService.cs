@@ -127,7 +127,7 @@ public sealed class InvoiceService(
         return meter;
     }
 
-    /// <summary>Record a reading of the meter in use of a room for a charge type, such as the electricity of "AT1_P1" (ADR-41).</summary>
+    /// <summary>Record a reading of the meter in use of a room for a charge type, such as the electricity of "AT1_P1" (ADR-41); refused while the room has a draft (330).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomCode">The room's full code.</param>
     /// <param name="typeCode">The metered charge type, such as "ELEC".</param>
@@ -138,6 +138,7 @@ public sealed class InvoiceService(
     public async Task RecordReadingAsync(Guid ownerId, string roomCode, string typeCode, DateOnly readOn, int value, CancellationToken cancellationToken)
     {
         Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        await rooms.LoadTabAsync(room, cancellationToken);
         Meter meter = RecordReading(room, typeCode, readOn, value);
         await SaveAsync(ownerId, meter.Id, cancellationToken);
     }
@@ -322,6 +323,7 @@ public sealed class InvoiceService(
     internal static Meter RecordReading(Room room, string typeCode, DateOnly readOn, int value)
     {
         Meter meter = room.MeterOf(room.Area.TypeOf(typeCode));
+        room.EnsureNoDraftWaits();
         meter.Record(readOn, value);
         return meter;
     }
