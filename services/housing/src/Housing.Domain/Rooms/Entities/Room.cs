@@ -134,6 +134,16 @@ public sealed class Room
         _residents.Remove(tenant);
     }
 
+    /// <summary>Refuse a new reading while a draft waits: the month is closed at the reading on the draft, and what comes after is the next month's (ADR-54).</summary>
+    /// <exception cref="InvoiceException">The room has a draft (<see cref="InvoiceException.DraftWaiting"/>).</exception>
+    public void EnsureNoDraftWaits()
+    {
+        if (_invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft) is { } waiting)
+        {
+            throw new InvoiceException(InvoiceException.DraftWaiting, $"{Code} still has a draft for {waiting.Month}/{waiting.Year}.");
+        }
+    }
+
     // a meter measures the type, or a charge of it waits on the tab or a draft
     internal bool Uses(Guid chargeTypeId) =>
         _meters.Exists(meter => meter.ChargeTypeId == chargeTypeId)
@@ -314,11 +324,11 @@ public sealed class Room
     /// <list type="bullet">
     /// <item>every per-room and per-person charge (rent, internet, water by head) for the period ahead; on a move-in invoice only from
     /// <paramref name="movedInOn"/>, as a share of the period's days;</item>
-    /// <item>metered usage since the last issued reading; a move-in invoice bills none and marks the reading on the move-in day as
+    /// <item>metered usage since the last issued reading, up to the latest one, or up to the voided invoice's when the month is made again (ADR-54); a move-in invoice bills none and marks the reading on the move-in day as
     /// where the tenant's usage starts;</item>
     /// <item>every item waiting on the tab.</item>
     /// </list>
-    /// A period's per-room and per-person charges are billed once. A new draft for the same period replaces the old one; the owner's items on it go back
+    /// A period's per-room and per-person charges are billed once. A room has one draft at a time (330). A new draft for the same period replaces the old one; the owner's items on it go back
     /// to the tab first.
     /// </summary>
     /// <param name="year">The year the period starts in.</param>
@@ -337,6 +347,11 @@ public sealed class Room
             throw new InvoiceException(InvoiceException.MoveInOutsidePeriod, $"The period of {month}/{year} runs from {periodStart} to {periodEnd}.");
         }
 
+        if (_invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft && (invoice.Year, invoice.Month) != (year, month)) is { } waiting)
+        {
+            throw new InvoiceException(InvoiceException.DraftWaiting, $"{Code} still has a draft for {waiting.Month}/{waiting.Year}.");
+        }
+
         Invoice? oldDraft = _invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft && invoice.Year == year && invoice.Month == month);
         if (oldDraft is not null)
         {
@@ -346,7 +361,10 @@ public sealed class Room
 
         List<Charge> billed = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).SelectMany(invoice => invoice.Items).ToList();
         List<Charge> items = PeriodCharges(movedInOn ?? periodStart, periodStart, periodEnd, billed);
-        items.AddRange(MeteredItems(movedInOn, billed));
+        List<MeterSegment> voided = _invoices
+            .Where(invoice => invoice.Status == InvoiceStatus.Voided && invoice.Year == year && invoice.Month == month)
+            .SelectMany(invoice => invoice.Items).SelectMany(item => item.MeterSegments ?? []).ToList();
+        items.AddRange(MeteredItems(movedInOn, billed, voided));
         items.AddRange(_charges.Where(item => item.Status == ChargeStatus.OnTab));
 
         Invoice draft = new Invoice(this, Guid.CreateVersion7(), year, month, _area.DueDays, items);
@@ -380,7 +398,7 @@ public sealed class Room
         return items;
     }
 
-    private List<Charge> MeteredItems(DateOnly? movedInOn, List<Charge> billed)
+    private List<Charge> MeteredItems(DateOnly? movedInOn, List<Charge> billed, List<MeterSegment> voided)
     {
         List<Guid> missing = new List<Guid>();
         List<Charge> items = new List<Charge>();
@@ -405,8 +423,9 @@ public sealed class Room
                     continue;
                 }
 
-                MeterReading from = Baseline(meter, billed);
-                MeterReading to = meter.Readings[^1];
+                List<MeterSegment> issued = billed.SelectMany(item => item.MeterSegments ?? []).Where(segment => segment.MeterId == meter.Id).ToList();
+                MeterReading to = ClosingReading(meter, issued, voided);
+                MeterReading from = Baseline(meter, issued, to);
                 if (to == from)
                 {
                     if (meter.IsInUse)
@@ -452,10 +471,16 @@ public sealed class Room
             .SelectMany(item => item.MeterSegments ?? [])
             .Where(segment => segment.MeterId == meterId);
 
-    // where usage on the meter starts: the newest reading already billed (a move-in mark included), else its first reading
-    private static MeterReading Baseline(Meter meter, List<Charge> billed) =>
-        billed.SelectMany(item => item.MeterSegments ?? [])
-            .Where(segment => segment.MeterId == meter.Id)
-            .MaxBy(segment => segment.To.ReadOn)?.To
+    // a month is closed once (ADR-54): an invoice made again after a void stops at the reading the voided one stopped at, unless that
+    // reading was removed or is billed since; otherwise at the latest reading
+    private static MeterReading ClosingReading(Meter meter, List<MeterSegment> issued, List<MeterSegment> voided) =>
+        voided.Where(segment => segment.MeterId == meter.Id && segment.Usage > 0 && meter.Readings.Contains(segment.To)
+                && !issued.Exists(done => done.From.Value < segment.To.Value && segment.To.Value <= done.To.Value))
+            .MaxBy(segment => segment.To.Value)?.To
+        ?? meter.Readings[^1];
+
+    // where usage on the meter starts: the newest reading already billed up to the closing one (a move-in mark included), else its first reading
+    private static MeterReading Baseline(Meter meter, List<MeterSegment> issued, MeterReading closing) =>
+        issued.Where(segment => segment.To.Value <= closing.Value).MaxBy(segment => segment.To.ReadOn)?.To
         ?? meter.Readings[0];
 }

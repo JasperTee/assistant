@@ -77,7 +77,7 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         await db.Entry(room).Collection(item => item.Residents).LoadAsync(cancellationToken);
         await OpenItems(room.Id).LoadAsync(cancellationToken);
         await db.Invoices.Include(invoice => invoice.Items)
-            .Where(invoice => invoice.RoomId == room.Id && invoice.Status != InvoiceStatus.Voided)
+            .Where(invoice => invoice.RoomId == room.Id)
             .LoadAsync(cancellationToken);
     }
 

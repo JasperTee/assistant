@@ -79,7 +79,7 @@ public static class Write
         }
 
         message.Tab.Add(room.Tab.Select(item => item.ToMessage()));
-        message.Invoices.Add(room.Invoices.OrderBy(invoice => invoice.Year).ThenBy(invoice => invoice.Month).Select(invoice => invoice.ToMessage()));
+        message.Invoices.Add(room.Invoices.Where(invoice => invoice.Status != InvoiceStatus.Voided).OrderBy(invoice => invoice.Year).ThenBy(invoice => invoice.Month).Select(invoice => invoice.ToMessage()));
         return message;
     }
 

@@ -7,7 +7,7 @@ namespace Housing.Application.Workflows;
 public sealed record AreaOverview(Area Area, IReadOnlyList<Room> Rooms, IReadOnlySet<Guid> LetRoomIds);
 
 /// <summary>A room with everything the owner asks about it (ADR-45).</summary>
-/// <param name="Room">The room, with its area, meters, residents, tab and invoices that are not voided.</param>
+/// <param name="Room">The room, with its area, meters, residents, tab and invoices, voided ones included; the API leaves those out.</param>
 /// <param name="Lease">Its lease in force, or null.</param>
 public sealed record RoomOverview(Room Room, Lease? Lease);
 

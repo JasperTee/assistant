@@ -329,12 +329,14 @@ Database backups are kept 30 days, so purged data leaves them within a month.
 
 ```mermaid
 flowchart TD
-    Start["room.CreateInvoice(year, month, movedInOn?)"] --> Period["period = collection day of the month<br/>to the day before it next month"]
+    Start["room.CreateInvoice(year, month, movedInOn?)"] --> Waiting{"a draft of another period?"}
+    Waiting -- yes --> Refused["refused (330): issue or remove it first"]
+    Waiting -- no --> Period["period = collection day of the month<br/>to the day before it next month"]
     Period --> Draft{"a draft for this period?"}
     Draft -- yes --> Discard["drop it; the owner's charges<br/>go back on the tab"]
     Draft -- no --> PerRoom
     Discard --> PerRoom["PerRoom and PerPerson types not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days"]
-    PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading"]
+    PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading,<br/>or to the voided invoice's when made again"]
     Metered --> Tab["every charge waiting on the tab"]
     Tab --> Done["new Draft invoice"]
 ```
