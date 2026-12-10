@@ -288,6 +288,7 @@ sequenceDiagram
     Owner->>App: "issue them"
     App->>Billing: IssueAreaAsync(AT1, year, month, day)
     App->>App: draws each issued invoice as a PNG with no personal data and stores it (ADR-49)
+    Note over App,Billing: not built yet: the app sends the PNG's filename and path to Housing (ADR-52)
 ```
 
 ### Moving out (only on the last day of a period, two workflow calls)
