@@ -202,6 +202,11 @@ public sealed class TenancyWorkflow(
         {
             problems.Add(new WorkflowProblem(where, WorkflowException.NoFinalDraft, $"{where} has no final draft for {month}/{year}."));
         }
+        else if (!BillsLatestReadings(final, room))
+        {
+            problems.Add(new WorkflowProblem(
+                where, WorkflowException.NoFinalDraft, $"The draft of {where} for {month}/{year} stops before the latest reading; remove it and prepare the move-out."));
+        }
 
         List<string> owed = room.Invoices
             .Where(invoice => invoice.Status == InvoiceStatus.Issued && invoice.Balance != 0)
@@ -236,6 +241,14 @@ public sealed class TenancyWorkflow(
         Audit(ownerId, room.Id);
         await SaveAsync(cancellationToken);
         return final;
+    }
+
+    // nobody is left to bill what a meter shows after the final invoice (ADR-54)
+    private static bool BillsLatestReadings(Invoice final, Room room)
+    {
+        List<MeterSegment> segments = final.Items.SelectMany(item => item.MeterSegments ?? []).ToList();
+        return room.Meters.Where(meter => meter.IsInUse)
+            .All(meter => segments.Exists(segment => segment.MeterId == meter.Id && segment.To == meter.Readings[^1]));
     }
 
     // the room's lease in force, and the day must be the last of a period

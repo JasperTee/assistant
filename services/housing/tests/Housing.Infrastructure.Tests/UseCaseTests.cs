@@ -788,10 +788,10 @@ public class UseCaseTests(PostgresFixture postgres)
         Invoice november = await MakeAndIssueAsync(m, 11);
         await ReadAsync(m, 130);
         await MakeAsync(m, 12);
-        await VoidAsync(m, november);
 
-        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => MakeAsync(m, 11));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => VoidAsync(m, november));
         await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, Room1, 2026, 12, None));
+        await VoidAsync(m, november);
         Invoice again = await MakeAndIssueAsync(m, 11);
         Invoice december = await MakeAndIssueAsync(m, 12);
 
@@ -897,7 +897,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await ReplaceMeterAsync(m);
         await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2026, 12, 4), 5, None));
 
-        Assert.Equal(20, Used(await MakeAsync(m, 11)));
+        Assert.Equal("110-125, 0-5", string.Join(", ", Lines(await MakeAsync(m, 11)).Split(", ").OrderDescending(StringComparer.Ordinal)));
     }
 
     [Fact]
@@ -990,5 +990,151 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2027, 1, 5), 170, None));
 
         Assert.Equal("130-170", Lines(await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2027, 1, null, None))));
+    }
+
+    // the meter readings of each charge type, such as "ELEC 100-110, WATER 50-57"
+    private static string LinesByType(Invoice invoice) =>
+        string.Join(", ", invoice.Items.Where(item => item.MeterSegments is { Count: > 0 }).OrderBy(item => item.Name, StringComparer.Ordinal)
+            .Select(item => $"{item.Name} {string.Join(" + ", item.MeterSegments!.Select(segment => $"{segment.From.Value}-{segment.To.Value}"))}"));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateInvoice_VoidedMonthWithTwoMeterTypes_LeavesOutTheMeterReplacedSince(bool newMeterRead)
+    {
+        Month m = await SetUpAsync();
+        await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, "AT1", "WATER", "Water", ChargeMethod.Metered, 10_000m, "m3", None));
+        await RunAsync(u => u.Invoices.AddMeterAsync(m.OwnerId, Room1, "WATER", Nov1, 50, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "WATER", new DateOnly(2026, 12, 4), 57, None));
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        // electricity was closed on 20/11, before this day; water after it
+        await ReplaceMeterAsync(m);
+        if (newMeterRead)
+        {
+            await ReadAsync(m, 5);
+        }
+
+        await VoidAsync(m, november);
+
+        Assert.Equal("Electricity 100-110, Water 50-57", LinesByType(await MakeAsync(m, 11)));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_FinalDraftMadeAgain_StillBillsUpToTheLastDay()
+    {
+        Month m = await SetUpAsync();
+        DateOnly lastDay = new DateOnly(2026, 12, 4);
+        await VoidAsync(m, await MakeAndIssueAsync(m, 11));
+        await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, lastDay, [new BillLine("ELEC", 190)], None));
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "LATE", 50_000m, lastDay, null, None));
+
+        Assert.Equal("100-190", Lines(await MakeAsync(m, 11)));
+    }
+
+    [Fact]
+    public async Task MoveOut_DraftWithoutTheLatestReading_RefusedAndNothingSaved()
+    {
+        Month m = await SetUpAsync();
+        DateOnly lastDay = new DateOnly(2026, 12, 4);
+        await VoidAsync(m, await MakeAndIssueAsync(m, 11));
+        await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, lastDay, [new BillLine("ELEC", 190)], None));
+        // the final draft removed, and the month made as an ordinary one: it stops where the voided invoice did
+        await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, Room1, 2026, 11, None));
+        await MakeAsync(m, 11);
+
+        WorkflowException refused = await Expect.RuleAsync<WorkflowException>(WorkflowException.NothingDone,
+            () => RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, lastDay, "Moved out", null, None)));
+        Assert.Equal([WorkflowException.NoFinalDraft], refused.Problems.Select(problem => problem.Error));
+        await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, Room1, 2026, 11, None));
+        await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, lastDay, [], None));
+
+        Assert.Equal("100-190", Lines(await RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, lastDay, "Moved out", null, None))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoidInvoice_WhileADraftWaits_RefusedUntilTheDraftIsRemoved(bool finalDraft)
+    {
+        Month m = await SetUpAsync();
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        if (finalDraft)
+        {
+            await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, new DateOnly(2027, 1, 4), [new BillLine("ELEC", 130)], None));
+        }
+        else
+        {
+            await ReadAsync(m, 130);
+            await MakeAsync(m, 12);
+        }
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.DraftWaiting, () => VoidAsync(m, november));
+        await RunAsync(u => u.Invoices.RemoveDraftAsync(m.OwnerId, Room1, 2026, 12, None));
+        await VoidAsync(m, november);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.EarlierMonthVoided, () => MakeAsync(m, 12));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_EarlierMonthVoidedInARoomWithoutMeters_RefusedUntilMadeAgain()
+    {
+        Month m = await SetUpAsync();
+        await RunAsync(u => u.Invoices.RemoveMeterAsync(m.OwnerId, Room1, "ELEC", None));
+        await VoidAsync(m, await MakeAndIssueAsync(m, 11));
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.EarlierMonthVoided, () => MakeAsync(m, 12));
+        await MakeAndIssueAsync(m, 11);
+
+        Assert.Equal(3_020_000m, (await MakeAsync(m, 12)).Total);
+    }
+
+    [Fact]
+    public async Task CreateInvoice_FirstInvoiceOfAMonthVoidedTheSecondStands_TheNextMonthIsRefusedUntilMadeAgain()
+    {
+        Month m = await SetUpAsync();
+        Invoice regular = await MakeAndIssueAsync(m, 11);
+        await ReadAsync(m, 190);
+        await MakeAndIssueAsync(m, 11);
+        await VoidAsync(m, regular);
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2027, 1, 4), 200, None));
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.EarlierMonthVoided, () => MakeAsync(m, 12));
+        Invoice again = await MakeAndIssueAsync(m, 11);
+
+        Assert.Equal(("100-110", "190-200"), (Lines(again), Lines(await MakeAsync(m, 12))));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_SecondInvoiceOfAMonthVoidedAfterTheNextIsIssued_RefusedUntilMadeAgain()
+    {
+        Month m = await SetUpAsync();
+        await MakeAndIssueAsync(m, 11);
+        await ReadAsync(m, 130);
+        Invoice second = await MakeAndIssueAsync(m, 11);
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2027, 1, 4), 150, None));
+        await MakeAndIssueAsync(m, 12);
+        await VoidAsync(m, second);
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", new DateOnly(2027, 2, 4), 170, None));
+
+        // December starts at 130, so nothing else would bill 110 to 130
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.EarlierMonthVoided,
+            () => RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2027, 1, null, None)));
+        Assert.Equal("110-130", Lines(await MakeAndIssueAsync(m, 11)));
+        Assert.Equal("150-170", Lines(await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2027, 1, null, None))));
+    }
+
+    [Fact]
+    public async Task CreateInvoice_InvoiceWithTheRentVoidedAnotherStands_RefusedUntilTheRentIsBilledAgain()
+    {
+        Month m = await SetUpAsync();
+        await RunAsync(u => u.Invoices.RemoveMeterAsync(m.OwnerId, Room1, "ELEC", None));
+        Invoice regular = await MakeAndIssueAsync(m, 11);
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "LATE", 50_000m, new DateOnly(2026, 11, 28), null, None));
+        Assert.Equal(50_000m, (await MakeAndIssueAsync(m, 11)).Total);
+        await VoidAsync(m, regular);
+
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.EarlierMonthVoided, () => MakeAsync(m, 12));
+
+        Assert.Equal(3_020_000m, (await MakeAsync(m, 11)).Total);
     }
 }
