@@ -257,7 +257,7 @@ public sealed class InvoiceService(
         return invoice;
     }
 
-    /// <summary>Void one of the owner's issued invoices that has no payments; every item on it is cancelled (ADR-21).</summary>
+    /// <summary>Void one of the owner's issued invoices that has no payments; every item on it is cancelled (ADR-21). Refused while the room has a draft (330).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="number">The invoice's number, such as "2026-11-001".</param>
     /// <param name="reason">Why it is voided.</param>
@@ -266,6 +266,9 @@ public sealed class InvoiceService(
     public async Task VoidInvoiceAsync(Guid ownerId, string number, string reason, CancellationToken cancellationToken)
     {
         Invoice invoice = await invoices.GetAsync(ownerId, number, cancellationToken);
+        Room room = await rooms.FindAsync(ownerId, invoice.RoomId, cancellationToken) ?? throw new RoomException(RoomException.RoomNotFound);
+        await rooms.LoadTabAsync(room, cancellationToken);
+        room.EnsureNoDraftWaits();
         invoice.Void(reason);
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
