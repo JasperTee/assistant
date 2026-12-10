@@ -11,8 +11,8 @@ public sealed class Invoice
     private readonly List<Charge> _items = [];
     private readonly int _dueDays;
 
-    internal Invoice(Room room, Guid id, int year, int month, int dueDays, List<Charge> items)
-        : this(id, room.Id, year, month, dueDays)
+    internal Invoice(Room room, Guid id, int year, int month, DateOnly? movedInOn, int dueDays, List<Charge> items)
+        : this(id, room.Id, year, month, movedInOn, dueDays)
     {
         _items = items;
         foreach (Charge item in items)
@@ -22,12 +22,13 @@ public sealed class Invoice
     }
 
     // for EF Core, which loads the items and the payments
-    private Invoice(Guid id, Guid roomId, int year, int month, int dueDays)
+    private Invoice(Guid id, Guid roomId, int year, int month, DateOnly? movedInOn, int dueDays)
     {
         Id = id;
         RoomId = roomId;
         Year = year;
         Month = month;
+        MovedInOn = movedInOn;
         _dueDays = dueDays;
     }
 
@@ -37,12 +38,14 @@ public sealed class Invoice
     /// <summary>The room it bills.</summary>
     public Guid RoomId { get; }
 
-
     /// <summary>The year the period starts in.</summary>
     public int Year { get; }
 
     /// <summary>The month the period starts in, 1 to 12.</summary>
     public int Month { get; }
+
+    /// <summary>On a move-in invoice, the day the tenant moved in: what the room was billed before it was another tenant's (ADR-54). Null on the others.</summary>
+    public DateOnly? MovedInOn { get; }
 
     /// <summary>Draft, issued or voided.</summary>
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Draft;

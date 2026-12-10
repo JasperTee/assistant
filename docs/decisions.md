@@ -547,7 +547,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-37 — Removing a room
 
-> Rooms are found by code, and a removed room's code can be taken again (ADR-41). A removed room is deleted for good two years later by the purge (ADR-43).
+> Rooms are found by code, and a removed room's code can be taken again (ADR-41). A removed room is deleted for good two years later by the purge (ADR-43). A room with a draft is not removed until the draft is issued or removed (ADR-54).
 
 - **Context:** a room can be pulled down or merged into another, and there was no way to take it out of use. Its invoices, charges and leases still matter, and the database refuses to delete a room that other rows point to (ADR-25).
 - **Chosen:**
@@ -763,9 +763,10 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 - **Context:** a draft starts from the last issued reading, so two drafts of one room did not know about each other: with readings 100, 110 and 130, November and December billed 40 units instead of 30, and a move-in draft not issued yet made the tenant pay for the empty room. An invoice voided and made again took the latest reading, or could not be made at all when the next month was already issued: its usage was never billed.
 - **Chosen:**
-  - **One draft per room** (330): while a draft waits, the room takes no draft of another period and no new reading, and none of its invoices can be voided: the draft was made next to them. Issue it or remove it first, so issuing leaves only the official invoice.
+  - **One draft per room** (330): while a draft waits, the room takes no draft of another period and no new reading, none of its invoices can be voided (the draft was made next to them), and it cannot be removed (nothing could take the draft away later). Issue it or remove it first, so issuing leaves only the official invoice.
   - **The closing reading of a month does not move:** what the meter shows later is the next month's. An invoice made again after a void stops at the reading the voided one stopped at, even when later months are issued, and those do not change. A draft made again stops where the draft it replaces did. A month without usage closes too. Each charge type closes on the day it was read, and a meter installed after that day is not on the month.
-  - **The wrong invoice is the one made again** (331): while a voided month is not billed again, the room takes no invoice of a later month, so each month keeps its own usage. A month is billed when its rent is on an issued invoice and no later invoice starts after usage only the voided one had; so this holds for rooms without meters, and for a month with two invoices. A move-in invoice is not held back, nor are the months after it: the voided month was another tenant's.
+  - **The wrong invoice is the one made again** (331): while a voided month is not billed again, the room takes no invoice of a later month, so each month keeps its own usage. A month is billed when every per-room and per-person charge of the voided invoice is on an issued invoice of that month, unless it can no longer be billed (its type was removed, nobody lives there), and no later invoice starts after usage only the voided one had; so this holds for rooms without meters, and for a month with two invoices.
+  - **A new tenant starts clean:** a move-in invoice is not held back, nor are the months after it, and they never bill what a meter measured before the move-in day, also on a meter taken out while the room was empty. A move-in invoice made again marks the meters that were in the room on that day. The invoice keeps that day (`Invoice.MovedInOn`): a move-in on the collection day in a room without meters looks like any other month.
   - **The final invoice bills up to the last day:** `PrepareMoveOut` takes the latest reading even when that month's invoice was voided, and `MoveOut` refuses a draft that stops before it (407), because no later invoice would bill the rest to the tenant who leaves.
   - **A wrong reading** is corrected as before (ADR-39): remove it once no invoice uses it, record the right one, and the new invoice uses that. When the next month already starts from it, that invoice is voided first.
-- **Not stored:** the closing reading is read from the voided invoice's own lines (`MeterSegment`); no field is added.
+- **Stored:** only `Invoice.MovedInOn` (`invoices.moved_in_on`), empty on an invoice that is not a move-in. The closing reading is read from the voided invoice's own lines (`MeterSegment`).

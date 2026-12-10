@@ -199,6 +199,10 @@ namespace Housing.Infrastructure.Database.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("month");
 
+                    b.Property<DateOnly?>("MovedInOn")
+                        .HasColumnType("date")
+                        .HasColumnName("moved_in_on");
+
                     b.Property<string>("Note")
                         .HasColumnType("text")
                         .HasColumnName("note");
