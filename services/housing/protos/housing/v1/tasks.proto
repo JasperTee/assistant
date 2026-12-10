@@ -226,7 +226,7 @@ message CreateInvoiceRequest {
   string room = 1;
   int32 year = 2;
   int32 month = 3;
-  // for a move-in invoice, the move-in day inside the period
+  // for a move-in invoice, the move-in day inside the period; a move-in draft made again keeps its day without it
   optional string moved_in_on = 4;
 }
 

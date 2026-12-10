@@ -271,8 +271,8 @@ public sealed class RoomService(
 
     /// <summary>
     /// Take one of the owner's tenants out of the room they live in, which has a lease in force (ADR-53). A tenant on that lease cannot
-    /// leave while others still live there (129), and the last one leaves only a settled room (127). Giving the room back is
-    /// <c>TenancyWorkflow.MoveOutAsync</c>.
+    /// leave while others still live there (129), and the last one leaves only a settled room (127) with no voided month to make again
+    /// (331). Giving the room back is <c>TenancyWorkflow.MoveOutAsync</c>.
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="tenantId">The tenant.</param>
@@ -289,6 +289,11 @@ public sealed class RoomService(
         {
             throw new RoomException(
                 RoomException.LeaseholderLeavesOthers, $"{tenant.LastName} {tenant.FirstName} is on the lease of {room.Code}, where {room.Residents.Count - 1} other(s) still live.");
+        }
+
+        if (room.Residents.Count == 1)
+        {
+            room.EnsureNoMonthToMakeAgain();
         }
 
         ((Tenant)tenant).MoveOut(room);

@@ -146,6 +146,17 @@ public sealed class Room
         }
     }
 
+    /// <summary>Refuse while a voided month was not made again: nothing would ask for it once the room is empty (ADR-55).</summary>
+    /// <exception cref="InvoiceException">A voided month is not billed again (<see cref="InvoiceException.EarlierMonthVoided"/>).</exception>
+    public void EnsureNoMonthToMakeAgain()
+    {
+        if (MonthsToMakeAgain() is [Invoice voided, ..])
+        {
+            throw new InvoiceException(
+                InvoiceException.EarlierMonthVoided, $"{Code}: the invoice for {voided.Month}/{voided.Year} was voided; make it again first, or give the room back.");
+        }
+    }
+
     // a meter measures the type, or a charge of it waits on the tab or a draft
     internal bool Uses(Guid chargeTypeId) =>
         _meters.Exists(meter => meter.ChargeTypeId == chargeTypeId)
@@ -331,11 +342,11 @@ public sealed class Room
     /// <item>every item waiting on the tab.</item>
     /// </list>
     /// A period's per-room and per-person charges are billed once. A room has one draft at a time (330), and a voided month is made again before a later one (331). A new draft for the same period replaces the old one; the owner's items on it go back
-    /// to the tab first.
+    /// to the tab first, and a move-in draft stays one.
     /// </summary>
     /// <param name="year">The year the period starts in.</param>
     /// <param name="month">The month the period starts in, 1 to 12.</param>
-    /// <param name="movedInOn">For a move-in invoice, the day the tenant moved in, inside the period; null for a regular invoice.</param>
+    /// <param name="movedInOn">For a move-in invoice, the day the tenant moved in, inside the period; null for a regular invoice, or to keep the day of the move-in draft this one replaces (ADR-55).</param>
     /// <param name="movingOut">True for the final invoice: the tenants leave, so it bills up to the latest reading even when the month was closed and voided (ADR-54).</param>
     /// <returns>The draft invoice.</returns>
     /// <exception cref="InvoiceException">A meter has no reading since the last invoice, or none on the move-in day
@@ -343,6 +354,8 @@ public sealed class Room
     public Invoice CreateInvoice(int year, int month, DateOnly? movedInOn = null, bool movingOut = false)
     {
         EnsureInUse();
+        Invoice? oldDraft = _invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft && invoice.Year == year && invoice.Month == month);
+        movedInOn ??= oldDraft?.MovedInOn;
         DateOnly periodStart = new DateOnly(year, month, _area.CollectionDay);
         DateOnly periodEnd = periodStart.AddMonths(1).AddDays(-1);
         if (movedInOn < periodStart || movedInOn > periodEnd)
@@ -355,13 +368,12 @@ public sealed class Room
             throw new InvoiceException(InvoiceException.DraftWaiting, $"{Code} still has a draft for {waiting.Month}/{waiting.Year}.");
         }
 
-        if (movedInOn is null && FindMonthToMakeAgain(year, month) is { } voidedMonth)
+        if (movedInOn is null && MonthsToMakeAgain().Find(invoice => (invoice.Year, invoice.Month).CompareTo((year, month)) < 0) is { } voidedMonth)
         {
             throw new InvoiceException(
                 InvoiceException.EarlierMonthVoided, $"{Code}: the invoice for {voidedMonth.Month}/{voidedMonth.Year} was voided; make it again first.");
         }
 
-        Invoice? oldDraft = _invoices.Find(invoice => invoice.Status == InvoiceStatus.Draft && invoice.Year == year && invoice.Month == month);
         if (oldDraft is not null)
         {
             oldDraft.Discard();
@@ -515,15 +527,15 @@ public sealed class Room
             .SelectMany(item => item.MeterSegments ?? [])
             .Where(segment => segment.MeterId == meterId);
 
-    // the oldest month before this one that was voided and is not billed again (ADR-54); a month from before a later move-in was another tenant's
-    private Invoice? FindMonthToMakeAgain(int year, int month)
+    // the voided invoices whose month is not billed again, oldest first (ADR-54); a month from before a later move-in was another tenant's
+    private List<Invoice> MonthsToMakeAgain()
     {
         List<Invoice> issued = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).ToList();
         return _invoices.Where(invoice => invoice.Status == InvoiceStatus.Voided
-                && (invoice.Year, invoice.Month).CompareTo((year, month)) < 0
                 && !issued.Exists(other => other.MovedInOn is not null && (other.Year, other.Month).CompareTo((invoice.Year, invoice.Month)) > 0)
                 && (LeavesAChargeOut(invoice, issued) || LeavesAGap(invoice, issued)))
-            .MinBy(invoice => (invoice.Year, invoice.Month));
+            .OrderBy(invoice => (invoice.Year, invoice.Month))
+            .ToList();
     }
 
     // the rent or another charge of the period itself is on no issued invoice of the month, and making the month again would still bill it

@@ -307,7 +307,7 @@ sequenceDiagram
     App->>Owner: the final draft, such as -2,490,000 (the owner pays back)
     Owner->>App: "done, sent by transfer"
     App->>Tenancy: MoveOutAsync(AT1_P2, 4/1, reason, note)
-    Note right of Tenancy: needs the final draft, up to the latest readings (407), and every earlier invoice paid (408):<br/>issues it, records the settlement for what is left, moves everyone out, ends the lease
+    Note right of Tenancy: needs the final draft, up to the latest readings (407), the whole deposit given back on it (409), and every earlier invoice paid (408):<br/>issues it, records the settlement for what is left, moves everyone out, ends the lease
 ```
 
 ### Keeping data two years (once a month)
