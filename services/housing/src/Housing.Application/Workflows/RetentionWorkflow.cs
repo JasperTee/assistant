@@ -95,7 +95,8 @@ public sealed class RetentionWorkflow(
         HashSet<Guid> purged = new HashSet<Guid>();
         foreach (Room room in await rooms.FindRemovedBeforeAsync(ownerId, cutOff, cancellationToken))
         {
-            if (room.Owed == 0 && room.Tab.Count == 0)
+            // each invoice on its own: two balances that cancel out are still owed
+            if (room.Tab.Count == 0 && room.Invoices.All(invoice => invoice.Status != InvoiceStatus.Issued || invoice.IsPaid))
             {
                 rooms.Remove(room);
                 purged.Add(room.Id);
