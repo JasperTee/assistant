@@ -71,11 +71,12 @@ public sealed class Room
     public DateOnly? RemovedOn { get; private set; }
 
     /// <summary>
-    /// Take the room out of use, such as when it is pulled down. Nobody may live in it. Its meters and their readings are deleted; its
-    /// invoices, charges and leases are kept and still show it. A removed room takes no new lease, resident, meter, price, charge or
-    /// invoice (ADR-37).
+    /// Take the room out of use, such as when it is pulled down. Nobody may live in it and no draft may wait. Its meters and their
+    /// readings are deleted; its invoices, charges and leases are kept and still show it. A removed room takes no new lease, resident,
+    /// meter, price, charge or invoice (ADR-37, ADR-54).
     /// </summary>
     /// <param name="removedOn">The day it was taken out of use.</param>
+    /// <exception cref="InvoiceException">The room has a draft (<see cref="InvoiceException.DraftWaiting"/>).</exception>
     public void Remove(DateOnly removedOn)
     {
         EnsureInUse();
@@ -84,6 +85,7 @@ public sealed class Room
             throw new RoomException(RoomException.RoomHasResidents, $"{Code} still has {_residents.Count} resident(s).");
         }
 
+        EnsureNoDraftWaits();
         _meters.Clear();
         RemovedOn = removedOn;
     }
@@ -134,7 +136,7 @@ public sealed class Room
         _residents.Remove(tenant);
     }
 
-    /// <summary>Refuse a new reading or a void while a draft waits: the month is closed at the reading on the draft, and what comes after is the next month's (ADR-54).</summary>
+    /// <summary>Refuse a new reading, a void or the room's removal while a draft waits: the month is closed at the reading on the draft, and what comes after is the next month's (ADR-54).</summary>
     /// <exception cref="InvoiceException">The room has a draft (<see cref="InvoiceException.DraftWaiting"/>).</exception>
     public void EnsureNoDraftWaits()
     {
@@ -368,17 +370,22 @@ public sealed class Room
 
         List<Charge> billed = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).SelectMany(invoice => invoice.Items).ToList();
         List<Charge> items = PeriodCharges(movedInOn ?? periodStart, periodStart, periodEnd, billed);
-        // the month was closed by the draft this one replaces (a final draft stays final), else by its voided invoices; not by a move-in mark
+        // the move-in of the tenant this month is for; what was measured before it was the empty room's or another tenant's
+        DateOnly? livesHereSince = _invoices
+            .Where(invoice => invoice.Status == InvoiceStatus.Issued && (invoice.Year, invoice.Month).CompareTo((year, month)) <= 0)
+            .Max(invoice => invoice.MovedInOn);
+        // the month was closed by the draft this one replaces (a final draft stays final), else by this tenant's voided invoices; not by a move-in mark
         List<MeterSegment> closed = SegmentsOf(oldDraft is null ? [] : [oldDraft]);
         if (closed.Count == 0 && !movingOut)
         {
             closed = SegmentsOf(_invoices.Where(invoice => invoice.Status == InvoiceStatus.Voided && invoice.Year == year && invoice.Month == month));
+            closed.RemoveAll(segment => segment.To.ReadOn <= livesHereSince);
         }
 
-        items.AddRange(MeteredItems(movedInOn, billed, closed));
+        items.AddRange(MeteredItems(movedInOn, livesHereSince, billed, closed));
         items.AddRange(_charges.Where(item => item.Status == ChargeStatus.OnTab));
 
-        Invoice draft = new Invoice(this, Guid.CreateVersion7(), year, month, _area.DueDays, items);
+        Invoice draft = new Invoice(this, Guid.CreateVersion7(), year, month, movedInOn, _area.DueDays, items);
         _invoices.Add(draft);
         return draft;
     }
@@ -413,7 +420,7 @@ public sealed class Room
         return items;
     }
 
-    private List<Charge> MeteredItems(DateOnly? movedInOn, List<Charge> billed, List<MeterSegment> closed)
+    private List<Charge> MeteredItems(DateOnly? movedInOn, DateOnly? livesHereSince, List<Charge> billed, List<MeterSegment> closed)
     {
         List<Guid> missing = new List<Guid>();
         List<Charge> items = new List<Charge>();
@@ -430,17 +437,27 @@ public sealed class Room
             {
                 if (movedInOn is { } day)
                 {
+                    if (meter.InstalledOn > day || meter.RetiredOn <= day)
+                    {
+                        continue;
+                    }
+
                     // nothing to bill yet: the reading on the move-in day is where this tenant's usage starts
-                    MeterReading? mark = meter.Readings.LastOrDefault(reading => reading.ReadOn == day);
-                    if (meter.IsInUse && mark is null)
+                    if (meter.Readings.LastOrDefault(reading => reading.ReadOn == day) is { } mark)
+                    {
+                        segments.Add(new MeterSegment(meter.Id, mark, mark));
+                    }
+                    else
                     {
                         missing.Add(meter.Id);
                     }
-                    else if (meter.IsInUse)
-                    {
-                        segments.Add(new MeterSegment(meter.Id, mark!, mark!));
-                    }
 
+                    continue;
+                }
+
+                // taken out before this tenant moved in
+                if (meter.RetiredOn <= livesHereSince)
+                {
                     continue;
                 }
 
@@ -504,27 +521,31 @@ public sealed class Room
         List<Invoice> issued = _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).ToList();
         return _invoices.Where(invoice => invoice.Status == InvoiceStatus.Voided
                 && (invoice.Year, invoice.Month).CompareTo((year, month)) < 0
-                && !issued.Exists(other => (other.Year, other.Month).CompareTo((invoice.Year, invoice.Month)) > 0 && IsMoveIn(other))
-                && (!issued.Exists(other => (other.Year, other.Month) == (invoice.Year, invoice.Month) && other.Items.Any(IsPeriodCharge))
-                    || LeavesAGap(invoice, issued)))
+                && !issued.Exists(other => other.MovedInOn is not null && (other.Year, other.Month).CompareTo((invoice.Year, invoice.Month)) > 0)
+                && (LeavesAChargeOut(invoice, issued) || LeavesAGap(invoice, issued)))
             .MinBy(invoice => (invoice.Year, invoice.Month));
     }
 
-    // usage nobody bills any more: an issued invoice starts where the voided one stopped, so the next one will not go back for it
+    // the rent or another charge of the period itself is on no issued invoice of the month, and making the month again would still bill it
+    private bool LeavesAChargeOut(Invoice voided, List<Invoice> issued)
+    {
+        List<Charge> billed = issued.Where(other => (other.Year, other.Month) == (voided.Year, voided.Month)).SelectMany(other => other.Items).ToList();
+        return voided.Items.Any(item => item.AddedOn is null
+            && !billed.Exists(other => other.AddedOn is null && other.ChargeTypeId == item.ChargeTypeId)
+            && _area.ChargeTypes.Any(type => type.Id == item.ChargeTypeId
+                && (type.Method == ChargeMethod.PerRoom || (type.Method == ChargeMethod.PerPerson && _residents.Count > 0))));
+    }
+
+    // usage nobody bills any more: an issued invoice starts where the voided one stopped, so the next one will not go back for it; usage
+    // from before a move-in was another tenant's
     private bool LeavesAGap(Invoice voided, List<Invoice> issued)
     {
         List<MeterSegment> billed = issued.SelectMany(invoice => invoice.Items).SelectMany(item => item.MeterSegments ?? []).ToList();
         return Closings(SegmentsOf([voided]), billed)
-            .Exists(gap => gap.Usage > 0 && billed.Exists(later => later.MeterId == gap.MeterId && !later.From.IsBefore(gap.To)));
+            .Exists(gap => gap.Usage > 0
+                && !issued.Exists(invoice => invoice.MovedInOn >= gap.To.ReadOn)
+                && billed.Exists(later => later.MeterId == gap.MeterId && !later.From.IsBefore(gap.To)));
     }
-
-    // the rent and the other charges of the period itself; they are billed once, on the month's first invoice
-    private static bool IsPeriodCharge(Charge item) => item.AddedOn is null && item.MeterSegments is not { Count: > 0 };
-
-    // a move-in invoice marks the reading on the move-in day (from and to are the same), or starts its rent after the period does
-    private bool IsMoveIn(Invoice invoice) =>
-        invoice.Items.Any(item => (item.MeterSegments ?? []).Any(segment => segment.From == segment.To)
-            || (IsPeriodCharge(item) && item.StartOn > new DateOnly(invoice.Year, invoice.Month, _area.CollectionDay)));
 
     // a month is closed once (ADR-54): an invoice made again stops where the one before it stopped, unless that reading was removed or is
     // billed since

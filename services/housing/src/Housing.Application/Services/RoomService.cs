@@ -139,8 +139,8 @@ public sealed class RoomService(
     }
 
     /// <summary>
-    /// Take one of the owner's rooms out of use, such as when it is pulled down; nobody may live in it. Its meters are deleted; its
-    /// invoices, charges and leases are kept, and another room may take its code (ADR-37, ADR-41).
+    /// Take one of the owner's rooms out of use, such as when it is pulled down; nobody may live in it and no draft may wait
+    /// (330). Its meters are deleted; its invoices, charges and leases are kept, and another room may take its code (ADR-37, ADR-41, ADR-54).
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomCode">The room's full code, such as "AT1_P1".</param>
@@ -151,6 +151,7 @@ public sealed class RoomService(
     {
         Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         await rooms.LoadResidentsAsync(room, cancellationToken);
+        await rooms.LoadTabAsync(room, cancellationToken);
         room.Remove(removedOn);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }

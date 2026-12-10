@@ -325,6 +325,7 @@ public class RemovalTests
         Meter meter = room.AddMeter(electricity.Id, new DateOnly(2026, 11, 1), 100);
         meter.Record(new DateOnly(2026, 12, 4), 120);
         Invoice invoice = room.CreateInvoice(2026, 11);
+        invoice.Issue("2026-11-001", new DateOnly(2026, 12, 5));
 
         room.Remove(PulledDown);
 

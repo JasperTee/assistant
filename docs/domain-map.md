@@ -72,6 +72,7 @@ classDiagram
     class Invoice {
         Year, Month : the period's start
         Status : Draft | Issued | Voided
+        MovedInOn? : on a move-in invoice
         Number?, IssuedOn?, DueOn?, Note?
         Issue() Void() Pay(±amount) RemovePayment() WriteNote()
     }
