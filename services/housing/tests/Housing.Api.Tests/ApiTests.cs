@@ -178,6 +178,85 @@ public class ApiTests(ApiFixture api)
         Assert.Empty(overview.Room.Invoices);
     }
 
+    [Fact]
+    public async Task GetEverything_AfterARoomsWholeLife_LeavesNothingOut()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await _invoices.AddChargeTypeAsync(new AddChargeTypeRequest { Area = "AT1", Code = "REPAIR", Name = "Repair", Method = ChargeMethod.Manual }, owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+        await _invoices.VoidInvoiceAsync(new VoidInvoiceRequest { Number = "2026-11-001", Reason = "wrong rent" }, owner);
+        await _invoices.CreateInvoiceAsync(new CreateInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, MovedInOn = "2026-11-20" }, owner);
+        Invoice again = await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-21" }, owner);
+        await _invoices.PayAsync(new PayRequest { Number = again.Number, Amount = again.Total, PaidOn = "2026-11-22" }, owner);
+        Charge repair = await _rooms.AddChargeAsync(new AddChargeRequest { Room = "AT1_P1", ChargeType = "REPAIR", Amount = "100000", AddedOn = "2026-11-25" }, owner);
+        await _rooms.CancelChargeAsync(new CancelChargeRequest { Room = "AT1_P1", ChargeId = repair.Id, Reason = "not broken" }, owner);
+        await _tenancy.PrepareMoveOutAsync(
+            new PrepareMoveOutRequest { Room = "AT1_P1", LastDay = "2026-12-04", Lines = { new BillLine { ChargeType = "ELEC", Value = "1100" } } }, owner);
+        await _tenancy.MoveOutAsync(new MoveOutRequest { Room = "AT1_P1", LastDay = "2026-12-04", Reason = "moved away" }, owner);
+        await _rooms.AddRoomAsync(new AddRoomRequest { Area = "AT1", Code = "P2", Name = "Room 2" }, owner);
+        await _rooms.RemoveRoomAsync(new RemoveRoomRequest { Room = "AT1_P2", RemovedOn = "2026-12-05" }, owner);
+        await _rooms.AddAreaAsync(new AddAreaRequest { Code = "AT2", Name = "Riverside 2", Address = "2 River Road", CollectionDay = 1, DueDays = 7 }, owner);
+        await _rooms.RemoveAreaAsync(new RemoveAreaRequest { Area = "AT2", RemovedOn = "2026-12-06" }, owner);
+        await SetUpAreaAsync(await AddOwnerAsync());
+
+        Everything all = await _queries.GetEverythingAsync(new Empty(), owner);
+
+        Assert.Equal(("Owner", "A"), (all.Owner.LastName, all.Owner.FirstName));
+        Assert.Equal("0900000001", Assert.Single(all.Owner.Documents, document => document.ContactDetail is not null).ContactDetail.Value);
+        Assert.Equal(["AT1 ", "AT2 2026-12-06"], all.Areas.Select(area => $"{area.Code} {area.RemovedOn}"));
+        Assert.Equal(["AT1_P1 ", "AT1_P2 2026-12-05"], all.Rooms.Select(room => $"{room.Code} {room.RemovedOn}"));
+        Room first = all.Rooms[0];
+        Assert.Equal(["2026-11-01 1000", "2026-11-20 1000", "2026-12-04 1100"], Assert.Single(first.Meters).Readings.Select(reading => $"{reading.ReadOn} {reading.Value}"));
+        // the move-in invoice made again, the final one, then the voided one
+        Assert.Equal(
+            ["2026-11-002 Issued 2026-11-20", "2026-11-003 Issued ", "2026-11-001 Voided 2026-11-20"],
+            first.Invoices.OrderBy(invoice => invoice.Status).ThenBy(invoice => invoice.Number).Select(invoice => $"{invoice.Number} {invoice.Status} {invoice.MovedInOn}"));
+        Assert.Equal([1, 1, 0], first.Invoices.OrderBy(invoice => invoice.Status).ThenBy(invoice => invoice.Number).Select(invoice => invoice.Payments.Count));
+        Charge cancelled = Assert.Single(first.Cancelled);
+        Assert.Equal((repair.Id, "100000", "not broken"), (cancelled.Id, cancelled.Amount, cancelled.CancelReason));
+        TenantLine tenant = Assert.Single(all.Tenants);
+        Assert.Equal((false, "B"), (tenant.HasRoom, tenant.Tenant.FirstName));
+        Document lease = Assert.Single(all.Owner.Documents, document => document.Lease is not null);
+        Assert.Equal(("2026-12-04", "moved away"), (lease.Lease.EndedOn, lease.Lease.EndReason));
+        Assert.Contains(tenant.Tenant.Documents, document => document.Id == lease.Id);
+        Assert.Equal("AT1_P1", Assert.Single(all.LeaseRooms, pair => pair.Key == lease.Id).Value);
+    }
+
+    [Fact]
+    public async Task GetEverything_History_NamesWhatTheAppKnowsByCode()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        Invoice issued = await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+        await _invoices.RecordReadingAsync(new RecordReadingRequest { Room = "AT1_P1", ChargeType = "ELEC", ReadOn = "2026-12-04", Value = 1100 }, owner);
+        await _invoices.CreateInvoiceAsync(new CreateInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 12 }, owner);
+
+        Everything all = await _queries.GetEverythingAsync(new Empty(), owner);
+
+        Assert.Equal(
+            [
+                $"AddOwner {all.Owner.Id}", "AddArea AT1", "AddChargeType AT1 ELEC", "AddRoom AT1_P1", "AddMeter AT1_P1 ELEC", "TakeInTenant AT1_P1",
+                $"IssueInvoice {issued.Number}", "RecordReading AT1_P1 ELEC", "CreateInvoice AT1_P1",
+            ],
+            all.History.Select(line => $"{line.Command} {line.Target}"));
+        Assert.Equal(all.History.Select(line => line.At.ToDateTimeOffset()).Order(), all.History.Select(line => line.At.ToDateTimeOffset()));
+        Assert.Empty(Assert.Single(all.Rooms).Residents);
+        Assert.Equal("AT1_P1", Assert.Single(all.Tenants).Room);
+    }
+
+    [Fact]
+    public async Task GetEverything_ForAnUnknownOwner_IsNotFound()
+    {
+        Metadata nobody = new Metadata { { OwnerHeader.Name, Guid.CreateVersion7().ToString() } };
+
+        RpcException missing = await Assert.ThrowsAsync<RpcException>(async () => await _queries.GetEverythingAsync(new Empty(), nobody));
+
+        Assert.Equal(StatusCode.NotFound, missing.StatusCode);
+    }
+
     private async Task TakeInAsync(Metadata owner, string room, string leaseNumber, string tenant, string reading = "1000") =>
         await _tenancy.TakeInTenantAsync(
             new TakeInTenantRequest

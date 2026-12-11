@@ -21,7 +21,8 @@ flowchart LR
 A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
 check the rules → the service saves the changes and its audit lines together, once. A small task runs one step; a workflow runs
 many, room by room, collects every broken rule and saves nothing if there is one (ADR-42). A question (`QueryWorkflow`) reads
-through the same repositories but has no unit of work, so it changes nothing (ADR-45).
+through the same repositories but has no unit of work, so it changes nothing (ADR-45). One of them, `GetEverything`, returns all the
+service keeps for the owner, whatever its status, for the workbook (ADR-59).
 
 ## 2. Domain classes
 
@@ -46,6 +47,7 @@ classDiagram
         Name
         Prices : own price per PerRoom or Manual type; RENT and DEPOSIT only from the lease
         Tab : the owner's charges waiting
+        Cancelled : the owner's charges cancelled before any invoice
         RemovedOn? : taken out of use
         ChangeCode() Rename() SetPrice() RemovePrice() Remove(removedOn)
         AddMeter() ReplaceMeter() RemoveMeter() RemoveLastReading()

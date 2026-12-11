@@ -23,6 +23,12 @@ public interface IAreaRepository
     /// <returns>The areas.</returns>
     Task<IReadOnlyList<Area>> ListAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>All the owner's areas, removed ones included, with their charge types, ordered by code (ADR-59).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The areas.</returns>
+    Task<IReadOnlyList<Area>> ListAllAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Whether a meter of any room measures the charge type, or a charge of it waits on a tab or a draft (ADR-39).</summary>
     /// <param name="chargeTypeId">The charge type, already found for the owner.</param>
     /// <param name="cancellationToken">Stops the query.</param>

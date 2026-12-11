@@ -7,6 +7,12 @@ public interface IAuditLog
     /// <param name="entry">The entry.</param>
     void Add(AuditEntry entry);
 
+    /// <summary>All the owner's audit lines.</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The audit lines, oldest first.</returns>
+    Task<IReadOnlyList<AuditEntry>> ListAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>The owner's audit lines written before a moment.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="at">The cut-off moment.</param>
