@@ -160,6 +160,65 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.Equal(m.RoomId, (await check.AuditEntries.SingleAsync(entry => entry.OwnerId == m.OwnerId && entry.Command == "IssueArea")).TargetId);
     }
 
+    // Room 2 is fed from Room 1's meter and has no lease, so its readings are recorded on their own
+    private async Task PutRoom2BehindRoom1Async(Month m)
+    {
+        await RunAsync(u => u.Invoices.AddMeterAsync(m.OwnerId, Room2, "ELEC", Nov1, 500, None));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room2, "ELEC", MoveInDay, 502, None));
+        await RunAsync(u => u.Invoices.PutMeterBehindAsync(m.OwnerId, Room2, "elec", "at1_p1", None));
+        await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+    }
+
+    [Fact]
+    public async Task MeterBehind_ThroughTheUseCases_IsTakenOffAndItsReadingIsKept()
+    {
+        Month m = await SetUpAsync();
+        await PutRoom2BehindRoom1Async(m);
+        DateOnly dec4 = new DateOnly(2026, 12, 4);
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room1, "ELEC", dec4, 190, None));
+        InvoiceException early = await Expect.RuleAsync<InvoiceException>(InvoiceException.MissingReading,
+            () => RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 12, null, None)));
+        await RunAsync(u => u.Invoices.RecordReadingAsync(m.OwnerId, Room2, "ELEC", dec4, 532, None));
+
+        Invoice december = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 12, null, None));
+
+        Assert.Contains("P2", early.Message, StringComparison.Ordinal);
+        Assert.Equal(3_195_000m, december.Total); // rent + trash 20,000 + (80 - 30) kWh x 3,500
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.ReadingNotRemovable,
+            () => RunAsync(u => u.Invoices.RemoveLastReadingAsync(m.OwnerId, Room2, "ELEC", None)));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.MeterBilled,
+            () => RunAsync(u => u.Invoices.RemoveMeterAsync(m.OwnerId, Room2, "ELEC", None)));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.MeterCannotBeBehind,
+            () => RunAsync(u => u.Invoices.PutMeterBehindAsync(m.OwnerId, Room1, "ELEC", Room2, None)));
+        Guid neighbourId = (await RunAsync(u => u.Queries.ListTenantsAsync(m.OwnerId, null, None))).Single(line => line.RoomCode == Room2).Tenant.Id;
+        await MoveNeighbourAsync(neighbourId, (neighbour, room) => neighbour.MoveOut(room));
+        await Expect.RuleAsync<InvoiceException>(InvoiceException.MeterStillBehind, () => RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, Room2, dec4, None)));
+        await using HousingDbContext check = postgres.NewDb();
+        Charge electricity = await check.Charges.SingleAsync(item => item.InvoiceId == december.Id && item.Unit == "kWh");
+        Assert.Equal([(80, false), (30, true)], electricity.MeterSegments!.Select(segment => (segment.Usage, segment.Deducted)));
+    }
+
+    [Fact]
+    public async Task BillArea_TheMainRoomGivenFirst_TakesOffTheReadingGivenAfterIt()
+    {
+        Month m = await SetUpAsync();
+        await PutRoom2BehindRoom1Async(m);
+        Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
+        await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(m.OwnerId, Room2, [tenant.Id], Lease(Nov1), None));
+        Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>>
+        {
+            ["P1"] = [new BillLine("ELEC", 190)],
+            ["P2"] = [new BillLine("ELEC", 532)],
+        };
+
+        AreaBill bill = await RunAsync(u => u.Billing.BillAreaAsync(m.OwnerId, "AT1", 2026, 12, new DateOnly(2026, 12, 4), lines, None));
+
+        Assert.Equal(3_195_000m, bill.Drafts[Room1].Total);      // (80 - 30) kWh
+        Assert.Equal(3_132_000m, bill.Drafts[Room2].Total);   // 32 kWh since the meter was installed
+    }
+
     [Fact]
     public async Task BillArea_StepsBreakRules_ReportsEveryProblemAndSavesNothing()
     {
@@ -668,6 +727,9 @@ public class UseCaseTests(PostgresFixture postgres)
         Payment paidBack = await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, second.Number!, second.Total, lastDay, None));
         await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
         await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, lastDay, "Moved out", None));
+        // Room 2's meter is behind this room's, which does not keep the room
+        Meter behind = await RunAsync(u => u.Invoices.AddMeterAsync(m.OwnerId, Room2, "ELEC", lastDay, 0, None));
+        await RunAsync(u => u.Invoices.PutMeterBehindAsync(m.OwnerId, Room2, "ELEC", Room1, None));
         await RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, Room1, lastDay, None));
         // both payments were recorded by mistake
         await RunAsync(u => u.Invoices.RemovePaymentAsync(m.OwnerId, first.Number!, paid.Id, None));
@@ -680,6 +742,8 @@ public class UseCaseTests(PostgresFixture postgres)
         Purge gone = await RunAsync(u => u.Retention.PurgeAsync(m.OwnerId, twoYearsLater, None));
 
         Assert.Equal((2, 1), (gone.Invoices, gone.Rooms));
+        await using HousingDbContext check = postgres.NewDb();
+        Assert.Null((await check.Meters.SingleAsync(meter => meter.Id == behind.Id)).BehindRoomId);
     }
 
     [Fact]

@@ -38,6 +38,7 @@ internal static class StoredValues
             FromValue = segment.From.Value,
             ToReadOn = segment.To.ReadOn.DayNumber,
             ToValue = segment.To.Value,
+            Deducted = segment.Deducted,
         }));
         return rows.ToByteArray();
     }
@@ -47,7 +48,8 @@ internal static class StoredValues
             .Select(row => new MeterSegment(
                 new Guid(row.MeterId.Span),
                 new MeterReading(DateOnly.FromDayNumber(row.FromReadOn), row.FromValue),
-                new MeterReading(DateOnly.FromDayNumber(row.ToReadOn), row.ToValue)))
+                new MeterReading(DateOnly.FromDayNumber(row.ToReadOn), row.ToValue),
+                row.Deducted))
             .ToList();
 
     private static byte[] ToBytes(Dictionary<Guid, decimal> amounts)

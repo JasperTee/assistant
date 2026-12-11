@@ -245,6 +245,31 @@ public class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task PutMeterBehind_ThroughTheContract_ShowsTheMainRoomAndTheUsageTakenOff()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await _rooms.AddRoomAsync(new AddRoomRequest { Area = "AT1", Code = "F1", Name = "Annex 1", Kind = RoomKind.Annex }, owner);
+        await _invoices.AddMeterAsync(new AddMeterRequest { Room = "AT1_F1", ChargeType = "ELEC", InstalledOn = "2026-11-20", StartValue = 0 }, owner);
+        await _invoices.PutMeterBehindAsync(new PutMeterBehindRequest { Room = "AT1_F1", ChargeType = "ELEC", MainRoom = "AT1_P1" }, owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+        await _invoices.RecordReadingAsync(new RecordReadingRequest { Room = "AT1_F1", ChargeType = "ELEC", ReadOn = "2026-12-04", Value = 40 }, owner);
+        await _invoices.RecordReadingAsync(new RecordReadingRequest { Room = "AT1_P1", ChargeType = "ELEC", ReadOn = "2026-12-04", Value = 1100 }, owner);
+
+        Invoice december = await _invoices.CreateInvoiceAsync(new CreateInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 12 }, owner);
+        Everything all = await _queries.GetEverythingAsync(new Empty(), owner);
+        await _invoices.PutMeterBehindAsync(new PutMeterBehindRequest { Room = "AT1_F1", ChargeType = "ELEC" }, owner);
+        Everything apart = await _queries.GetEverythingAsync(new Empty(), owner);
+
+        Charge electricity = Assert.Single(december.Items, item => item.HasUnit);
+        Assert.Equal(("60", "210000"), (electricity.Quantity, electricity.Amount));
+        Assert.Equal(["1000 1100 False", "0 40 True"], electricity.MeterSegments.Select(segment => $"{segment.From.Value} {segment.To.Value} {segment.Deducted}"));
+        Assert.Equal(["AT1_F1 AT1_P1", "AT1_P1 "], all.Rooms.Select(room => $"{room.Code} {Assert.Single(room.Meters).Behind}"));
+        Assert.All(apart.Rooms, room => Assert.False(Assert.Single(room.Meters).HasBehind));
+    }
+
+    [Fact]
     public async Task GetEverything_History_NamesWhatTheAppKnowsByCode()
     {
         Metadata owner = await AddOwnerAsync();

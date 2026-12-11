@@ -51,7 +51,7 @@ classDiagram
         Cancelled : the owner's charges cancelled before any invoice
         RemovedOn? : taken out of use
         ChangeCode() Rename() ChangeKind() SetPrice() RemovePrice() Remove(removedOn)
-        AddMeter() ReplaceMeter() RemoveMeter() RemoveLastReading()
+        AddMeter() ReplaceMeter() PutMeterBehind(main?) RemoveMeter() RemoveLastReading()
         AddCharge() CancelCharge()
         CreateInvoice(year, month, movedInOn?) RemoveDraft()
     }
@@ -66,6 +66,7 @@ classDiagram
     }
     class Meter {
         ChargeTypeId
+        BehindRoomId? : the room whose meter counts this one too
         InstalledOn, RetiredOn?
         Record(readOn, value) ForgetReadingsBefore(day)
     }
@@ -91,6 +92,7 @@ classDiagram
         MeterId
         From, To : readings
         Usage = To - From
+        Deducted : a meter behind, taken off
     }
     class Payment {
         Amount : negative = paid back
@@ -185,6 +187,7 @@ erDiagram
     areas ||--o{ charge_types : area_id
     rooms ||--o{ meters : room_id
     charge_types ||--o{ meters : charge_type_id
+    rooms |o--o{ meters : behind_room_id
     meters ||--o{ meter_readings : meter_id
     rooms ||--o{ people : "residents (room_id)"
     rooms ||--o{ invoices : room_id
@@ -345,7 +348,7 @@ flowchart TD
     Draft -- yes --> Discard["drop it; the owner's charges<br/>go back on the tab"]
     Draft -- no --> PerRoom
     Discard --> PerRoom["PerRoom and PerPerson types for the room's kind,<br/>not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days"]
-    PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading,<br/>or to the voided invoice's when made again<br/>(the final invoice: always the latest)"]
+    PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading,<br/>or to the voided invoice's when made again<br/>(the final invoice: always the latest);<br/>less the meters behind it over the same days"]
     Metered --> Tab["every charge waiting on the tab"]
     Tab --> Done["new Draft invoice"]
 ```

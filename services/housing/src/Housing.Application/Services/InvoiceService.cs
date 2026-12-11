@@ -189,6 +189,25 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, meter.Id, cancellationToken);
     }
 
+    /// <summary>
+    /// Say that a room's meter is behind another room's, such as an annex fed from the house: the other room's bill takes its usage off
+    /// (ADR-61). Both rooms are in the same area and have a meter in use for the charge type.
+    /// </summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="roomCode">The full code of the room whose meter is behind, such as "AT2_N2".</param>
+    /// <param name="typeCode">The metered charge type.</param>
+    /// <param name="mainRoomCode">The full code of the room whose meter counts both, such as "AT2_N1"; null when it is behind none any more.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task PutMeterBehindAsync(Guid ownerId, string roomCode, string typeCode, string? mainRoomCode, CancellationToken cancellationToken)
+    {
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        Meter meter = room.MeterOf(room.Area.TypeOf(typeCode));
+        await rooms.LoadForInvoiceAsync(room, cancellationToken);
+        room.PutMeterBehind(meter.Id, mainRoomCode is null ? null : await rooms.GetAsync(ownerId, mainRoomCode, cancellationToken));
+        await SaveAsync(ownerId, meter.Id, cancellationToken);
+    }
+
     /// <summary>Replace a room's meter for a charge type: retire it with its final reading and install a new one.</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomCode">The room's full code.</param>

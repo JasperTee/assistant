@@ -17,6 +17,7 @@ message MeterSegmentRow {
   int32 to_read_on = 4;
   int32 to_value = 5;
   reserved 6; // was the share of a shared meter (ADR-31)
+  bool deducted = 7; // the usage of a meter behind the room's, taken off (ADR-61)
 }
 
 // rooms.prices (the room's own price): one amount per charge type

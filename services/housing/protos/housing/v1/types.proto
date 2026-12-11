@@ -109,6 +109,8 @@ message Meter {
   string installed_on = 2;
   optional string retired_on = 3;
   repeated MeterReading readings = 4;
+  // the full code of the room whose meter counts this one's usage too; that room's bill takes it off. Only set on a whole room
+  optional string behind = 5;
 }
 
 message MeterReading {
@@ -120,6 +122,8 @@ message MeterReading {
 message MeterSegment {
   MeterReading from = 1;
   MeterReading to = 2;
+  // the usage of a meter behind this room's: taken off, another room pays it
+  bool deducted = 3;
 }
 
 // One line of money: worked out by the service (start_on/end_on, quantity) or added by the owner (added_on).

@@ -73,7 +73,7 @@ public interface IRoomRepository
 
     /// <summary>
     /// Load what <see cref="Room.CreateInvoice"/> needs: the room's residents and tab, and its invoices, voided ones included (with
-    /// their items and payments).
+    /// their items and payments); the meters behind this room's, and the invoices of the rooms its own meters are behind (ADR-61).
     /// </summary>
     /// <param name="room">A room found by this repository.</param>
     /// <param name="cancellationToken">Stops the query.</param>

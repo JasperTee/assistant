@@ -261,6 +261,10 @@ namespace Housing.Infrastructure.Database.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BehindRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("behind_room_id");
+
                     b.Property<Guid>("ChargeTypeId")
                         .HasColumnType("uuid")
                         .HasColumnName("charge_type_id");
@@ -279,6 +283,9 @@ namespace Housing.Infrastructure.Database.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_meters");
+
+                    b.HasIndex("BehindRoomId")
+                        .HasDatabaseName("ix_meters_behind_room_id");
 
                     b.HasIndex("ChargeTypeId")
                         .HasDatabaseName("ix_meters_charge_type_id");
@@ -838,6 +845,12 @@ namespace Housing.Infrastructure.Database.Migrations
 
             modelBuilder.Entity("Housing.Domain.Billing.Entities.Meter", b =>
                 {
+                    b.HasOne("Housing.Domain.Rooms.Entities.Room", null)
+                        .WithMany()
+                        .HasForeignKey("BehindRoomId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_meters_rooms_behind_room_id");
+
                     b.HasOne("Housing.Domain.Billing.Entities.ChargeType", null)
                         .WithMany()
                         .HasForeignKey("ChargeTypeId")

@@ -257,6 +257,8 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         {
             meter.ToTable("meters");
             meter.HasOne<ChargeType>().WithMany().HasForeignKey(item => item.ChargeTypeId).OnDelete(DeleteBehavior.Restrict);
+            // the room whose meter counts this one too (ADR-61); deleting that room two years after it was removed only clears the link
+            meter.HasOne<Room>().WithMany().HasForeignKey(item => item.BehindRoomId).OnDelete(DeleteBehavior.SetNull);
             meter.OwnsMany(item => item.Readings, reading =>
             {
                 reading.ToTable("meter_readings");

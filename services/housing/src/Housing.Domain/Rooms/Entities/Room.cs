@@ -94,6 +94,11 @@ public sealed class Room
         }
 
         EnsureNoDraftWaits();
+        if (_meters.Exists(meter => meter.IsInUse && meter.BehindRoomId is not null))
+        {
+            throw new InvoiceException(InvoiceException.MeterStillBehind);
+        }
+
         _meters.Clear();
         RemovedOn = removedOn;
     }
@@ -212,7 +217,32 @@ public sealed class Room
     {
         Meter oldMeter = GetMeter(oldMeterId);
         oldMeter.Retire(replacedOn, oldFinalValue);
-        return AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
+        Meter meter = AddMeter(oldMeter.ChargeTypeId, replacedOn, newStartValue);
+        meter.PutBehind(oldMeter.BehindRoomId);
+        return meter;
+    }
+
+    /// <summary>
+    /// Say that one of this room's meters is behind another room's, such as an annex fed from the house: the house's meter counts the
+    /// annex's usage too, so the house's bill takes it off (ADR-61). A meter that replaces it stays behind.
+    /// </summary>
+    /// <param name="meterId">The meter in use that is behind.</param>
+    /// <param name="main">The other room, in the same area, with a meter in use for the same charge type; null when it is behind none any more.</param>
+    /// <exception cref="InvoiceException">The two meters do not fit (<see cref="InvoiceException.MeterCannotBeBehind"/>).</exception>
+    public void PutMeterBehind(Guid meterId, Room? main)
+    {
+        EnsureInUse();
+        Meter meter = GetMeter(meterId);
+        if (main is not null)
+        {
+            Meter? mainMeter = main._meters.Find(item => item.ChargeTypeId == meter.ChargeTypeId && item.IsInUse);
+            if (main == this || mainMeter is null || mainMeter.BehindRoomId is not null || MetersBehind(meter.ChargeTypeId).Any(item => item.IsInUse))
+            {
+                throw new InvoiceException(InvoiceException.MeterCannotBeBehind, $"The meter of {Code} cannot be behind one of {main.Code}.", [meterId]);
+            }
+        }
+
+        meter.PutBehind(main?.Id);
     }
 
     /// <summary>Remove a meter added by mistake, with its readings, while none of its usage is on an invoice; otherwise replace it (ADR-39).</summary>
@@ -354,7 +384,7 @@ public sealed class Room
     /// <item>every per-room and per-person charge (rent, internet, water by head) its kind of room pays, for the period ahead; on a move-in invoice only from
     /// <paramref name="movedInOn"/>, as a share of the period's days;</item>
     /// <item>metered usage since the last issued reading, up to the latest one, or up to the voided invoice's when the month is made again (ADR-54); a move-in invoice bills none and marks the reading on the move-in day as
-    /// where the tenant's usage starts;</item>
+    /// where the tenant's usage starts; the usage of the meters behind is taken off (ADR-61);</item>
     /// <item>every item waiting on the tab.</item>
     /// </list>
     /// A period's per-room and per-person charges are billed once. A room has one draft at a time (330), and a voided month is made again before a later one (331). A new draft for the same period replaces the old one; the owner's items on it go back
@@ -516,29 +546,69 @@ public sealed class Room
                 continue;
             }
 
-            int usage = segments.Sum(segment => segment.Usage);
+            DateOnly firstDay = segments.Min(segment => segment.From.ReadOn);
+            DateOnly lastDay = segments.Max(segment => segment.To.ReadOn);
+            List<MeterSegment> behind = SegmentsBehind(type.Id, firstDay, lastDay, issued, missing);
+            int usage = segments.Sum(segment => segment.Usage) - behind.Sum(segment => segment.Usage);
+            if (usage < 0)
+            {
+                throw new InvoiceException(
+                    InvoiceException.MoreUsedBehind, $"{Code}: the meters behind show {-usage} {type.Unit} more than its own.", behind.Select(segment => segment.MeterId).ToList());
+            }
+
             decimal unitPrice = type.UnitPrice!.Value;
             items.Add(new Charge(
                 Guid.CreateVersion7(), type.Id, type.Name, usage * unitPrice,
-                startOn: segments.Min(segment => segment.From.ReadOn), endOn: segments.Max(segment => segment.To.ReadOn),
-                quantity: usage, unit: type.Unit, unitPrice: unitPrice, meterSegments: segments));
+                startOn: firstDay, endOn: lastDay,
+                quantity: usage, unit: type.Unit, unitPrice: unitPrice, meterSegments: [.. segments, .. behind]));
         }
 
         if (missing.Count > 0)
         {
+            List<string> behind = _area.Rooms.Where(room => room != this && room.Meters.Any(meter => missing.Contains(meter.Id))).Select(room => room.Code).ToList();
+            string sameDay = behind.Count == 0 ? string.Empty : $" The meter of {string.Join(", ", behind)} is behind this room's: read both on the same day.";
             throw new InvoiceException(
-                InvoiceException.MissingReading, $"{Code}: {missing.Count} meter(s) need a new reading before the invoice can be made.", missing);
+                InvoiceException.MissingReading, $"{Code}: {missing.Count} meter(s) need a new reading before the invoice can be made.{sameDay}", missing);
         }
 
         return items;
     }
 
+    // the meters of other rooms, in use or retired, whose usage this room's meter of the type counts too; the Application ring loads them
+    private IEnumerable<Meter> MetersBehind(Guid chargeTypeId) =>
+        _area.Rooms.SelectMany(room => room.Meters).Where(meter => meter.BehindRoomId == Id && meter.ChargeTypeId == chargeTypeId);
+
+    // what the meters behind used over the same days; each must be read on the last day too, or the difference would be a guess. The first day
+    // is the last one of the invoice before, so nothing is taken off twice; a meter put behind later starts at its last reading up to that day
+    private List<MeterSegment> SegmentsBehind(Guid chargeTypeId, DateOnly firstDay, DateOnly lastDay, List<MeterSegment> issued, List<Guid> missing)
+    {
+        List<MeterSegment> segments = new List<MeterSegment>();
+        foreach (Meter meter in MetersBehind(chargeTypeId).Where(meter => meter.InstalledOn <= lastDay && !(meter.RetiredOn <= firstDay)))
+        {
+            MeterReading? to = meter.Readings.LastOrDefault(reading => reading.ReadOn <= lastDay);
+            if (to is null || (to.ReadOn < lastDay && !(meter.RetiredOn <= lastDay)))
+            {
+                missing.Add(meter.Id);
+                continue;
+            }
+
+            MeterReading from = issued.Where(segment => segment.MeterId == meter.Id && segment.To.ReadOn == firstDay && meter.Readings.Contains(segment.To))
+                    .MaxBy(segment => segment.To.Value)?.To
+                ?? meter.Readings.LastOrDefault(reading => reading.ReadOn <= firstDay)
+                ?? meter.Readings[0];
+            segments.Add(new MeterSegment(meter.Id, from, to, Deducted: true));
+        }
+
+        return segments;
+    }
+
     private Meter GetMeter(Guid meterId) =>
         _meters.Find(meter => meter.Id == meterId) ?? throw new InvoiceException(InvoiceException.MeterNotFound, meterIds: [meterId]);
 
-    // the meter's usage on the drafts and issued invoices loaded
+    // the meter's usage on the drafts and issued invoices loaded, also those of the room it is behind
     private IEnumerable<MeterSegment> BilledSegments(Guid meterId) =>
-        _invoices.Where(invoice => invoice.Status != InvoiceStatus.Voided)
+        _invoices.Concat(_area.Rooms.Where(room => room.Id == GetMeter(meterId).BehindRoomId).SelectMany(room => room.Invoices))
+            .Where(invoice => invoice.Status != InvoiceStatus.Voided)
             .SelectMany(invoice => invoice.Items)
             .SelectMany(item => item.MeterSegments ?? [])
             .Where(segment => segment.MeterId == meterId);

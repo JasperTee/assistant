@@ -84,8 +84,14 @@ public sealed class PostgresRoomRepository(HousingDbContext db) : IRoomRepositor
         ArgumentNullException.ThrowIfNull(room);
         await db.Entry(room).Collection(item => item.Residents).LoadAsync(cancellationToken);
         await OpenItems(room.Id).LoadAsync(cancellationToken);
+        // the rooms with a meter behind this one's, whose usage its invoice takes off; and the rooms this one's meters are behind, whose
+        // invoices use its readings (ADR-61)
+        List<Guid> mains = room.Meters.Select(meter => meter.BehindRoomId).OfType<Guid>().Distinct().ToList();
+        await db.Rooms.Include(other => other.Meters)
+            .Where(other => mains.Contains(other.Id) || other.Meters.Any(meter => meter.BehindRoomId == room.Id))
+            .LoadAsync(cancellationToken);
         await db.Invoices.Include(invoice => invoice.Items)
-            .Where(invoice => invoice.RoomId == room.Id)
+            .Where(invoice => invoice.RoomId == room.Id || mains.Contains(invoice.RoomId))
             .LoadAsync(cancellationToken);
     }
 

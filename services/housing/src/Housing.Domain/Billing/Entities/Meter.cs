@@ -2,7 +2,7 @@ namespace Housing.Domain.Billing.Entities;
 
 /// <summary>
 /// A physical meter in one room for one metered charge type, such as its electricity or its water meter (ADR-31). A meter is never
-/// shared. Replacing it retires it and installs a new one, so each meter keeps its own readings.
+/// shared, but it can be behind another room's (ADR-61). Replacing it retires it and installs a new one, so each meter keeps its own readings.
 /// </summary>
 public sealed class Meter
 {
@@ -29,9 +29,11 @@ public sealed class Meter
     /// <summary>The metered item it measures, such as electricity.</summary>
     public Guid ChargeTypeId { get; }
 
+    /// <summary>The room whose meter of the same charge type counts this one's usage too, or null (ADR-61); that room's bill takes it off.</summary>
+    public Guid? BehindRoomId { get; private set; }
+
     /// <summary>The day it was installed; its first reading is on this day.</summary>
     public DateOnly InstalledOn { get; }
-
 
     /// <summary>The day it was taken out, or null while in use.</summary>
     public DateOnly? RetiredOn { get; private set; }
@@ -41,6 +43,9 @@ public sealed class Meter
 
     /// <summary>True while the meter is in use.</summary>
     public bool IsInUse => RetiredOn is null;
+
+    // the room checks first that the two meters fit
+    internal void PutBehind(Guid? roomId) => BehindRoomId = roomId;
 
     /// <summary>Record a reading. The bot checks it first and asks again; this is the last guard (ADR-10).</summary>
     /// <param name="readOn">The day it was read; not before the last reading.</param>
