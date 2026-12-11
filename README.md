@@ -27,6 +27,7 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 ```text
 compose.yaml                      postgres, housing, telegram, backup on the home server (docs/operations.md)
 .env.example                      the names of every secret; the values live in .env, never committed
+global.json                       builds with the .NET 10 SDK, also where a later one is installed
 deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
 ├── Dockerfile                    the housing image, built from the repository root
