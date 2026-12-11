@@ -6,6 +6,8 @@ namespace Housing.Domain.Billing.Entities;
 /// </summary>
 public sealed class ChargeType
 {
+    private List<RoomKind> _roomKinds = [];
+
     internal ChargeType(Guid id, string code, string name, ChargeMethod method, decimal? unitPrice, string? unit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -43,6 +45,9 @@ public sealed class ChargeType
     /// <summary>The unit printed for a metered type, such as "kWh"; null for the others.</summary>
     public string? Unit { get; }
 
+    /// <summary>The kinds of room that pay it, or none when every kind does (ADR-60).</summary>
+    public IReadOnlyList<RoomKind> RoomKinds => _roomKinds.AsReadOnly();
+
     /// <summary>Change the name printed on invoices from now on, such as into the owner's language; charges already made keep theirs.</summary>
     /// <param name="name">The new name.</param>
     public void Rename(string name)
@@ -53,6 +58,11 @@ public sealed class ChargeType
 
     // the area checks the code is new in it and is not RENT or DEPOSIT
     internal void ChangeCode(string code) => Code = code;
+
+    // the area checks first that the type can be limited
+    internal void LimitTo(IEnumerable<RoomKind> kinds) => _roomKinds = kinds.Distinct().Order().ToList();
+
+    internal bool IsFor(RoomKind kind) => _roomKinds.Count == 0 || _roomKinds.Contains(kind);
 
     /// <summary>Change the price; it applies from the next invoice, and issued invoices keep the price they used.</summary>
     /// <param name="unitPrice">The new price, or null where the type allows none.</param>

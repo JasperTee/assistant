@@ -95,13 +95,14 @@ public sealed class RoomService(
     /// <param name="areaCode">The area's code, such as "AT1".</param>
     /// <param name="code">The room's code, such as "P1"; the room is then "AT1_P1".</param>
     /// <param name="name">The room's full name, such as "Room 1, ground floor".</param>
+    /// <param name="kind">What is let: a room, a kiosk, a house or an annex (ADR-60).</param>
     /// <param name="cancellationToken">Stops the command.</param>
     /// <returns>The new room.</returns>
-    public async Task<Room> AddRoomAsync(Guid ownerId, string areaCode, string code, string name, CancellationToken cancellationToken)
+    public async Task<Room> AddRoomAsync(Guid ownerId, string areaCode, string code, string name, RoomKind kind, CancellationToken cancellationToken)
     {
         Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
         await EnsureNewRoomCodeAsync(area, code, cancellationToken);
-        Room room = area.AddRoom(code, name);
+        Room room = area.AddRoom(code, name, kind);
         await SaveAsync(ownerId, room.Id, cancellationToken);
         return room;
     }
@@ -135,6 +136,19 @@ public sealed class RoomService(
     {
         Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
         room.Rename(name);
+        await SaveAsync(ownerId, room.Id, cancellationToken);
+    }
+
+    /// <summary>Change what one of the owner's rooms is, such as from a room to a kiosk; the next invoice has the charges of the new kind (ADR-60).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="roomCode">The room's full code, such as "AT1_P1".</param>
+    /// <param name="kind">The new kind.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task ChangeRoomKindAsync(Guid ownerId, string roomCode, RoomKind kind, CancellationToken cancellationToken)
+    {
+        Room room = await rooms.GetAsync(ownerId, roomCode, cancellationToken);
+        room.ChangeKind(kind);
         await SaveAsync(ownerId, room.Id, cancellationToken);
     }
 

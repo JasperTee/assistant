@@ -39,7 +39,8 @@ public sealed class RoomsRpc(RoomService rooms) : Contracts.Rooms.RoomsBase
     public override async Task<Contracts.Room> AddRoom(Contracts.AddRoomRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Room room = await rooms.AddRoomAsync(context.OwnerId(), request.Area, request.Code, request.Name, context.CancellationToken);
+        RoomKind kind = request.HasKind ? request.Kind.Same<RoomKind>("kind") : RoomKind.Room;
+        Room room = await rooms.AddRoomAsync(context.OwnerId(), request.Area, request.Code, request.Name, kind, context.CancellationToken);
         return room.ToMessage();
     }
 
@@ -54,6 +55,13 @@ public sealed class RoomsRpc(RoomService rooms) : Contracts.Rooms.RoomsBase
     {
         ArgumentNullException.ThrowIfNull(request);
         await rooms.RenameRoomAsync(context.OwnerId(), request.Room, request.Name, context.CancellationToken);
+        return new Empty();
+    }
+
+    public override async Task<Empty> ChangeRoomKind(Contracts.ChangeRoomKindRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await rooms.ChangeRoomKindAsync(context.OwnerId(), request.Room, request.Kind.Same<RoomKind>("kind"), context.CancellationToken);
         return new Empty();
     }
 

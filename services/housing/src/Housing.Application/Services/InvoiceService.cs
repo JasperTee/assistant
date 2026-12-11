@@ -88,6 +88,22 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, type.Id, cancellationToken);
     }
 
+    /// <summary>Let only some kinds of room pay one of an area's per-room or per-person charge types, any but RENT (ADR-60).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="areaCode">The area's code.</param>
+    /// <param name="typeCode">The charge type's code, such as "WATER".</param>
+    /// <param name="kinds">The kinds that pay it; none for every kind.</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when the change is saved.</returns>
+    public async Task LimitChargeTypeAsync(
+        Guid ownerId, string areaCode, string typeCode, IReadOnlyCollection<RoomKind> kinds, CancellationToken cancellationToken)
+    {
+        Area area = await areas.GetAsync(ownerId, areaCode, cancellationToken);
+        ChargeType type = area.TypeOf(typeCode);
+        area.LimitChargeType(type.Id, kinds);
+        await SaveAsync(ownerId, type.Id, cancellationToken);
+    }
+
     /// <summary>
     /// Remove one of an area's charge types, any but RENT and DEPOSIT, while no meter measures it and no charge of it waits on a tab or
     /// a draft; issued and cancelled charges keep its name (ADR-39, ADR-41).

@@ -69,13 +69,14 @@ public static class Write
             message.Unit = type.Unit;
         }
 
+        message.RoomKinds.Add(type.RoomKinds.Select(kind => kind.Same<Contracts.RoomKind>()));
         return message;
     }
 
     public static Contracts.Room ToMessage(this Room room)
     {
         ArgumentNullException.ThrowIfNull(room);
-        Contracts.Room message = new Contracts.Room { Code = room.FullCode(), Name = room.Name, Owed = room.Owed.Text() };
+        Contracts.Room message = new Contracts.Room { Code = room.FullCode(), Name = room.Name, Kind = room.Kind.Same<Contracts.RoomKind>(), Owed = room.Owed.Text() };
         message.Residents.Add(room.Residents.Select(tenant => tenant.ToMessage()));
         message.Meters.Add(room.Meters.Select(meter => meter.ToMessage(TypeCode(room, meter.ChargeTypeId))));
         foreach ((Guid typeId, decimal price) in room.Prices)

@@ -13,10 +13,11 @@ public sealed class Room
     private readonly List<Invoice> _invoices = [];
     private Area _area;
 
-    internal Room(Area area, Guid id, string code, string name)
+    internal Room(Area area, Guid id, string code, string name, RoomKind kind)
         : this(id, code, name)
     {
         _area = area;
+        Kind = kind;
     }
 
     // for EF Core, which sets the area
@@ -40,6 +41,9 @@ public sealed class Room
 
     /// <summary>The room's full name, such as "Room 1, ground floor"; two rooms may share one.</summary>
     public string Name { get; private set; }
+
+    /// <summary>What is let: a room, a kiosk, a house or an annex; it decides which of the area's charges the room pays (ADR-60).</summary>
+    public RoomKind Kind { get; private set; }
 
     /// <summary>The area the room is in, with its charge types.</summary>
     public Area Area => _area;
@@ -113,6 +117,14 @@ public sealed class Room
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         EnsureInUse();
         Name = name.Trim();
+    }
+
+    /// <summary>Change what the room is, such as from a room to a kiosk; invoices made from now on have the charges of the new kind (ADR-60).</summary>
+    /// <param name="kind">The new kind.</param>
+    public void ChangeKind(RoomKind kind)
+    {
+        EnsureInUse();
+        Kind = kind;
     }
 
     internal void EnsureInUse()
@@ -339,7 +351,7 @@ public sealed class Room
     /// Make a draft invoice for one billing period of this room (ADR-26). The period starts on the area's collection day in the given
     /// month and ends the day before the next one. The draft holds:
     /// <list type="bullet">
-    /// <item>every per-room and per-person charge (rent, internet, water by head) for the period ahead; on a move-in invoice only from
+    /// <item>every per-room and per-person charge (rent, internet, water by head) its kind of room pays, for the period ahead; on a move-in invoice only from
     /// <paramref name="movedInOn"/>, as a share of the period's days;</item>
     /// <item>metered usage since the last issued reading, up to the latest one, or up to the voided invoice's when the month is made again (ADR-54); a move-in invoice bills none and marks the reading on the move-in day as
     /// where the tenant's usage starts;</item>
@@ -416,7 +428,7 @@ public sealed class Room
         int days = periodEnd.DayNumber - from.DayNumber + 1;
         int periodDays = periodEnd.DayNumber - periodStart.DayNumber + 1;
         List<Charge> items = new List<Charge>();
-        foreach (ChargeType type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson))
+        foreach (ChargeType type in _area.ChargeTypes.Where(type => type.Method is ChargeMethod.PerRoom or ChargeMethod.PerPerson && type.IsFor(Kind)))
         {
             int quantity = type.Method == ChargeMethod.PerPerson ? _residents.Count : 1;
             bool paid = billed.Exists(item =>
@@ -548,7 +560,7 @@ public sealed class Room
         List<Charge> billed = issued.Where(other => (other.Year, other.Month) == (voided.Year, voided.Month)).SelectMany(other => other.Items).ToList();
         return voided.Items.Any(item => item.AddedOn is null
             && !billed.Exists(other => other.AddedOn is null && other.ChargeTypeId == item.ChargeTypeId)
-            && _area.ChargeTypes.Any(type => type.Id == item.ChargeTypeId
+            && _area.ChargeTypes.Any(type => type.Id == item.ChargeTypeId && type.IsFor(Kind)
                 && (type.Method == ChargeMethod.PerRoom || (type.Method == ChargeMethod.PerPerson && _residents.Count > 0))));
     }
 
