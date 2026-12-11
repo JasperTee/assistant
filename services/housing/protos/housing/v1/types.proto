@@ -58,6 +58,8 @@ message Area {
   int32 collection_day = 4;
   int32 due_days = 5;
   repeated ChargeType charge_types = 6;
+  // set once the area is taken out of use
+  optional string removed_on = 7;
 }
 
 // A kind of money of an area, such as RENT or ELEC.
@@ -83,6 +85,10 @@ message Room {
   repeated Invoice invoices = 7;
   // what the issued invoices still wait for
   string owed = 8;
+  // set once the room is taken out of use
+  optional string removed_on = 9;
+  // the owner's charges cancelled before any invoice took them; only GetEverything fills it
+  repeated Charge cancelled = 10;
 }
 
 // A meter of a room, by the charge type it measures.
@@ -143,6 +149,8 @@ message Invoice {
   optional string due_on = 11;
   optional string note = 12;
   optional string void_reason = 13;
+  // for a move-in invoice, the move-in day
+  optional string moved_in_on = 14;
 }
 
 // An invoice with the full code of its room.

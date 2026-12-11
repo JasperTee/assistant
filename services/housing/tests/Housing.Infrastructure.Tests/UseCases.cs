@@ -20,7 +20,7 @@ internal sealed class UseCases : IAsyncDisposable
         Invoices = new InvoiceService(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
         Billing = new BillingWorkflow(areas, rooms, invoices, auditLog, unitOfWork, TimeProvider.System);
         Tenancy = new TenancyWorkflow(rooms, people, documents, invoices, Rooms, auditLog, unitOfWork, TimeProvider.System);
-        Queries = new QueryWorkflow(areas, rooms, invoices, people, documents);
+        Queries = new QueryWorkflow(areas, rooms, invoices, people, documents, auditLog);
         Retention = new RetentionWorkflow(areas, rooms, invoices, people, documents, auditLog, unitOfWork, TimeProvider.System);
     }
 

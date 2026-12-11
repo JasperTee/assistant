@@ -12,12 +12,14 @@ namespace Housing.Application.Workflows;
 /// <param name="invoices">The owner's invoices.</param>
 /// <param name="people">Owners and tenants.</param>
 /// <param name="documents">Documents, leases included.</param>
+/// <param name="auditLog">The audit log, read only here.</param>
 public sealed class QueryWorkflow(
     IAreaRepository areas,
     IRoomRepository rooms,
     IInvoiceRepository invoices,
     IPersonRepository people,
-    IDocumentRepository documents)
+    IDocumentRepository documents,
+    IAuditLog auditLog)
 {
     /// <summary>"Which areas do I have?": the owner's areas in use with their charge types, ordered by code.</summary>
     /// <param name="ownerId">The owner.</param>
@@ -148,12 +150,29 @@ public sealed class QueryWorkflow(
         IReadOnlyList<Tenant> tenants = await people.ListTenantsAsync(ownerId, cancellationToken);
         List<Guid> homes = tenants.Where(tenant => tenant.RoomId is not null).Select(tenant => tenant.RoomId!.Value).ToList();
         IReadOnlyDictionary<Guid, string> codes = await rooms.CodesAsync(ownerId, homes, cancellationToken);
-        return tenants
+        return Lines(tenants, codes).Where(line => prefix is null || (line.RoomCode?.StartsWith(prefix, StringComparison.Ordinal) ?? false)).ToList();
+    }
+
+    /// <summary>"Show me the whole database": all the service keeps for the owner, whatever its status, for the workbook (ADR-59).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>Everything.</returns>
+    /// <exception cref="PersonException">There is no such owner (<see cref="PersonException.PersonNotFound"/>).</exception>
+    public async Task<Everything> GetEverythingAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Person> everyone = await people.ListAsync(ownerId, cancellationToken);
+        Owner owner = everyone.OfType<Owner>().SingleOrDefault() ?? throw new PersonException(PersonException.PersonNotFound);
+        IReadOnlyList<Area> allAreas = await areas.ListAllAsync(ownerId, cancellationToken);
+        IReadOnlyList<Room> allRooms = await rooms.ListAllAsync(ownerId, cancellationToken);
+        Dictionary<Guid, string> codes = allRooms.ToDictionary(room => room.Id, room => $"{room.Area.Code}{Codes.Separator}{room.Code}");
+        IReadOnlyList<AuditEntry> history = await auditLog.ListAsync(ownerId, cancellationToken);
+        return new Everything(owner, allAreas, allRooms, Lines(everyone.OfType<Tenant>(), codes).ToList(), history);
+    }
+
+    private static IEnumerable<TenantLine> Lines(IEnumerable<Tenant> tenants, IReadOnlyDictionary<Guid, string> codes) =>
+        tenants
             .Select(tenant => new TenantLine(tenant, tenant.RoomId is { } roomId ? codes.GetValueOrDefault(roomId) : null))
-            .Where(line => prefix is null || (line.RoomCode?.StartsWith(prefix, StringComparison.Ordinal) ?? false))
             .OrderBy(line => line.RoomCode ?? "~", StringComparer.Ordinal)
             .ThenBy(line => line.Tenant.LastName, StringComparer.CurrentCulture)
-            .ThenBy(line => line.Tenant.FirstName, StringComparer.CurrentCulture)
-            .ToList();
-    }
+            .ThenBy(line => line.Tenant.FirstName, StringComparer.CurrentCulture);
 }

@@ -7,6 +7,7 @@ package housing.v1;
 option csharp_namespace = "Housing.Api.Contracts";
 
 import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
 import "housing/v1/types.proto";
 
 // Billing a whole area for a period.
@@ -46,6 +47,8 @@ service Queries {
   rpc ListExpiring(ListExpiringRequest) returns (ExpiringPaperList);
   // Tenants, optionally only those living in one area.
   rpc ListTenants(ListTenantsRequest) returns (TenantList);
+  // All the service keeps for the owner, for the workbook (ADR-59). It grows with the data: allow a bigger reply than gRPC's 4 MB.
+  rpc GetEverything(google.protobuf.Empty) returns (Everything);
 }
 
 // What the owner gives for one room, by its code in the area, such as "P1".
@@ -208,4 +211,28 @@ message TenantLine {
 
 message TenantList {
   repeated TenantLine tenants = 1;
+}
+
+// Nothing is left out: removed areas and rooms, ended leases, voided invoices and cancelled charges are there too.
+message Everything {
+  // with their papers; every lease is one of them
+  Person owner = 1;
+  repeated Area areas = 2;
+  // without their residents: each tenant names their room
+  repeated Room rooms = 3;
+  repeated TenantLine tenants = 4;
+  // the room each lease lets or let, by the lease's id
+  map<string, string> lease_rooms = 5;
+  // oldest first
+  repeated HistoryLine history = 6;
+}
+
+// One change the owner made.
+message HistoryLine {
+  google.protobuf.Timestamp at = 1;
+  // the call that made it, such as "IssueInvoice"
+  string command = 2;
+  // what it changed: "AT1", "AT1_P1", "AT1_P1 ELEC" for a meter, "AT1 ELEC" for a charge type, an invoice's number (a draft's room);
+  // the id for a person, a paper, a file or a charge, and for what is no longer there
+  string target = 3;
 }

@@ -27,3 +27,12 @@ public sealed record ExpiringPaper(Document Paper, DateOnly ExpiresOn, IReadOnly
 /// <param name="Tenant">The tenant, with their documents.</param>
 /// <param name="RoomCode">The room they live in, such as "AT1_P1"; null if they live nowhere.</param>
 public sealed record TenantLine(Tenant Tenant, string? RoomCode);
+
+/// <summary>All the service keeps for one owner, for the workbook: what is removed, ended, voided or cancelled included (ADR-59).</summary>
+/// <param name="Owner">The owner, with their documents; every lease is one of them.</param>
+/// <param name="Areas">The areas with their charge types, ordered by code.</param>
+/// <param name="Rooms">The rooms with their meters, charges and invoices, ordered by full code.</param>
+/// <param name="Tenants">The tenants with their documents, ordered by room code then name.</param>
+/// <param name="History">The audit log, oldest first.</param>
+public sealed record Everything(
+    Owner Owner, IReadOnlyList<Area> Areas, IReadOnlyList<Room> Rooms, IReadOnlyList<TenantLine> Tenants, IReadOnlyList<AuditEntry> History);

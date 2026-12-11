@@ -42,6 +42,12 @@ public interface IPersonRepository
     /// <returns>The tenants.</returns>
     Task<IReadOnlyList<Tenant>> ListTenantsAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>The owner and all their tenants, with their documents (leases included) and the documents' files (ADR-59).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The people; none when the owner is unknown.</returns>
+    Task<IReadOnlyList<Person>> ListAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Add a new owner; it is stored at the next save.</summary>
     /// <param name="owner">The owner.</param>
     void Add(Owner owner);

@@ -37,6 +37,22 @@ public class DatabaseTests(PostgresFixture postgres)
         Assert.Empty(warnings);
     }
 
+    // a new table fails this test until QueryWorkflow.GetEverythingAsync returns it too: the workbook shows the whole database (ADR-59)
+    [Fact]
+    public void Tables_AreAllInGetEverything()
+    {
+        using HousingDbContext db = postgres.NewDb();
+
+        IEnumerable<string?> tables = db.Model.GetEntityTypes().Select(type => type.GetTableName()).Distinct().Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            [
+                "areas", "audit_entries", "charge_types", "charges", "contact_details", "document_files", "documents", "file_locations", "identity_cards",
+                "invoices", "leases", "meter_readings", "meters", "payments", "people", "person_documents", "residence_registrations", "rooms",
+            ],
+            tables);
+    }
+
     [Fact]
     public async Task Save_TwoAreasWithOneCodeAtOnce_TheSecondIsAConflict()
     {
