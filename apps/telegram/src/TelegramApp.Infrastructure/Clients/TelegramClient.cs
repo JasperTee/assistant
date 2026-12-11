@@ -11,6 +11,9 @@ public sealed class TelegramClient(string token, HttpClient http) : ITelegram
 {
     private const int WaitSeconds = 50;
 
+    // Telegram refuses a longer message
+    private const int LongestMessage = 4096;
+
     private readonly TelegramBotClient _bot = new TelegramBotClient(token, http);
 
     /// <inheritdoc/>
@@ -20,11 +23,23 @@ public sealed class TelegramClient(string token, HttpClient http) : ITelegram
             offset: after is { } last ? checked((int)(last + 1)) : null, timeout: WaitSeconds, allowedUpdates: [UpdateType.Message], cancellationToken: cancellationToken);
         return updates
             .Select(update => new IncomingMessage(
-                update.Id, update.Message?.From?.Id ?? 0, update.Message?.Chat.Type == ChatType.Private, update.Message?.Text))
+                update.Id, update.Message?.From?.Id ?? 0, update.Message?.Chat.Type == ChatType.Private, update.Message?.Text,
+                update.Message?.From?.LanguageCode))
             .ToList();
     }
 
     /// <inheritdoc/>
-    public async Task SendAsync(long userId, string text, CancellationToken cancellationToken) =>
-        await _bot.SendMessage(userId, text, cancellationToken: cancellationToken);
+    public async Task SendAsync(long userId, string text, CancellationToken cancellationToken)
+    {
+        for (int start = 0, length; start < text.Length; start += length)
+        {
+            length = Math.Min(LongestMessage, text.Length - start);
+            if (start + length < text.Length && char.IsHighSurrogate(text[start + length - 1]))
+            {
+                length--; // an emoji is two characters: never cut between them
+            }
+
+            await _bot.SendMessage(userId, text.Substring(start, length), cancellationToken: cancellationToken);
+        }
+    }
 }

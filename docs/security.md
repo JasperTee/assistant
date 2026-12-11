@@ -20,7 +20,7 @@ Rules that hold in every service and app.
 - Every paper is a document (ADR-20). People's names, phone numbers and emails, every field of an ID card (CCCD) and of a residence registration, both parties written on a lease, and every stored document file (photos, PDFs; the bot encrypts the files it stores, ADR-49) are encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram, except as written below. Backup and cloud copies are made from the encrypted files. A file keeps no original name: every copy is named after its id, so a path never shows who it belongs to (ADR-25).
 - An invoice image (ADR-49) carries no personal data: the area, the room's code, the period, the number and the amounts, never a person's name or phone. It may be sent over Telegram and is stored unencrypted.
 - Encryption is AES-256-GCM with a new random nonce for every value (ADR-23); the key lives in secrets, like every other secret. It can be changed with one command that encrypts every value again; the old key is kept 30 more days for the backups made with it (ADR-51).
-- The exception (ADR-22, ADR-57): the owner may send names, contact details, ID numbers and papers, the lease included, to the bot, as text, photo or file. The LLM gets them for that one reading only, never in later requests; every field is read back and confirmed before it is saved; a paper's photo or file is deleted from the chat once saved.
+- The exception (ADR-22, ADR-57): the owner may send names, contact details, ID numbers and papers, the lease included, to the bot, as text, photo or file. The LLM gets them for that one reading only, never in later requests (the bot's short memory of the conversation is never stored and leaves out long numbers, ADR-58); every field is read back and confirmed before it is saved; a paper's photo or file is deleted from the chat once saved.
 - The bot may show the owner a tenant's name and contact details; an ID number always with its last four digits only, also in the workbook it sends. The workbook is read by code, never by the LLM (ADR-57).
 - Money, dates, and the codes and names of areas, rooms and charge types stay readable, because invoices and "expires soon" lists need them.
 - Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
@@ -36,6 +36,8 @@ Rules that hold in every service and app.
 ## Business rules and the LLM
 
 - The domain is the last check of every business rule; a broken rule throws its service's exception (ADR-15).
+- The LLM writes no figure, date or code of its own: it names a command, and the code runs it and writes the answer (ADR-58).
+- What the LLM costs is counted and stops at a monthly limit (ADR-58).
 - The LLM never does arithmetic: it reads numbers from the owner's words or photos, and code does every calculation.
 - Readings and other numbers read from a photo are read back to the owner and confirmed before they are used.
 - An invoice is issued only after the owner confirms the draft; issued invoices never change (ADR-18).

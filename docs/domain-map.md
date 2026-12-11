@@ -346,17 +346,18 @@ flowchart TD
 
 ## 6. The Telegram app
 
-One program for every bot (ADR-56), in the same rings. For now it has the Housing bot, which knows `/start` and `/status`, and asks Housing
-only whether it is up.
+One program for every bot (ADR-56), in the same rings. For now it has the Housing bot, which understands the owner's words through the LLM
+(ADR-58) and has one command: say whether Housing is up and what the LLM has cost.
 
 ```mermaid
 flowchart LR
     Bot["TelegramApp.Bot<br/>TelegramSetup, BotWorker,<br/>migrations at start"] --> Infrastructure
-    Infrastructure["TelegramApp.Infrastructure<br/>TelegramClient, GrpcHousing,<br/>PostgresHandledUpdates"] --> Application
-    Application["TelegramApp.Application<br/>HousingBot + Ports (ITelegram,<br/>IHousing, IHandledUpdates)"]
+    Infrastructure["TelegramApp.Infrastructure<br/>TelegramClient, GrpcHousing,<br/>ClaudeLlmProvider, Postgres*"] --> Application
+    Application["TelegramApp.Application<br/>HousingBot, LimitedLlm, Words,<br/>ShortMemory + Ports (ITelegram, IHousing,<br/>ILlmProvider, ...)"]
     Infrastructure -. "asks for messages, sends replies" .-> Telegram["Telegram"]
     Infrastructure -. "gRPC" .-> Housing["Housing.Api"]
-    Infrastructure --> Database[("telegram<br/>handled_updates")]
+    Infrastructure -. "one message" .-> Claude["Claude's API"]
+    Infrastructure --> Database[("telegram<br/>handled_updates,<br/>llm_spending, translations")]
 ```
 
 A message goes:
@@ -367,6 +368,7 @@ sequenceDiagram
     participant B as HousingBot
     participant T as Telegram
     participant D as handled_updates
+    participant L as LimitedLlm
     loop until the app stops
         W->>B: RunOnceAsync
         B->>T: new messages? (waits up to 50 seconds)
@@ -377,7 +379,11 @@ sequenceDiagram
             B->>D: take the update
             alt taken before
                 B->>B: nothing more to do
-            else the first time
+            else /start, /status, not a text
+                B->>T: fixed words
+            else the first time, in the owner's words
+                B->>L: the message, the short memory, the commands
+                L-->>B: words, or a command the code runs, or nothing at the limit
                 B->>T: the reply
             end
         end
@@ -385,4 +391,10 @@ sequenceDiagram
     end
 ```
 
-`handled_updates` is the app's only table: the bot, Telegram's number and when it was taken, kept three days.
+The fixed words go through `Words`, which translates them once. The app's tables:
+
+| Table | Holds |
+| --- | --- |
+| `handled_updates` | the bot, Telegram's number and when it was taken; kept three days |
+| `llm_spending` | what the LLM has cost, one line a month |
+| `translations` | the fixed words in each language the owner has written in |

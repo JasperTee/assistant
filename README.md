@@ -11,7 +11,7 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), the owner's questions (`QueryWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
 | Housing gRPC API: contracts in `protos/`, the workflows and small tasks as RPCs, the owner in the `owner-id` header, rule codes as gRPC statuses, migrations, health check (ADR-46) | Done, tested over gRPC |
 | Docker on the home server: one PostgreSQL with a database per service, the housing image built on the server, no published port, daily backups kept 30 days on the server and in an encrypted cloud copy (ADR-48) | Done, tried on the laptop |
-| Telegram app: one program for every bot, the Housing bot answers only its owner and says whether everything runs, its own database, in Docker beside Housing (ADR-56) | Started, tested |
+| Telegram app: one program for every bot, the Housing bot answers only its owner, its own database, in Docker beside Housing (ADR-56); the LLM understands the owner's words and answers in the language of each message, within a monthly limit (ADR-58) | Started, tested |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
 ## Next
@@ -59,12 +59,12 @@ services/housing/
 apps/telegram/
 ├── Dockerfile                    the app's image, built from the repository root
 ├── TelegramApp.slnx
-├── src/TelegramApp.Application/      HousingBot: what the bot does with a message; Ports/: Telegram, the housing service, the updates taken
-├── src/TelegramApp.Infrastructure/   Clients/: Telegram, Housing over gRPC; Database/: TelegramDbContext (EF Core, PostgreSQL), Migrations/
+├── src/TelegramApp.Application/      HousingBot: what the bot does with a message; LimitedLlm, Words, FixedWords, ShortMemory (ADR-58); Ports/
+├── src/TelegramApp.Infrastructure/   Clients/: Telegram, Claude, Housing over gRPC; Database/: TelegramDbContext (EF Core, PostgreSQL), Migrations/
 ├── src/TelegramApp.Bot/              Program.cs, TelegramSetup (wiring), BotWorker (keeps the bots running)
 └── tests/
-    ├── TelegramApp.Application.Tests/      the bot with fake ports
-    └── TelegramApp.Infrastructure.Tests/   the Telegram and gRPC clients, and the database on PostgreSQL in Docker
+    ├── TelegramApp.Application.Tests/      the bot, its words and its memory with fake ports
+    └── TelegramApp.Infrastructure.Tests/   the Telegram, Claude and gRPC clients, and the database on PostgreSQL in Docker
 ```
 
 ## Run the checks
@@ -93,7 +93,7 @@ Then `dotnet run --project src/Housing.Api`: it brings the database up to date a
 
 ## Run the Telegram app on the laptop
 
-It needs a PostgreSQL database `telegram`, the bot's token and your Telegram user id ([how to get them](docs/operations.md#once-set-up-the-server)), kept in user secrets. Once, from `apps/telegram`:
+It needs a PostgreSQL database `telegram`, the bot's token, your Telegram user id and a key for Claude's API ([how to get them](docs/operations.md#once-set-up-the-server)), kept in user secrets. Once, from `apps/telegram`:
 
 ```bash
 dotnet user-secrets --project src/TelegramApp.Bot set "ConnectionStrings:Telegram" "Host=localhost;Database=telegram;Username=telegram;Password=<yours>"
@@ -103,10 +103,14 @@ dotnet user-secrets --project src/TelegramApp.Bot set "ConnectionStrings:Telegra
 dotnet user-secrets --project src/TelegramApp.Bot set "Telegram:OwnerId" "<your Telegram user id>"
 ```
 
-The token is asked for without showing it, so it stays out of the shell's history:
+The token and the key are asked for without showing them, so they stay out of the shell's history:
 
 ```bash
 read -rs TOKEN && dotnet user-secrets --project src/TelegramApp.Bot set "Telegram:HousingToken" "$TOKEN" > /dev/null; unset TOKEN
+```
+
+```bash
+read -rs KEY && dotnet user-secrets --project src/TelegramApp.Bot set "Anthropic:ApiKey" "$KEY" > /dev/null; unset KEY
 ```
 
 Then `DOTNET_ENVIRONMENT=Development dotnet run --project src/TelegramApp.Bot`. It looks for the housing service on `localhost:5000`, and says so when that does not answer.

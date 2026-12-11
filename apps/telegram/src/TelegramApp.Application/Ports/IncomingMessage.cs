@@ -5,4 +5,5 @@ namespace TelegramApp.Application.Ports;
 /// <param name="SenderId">The Telegram user who sent it, or 0 when Telegram names nobody.</param>
 /// <param name="IsPrivate">True in a private chat with the bot, false in a group or a channel.</param>
 /// <param name="Text">The words, or null for anything else (a photo, a sticker).</param>
-public sealed record IncomingMessage(long UpdateId, long SenderId, bool IsPrivate, string? Text);
+/// <param name="Language">The language of the sender's Telegram, as a tag such as "fr", or null when Telegram does not say.</param>
+public sealed record IncomingMessage(long UpdateId, long SenderId, bool IsPrivate, string? Text, string? Language);

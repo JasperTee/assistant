@@ -61,6 +61,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [55](#adr-55--the-final-draft-and-the-move-in-draft) | The final draft and the move-in draft | 2026-12-10 |
 | [56](#adr-56--the-telegram-app) | The Telegram app | 2026-12-10 |
 | [57](#adr-57--what-goes-through-telegram-and-to-the-llm) | What goes through Telegram and to the LLM | 2026-12-10 |
+| [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the Telegram app | 2026-12-11 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -801,7 +802,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Only the owner, only in private:** a message from anyone else, or in a group, gets no answer. The log says that it happened, never what a message said nor who sent it.
   - **A message is taken before it is answered:** its number is stored first. If the app stops halfway the owner gets no answer and asks again; nothing is ever done twice. Telegram's numbers start again from a random one after a quiet week, so they are remembered for three days and never compared.
   - **The LLM decides nothing:** it turns a message into a command and writes the reply; code checks and runs the command. Every change waits for the owner's button, one button for all the changes of one message; a question is answered at once.
-- **Not yet:** the LLM. Until then the bot knows `/start` and `/status`, and its few answers are fixed words in English.
+- **The LLM itself:** ADR-58.
 
 ## ADR-57 — What goes through Telegram and to the LLM
 
@@ -814,3 +815,16 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The workbook is read by code,** never by the LLM. Housing keeps the data and the workbook is a view of it: the app shows what differs and saves what the owner confirms; an issued invoice never changes from it.
 - **Cost:** Telegram and the LLM's provider see these details once. Chats with a bot are not end-to-end encrypted, so what the owner wants nobody else to see is not sent.
 - **As before:** encrypted storage, the two years, and invoice images without personal data (ADR-23, ADR-43, ADR-49).
+
+## ADR-58 — The LLM in the Telegram app
+
+- **Context:** the owner writes to the bot in their own words and language. The LLM has to understand them and speak for the bot, without making up a figure, at a known cost a month.
+- **Chosen:**
+  - **Claude Opus 5.5 for everything,** through its official library, behind the `ILlmProvider` port (ADR-06). The model and its prices sit together in the adapter. It runs at low effort: a message is short, and the code does the work.
+  - **One call for one message:** the LLM answers in words, or names one of the commands it was offered. The code runs the command and writes that answer itself, so every figure, date and code comes from the code, and what a command found never goes back to the LLM.
+  - **Fixed words are written once, in English, in the code** (`FixedWords`). The LLM translates them all together, once for each language the owner writes in, and the app keeps them in its database: the same words every time, also when the LLM is down or at its limit. A translation that loses a line, a figure's place or a command's name is refused; the words stay in English and it is tried again an hour later. There is no translation file in the repository.
+  - **The bot follows the language of each message:** there is no setting for it. With every answer the LLM says which language it is in (words come as a JSON object, a command takes the language as its input), and the fixed words, `/status` included, follow the last one. Before the owner has written anything, also after a restart, it is the language of their Telegram, or else English.
+  - **A limit for each month:** what each call cost is worked out from the tokens it used and added to the month in the database. At 80% the bot tells the owner, once. At the limit it stops asking the LLM until next month; `/start`, `/status` and buttons go on. The last call may go a little past the limit. The same limit is set in the provider's console, as a second guard.
+  - **A short memory:** the last 20 messages, questions and answers, for at most 24 hours, so "and room 2?" is understood. Of a command it keeps the name only. It is kept in memory only, never stored, and gone after a restart. Numbers of nine digits or more (a phone, an ID card) are left out of it; messages that carry a paper or a person's details will be left out whole, with the task that reads them (ADR-57).
+- **Cost:** a restart forgets the conversation. Amounts of nine digits or more are left out of the memory too, not out of the message being answered.
+- **Not yet:** the commands that read and change the housing data. For now there is one, `show_status`.

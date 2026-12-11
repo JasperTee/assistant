@@ -48,6 +48,8 @@ services:
       ConnectionStrings__Telegram: Host=postgres;Database=telegram;Username=telegram;Password=${TELEGRAM_DB_PASSWORD}
       Telegram__HousingToken: ${TELEGRAM_TOKEN_HOUSING:?set TELEGRAM_TOKEN_HOUSING in .env}
       Telegram__OwnerId: ${OWNER_TELEGRAM_ID:?set OWNER_TELEGRAM_ID in .env}
+      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
+      Llm__MonthlyLimit: ${LLM_MONTHLY_LIMIT:-25}
       Housing__Address: http://housing:5000
       TZ: ${TZ:-UTC}
     depends_on:

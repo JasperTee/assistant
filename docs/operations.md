@@ -39,13 +39,17 @@ networks: backend (internal: no way out), outside (the internet, for the Telegra
 6. Make the Housing bot in Telegram: send `/newbot` to @BotFather and put the token it gives in `.env` as `TELEGRAM_TOKEN_HOUSING`. Put
    your own Telegram user id, a number that @userinfobot tells you, in `OWNER_TELEGRAM_ID`. The token is a password: whoever has it
    controls the bot. If it leaks, `/revoke` in @BotFather makes a new one.
-7. Start everything:
+7. Make a key for Claude's API in the [Claude Console](https://platform.claude.com) and put it in `.env` as `ANTHROPIC_API_KEY`. Set the
+   same monthly limit there as in `LLM_MONTHLY_LIMIT` (25 if empty): the app counts what it spends, the console is the second guard.
+8. Start everything:
 
    ```bash
    docker compose up -d --build
    ```
 
-Then send the bot `/status`: it answers "Everything is running." A bot runs in one place at a time: stop it on the laptop before it
+Then send the bot `/status`: it answers that everything is running, and what the LLM has cost this month. The first answer takes a little
+longer, while the LLM translates the app's fixed words. Take a backup with `docker compose exec backup backup.sh now`: the one made at
+the first start ran before the services had made their tables, so it is empty. A bot runs in one place at a time: stop it on the laptop before it
 starts on the server, or Telegram refuses both in turn (error 409 in the log).
 
 ## Every day

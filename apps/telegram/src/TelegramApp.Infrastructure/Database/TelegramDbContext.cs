@@ -7,6 +7,12 @@ public sealed class TelegramDbContext(DbContextOptions<TelegramDbContext> option
     /// <summary>The updates each bot has taken in the last days.</summary>
     public DbSet<HandledUpdate> HandledUpdates => Set<HandledUpdate>();
 
+    /// <summary>What the LLM has cost, one line a month.</summary>
+    public DbSet<MonthlySpending> LlmSpending => Set<MonthlySpending>();
+
+    /// <summary>The app's fixed words in other languages.</summary>
+    public DbSet<Translation> Translations => Set<Translation>();
+
     /// <summary>Point the options at a PostgreSQL database with the naming rules of this repository.</summary>
     /// <param name="builder">The options builder.</param>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
@@ -24,6 +30,16 @@ public sealed class TelegramDbContext(DbContextOptions<TelegramDbContext> option
         {
             update.ToTable("handled_updates");
             update.HasKey(item => new { item.Bot, item.UpdateId });
+        });
+        modelBuilder.Entity<MonthlySpending>(spending =>
+        {
+            spending.ToTable("llm_spending");
+            spending.HasKey(item => item.Month);
+        });
+        modelBuilder.Entity<Translation>(translation =>
+        {
+            translation.ToTable("translations");
+            translation.HasKey(item => new { item.Language, item.English });
         });
     }
 }
