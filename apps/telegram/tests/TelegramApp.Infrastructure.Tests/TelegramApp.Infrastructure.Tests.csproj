@@ -1,4 +1,4 @@
-<!-- tests for TelegramApp.Infrastructure: a real PostgreSQL in Docker (Testcontainers), a Telegram that answers from memory, and a gRPC health service started in the test. Shared settings: /Directory.Build.props -->
+<!-- tests for TelegramApp.Infrastructure: a real PostgreSQL in Docker (Testcontainers), a Telegram that answers from memory, a gRPC health service started in the test, and a small workbook made in a temporary folder. Shared settings: /Directory.Build.props -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
@@ -24,6 +24,7 @@
     <Using Include="TelegramApp.Application.Ports" />
     <Using Include="TelegramApp.Infrastructure.Clients" />
     <Using Include="TelegramApp.Infrastructure.Database" />
+    <Using Include="TelegramApp.Infrastructure.Workbook" />
   </ItemGroup>
 
   <ItemGroup>
