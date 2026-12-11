@@ -103,6 +103,14 @@ public sealed class InvoicesRpc(InvoiceService invoices) : Contracts.Invoices.In
         return meter.ToMessage(request.ChargeType.Trim().ToUpperInvariant());
     }
 
+    public override async Task<Empty> PutMeterBehind(Contracts.PutMeterBehindRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await invoices.PutMeterBehindAsync(
+            context.OwnerId(), request.Room, request.ChargeType, request.HasMainRoom ? request.MainRoom : null, context.CancellationToken);
+        return new Empty();
+    }
+
     public override async Task<Contracts.Invoice> CreateInvoice(Contracts.CreateInvoiceRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -34,6 +34,9 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError DraftWaiting = new HousingError(330, "A room has one draft at a time: issue or remove it before the next reading, another period's draft, a void or removing the room.");
     public static readonly HousingError EarlierMonthVoided = new HousingError(331, "An earlier month's invoice was voided and not made again: make it again before a later month's, or before the last resident moves out.");
     public static readonly HousingError TypeForEveryKind = new HousingError(332, "Only a per-room or per-person charge type other than RENT can be limited to kinds of room: a metered one is paid by the rooms with its meter, a manual one is added by hand.");
+    public static readonly HousingError MeterCannotBeBehind = new HousingError(333, "A meter can only be behind the meter in use another room of the area has for the same charge type, one level deep: not behind a meter that is itself behind another.");
+    public static readonly HousingError MoreUsedBehind = new HousingError(334, "The meters behind this room's cannot show more usage than its own; one of the readings is wrong.");
+    public static readonly HousingError MeterStillBehind = new HousingError(335, "This room's meter is behind another room's: bill that room up to this meter's last reading, then take the meter out from behind it.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

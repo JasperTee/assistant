@@ -78,7 +78,8 @@ public static class Write
         ArgumentNullException.ThrowIfNull(room);
         Contracts.Room message = new Contracts.Room { Code = room.FullCode(), Name = room.Name, Kind = room.Kind.Same<Contracts.RoomKind>(), Owed = room.Owed.Text() };
         message.Residents.Add(room.Residents.Select(tenant => tenant.ToMessage()));
-        message.Meters.Add(room.Meters.Select(meter => meter.ToMessage(TypeCode(room, meter.ChargeTypeId))));
+        message.Meters.Add(room.Meters.Select(meter =>
+            meter.ToMessage(TypeCode(room, meter.ChargeTypeId), room.Area.Rooms.SingleOrDefault(other => other.Id == meter.BehindRoomId)?.FullCode())));
         foreach ((Guid typeId, decimal price) in room.Prices)
         {
             message.Prices[TypeCode(room, typeId)] = price.Text();
@@ -94,13 +95,18 @@ public static class Write
         return message;
     }
 
-    public static Contracts.Meter ToMessage(this Meter meter, string typeCode)
+    public static Contracts.Meter ToMessage(this Meter meter, string typeCode, string? behind = null)
     {
         ArgumentNullException.ThrowIfNull(meter);
         Contracts.Meter message = new Contracts.Meter { ChargeType = typeCode, InstalledOn = meter.InstalledOn.Text() };
         if (meter.RetiredOn is { } retiredOn)
         {
             message.RetiredOn = retiredOn.Text();
+        }
+
+        if (behind is not null)
+        {
+            message.Behind = behind;
         }
 
         message.Readings.Add(meter.Readings.Select(reading => reading.ToMessage()));
@@ -167,6 +173,7 @@ public static class Write
         {
             From = segment.From.ToMessage(),
             To = segment.To.ToMessage(),
+            Deducted = segment.Deducted,
         }));
         return message;
     }

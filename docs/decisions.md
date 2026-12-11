@@ -64,6 +64,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the Telegram app | 2026-12-11 |
 | [59](#adr-59--the-workbook-shows-the-whole-database) | The workbook shows the whole database | 2026-12-11 |
 | [60](#adr-60--charges-by-kind-of-room) | Charges by kind of room | 2026-12-11 |
+| [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -503,6 +504,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-31 — Meters belong to rooms
 
+> A meter can be behind another room's, whose bill takes its usage off (ADR-61).
+
 - **Context:** a meter belonged to the area and was attached to one room or shared by several, with a split mode (equally or by residents). The split by residents counted the people living there when the invoice was made, which made the order of a move-out matter for money. The owner does not share meters: a room has its own electricity meter and water meter.
 - **Chosen:**
   - **A meter belongs to one room:** `room.AddMeter(chargeType, installedOn, startValue)` and `room.ReplaceMeter(meter, replacedOn, oldFinal, newStart)`. `Area.AddMeter`, `Area.ReplaceMeter`, `Room.AttachMeter` and `SplitMode` are gone. In the database, `meters.room_id` replaces `meters.area_id`, and `rooms.meter_ids` is gone.
@@ -853,3 +856,18 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Never limited** (rule 332): RENT, which comes from the lease; a metered type, which only the rooms with its meter pay; a manual one, which is added by hand.
   - **Two prices are two types**, each with its own code and the same printed name: WATER by head for rooms and kiosks, WATERM3 by meter for the house.
   - **Stored** as names: `rooms.kind`, and `charge_types.room_kinds` as a list. Rooms made before are `Room`, and charge types made before are for every kind.
+
+## ADR-61 — A meter behind another
+
+- **Context:** a house's electricity meter also counts the annex behind it, which has its own meter and its own bill. The owner's workbook takes the annex's usage off the house's: 623 − 200 = 423 kWh. A room paid its whole meter (ADR-31), so those 200 kWh would have been billed twice.
+- **Options:** (a) the service knows which meter is behind which and takes the usage off; (b) the owner adds a credit to the house every month.
+- **Chosen:** (a).
+  - **`PutMeterBehind`** says that a room's meter is behind another room's, for one charge type; both rooms are in the same area, and it goes one level deep (333). The link is to the room, so it lasts when either meter is replaced.
+  - **The main room's bill** is its own usage less the usage of the meters behind over the same days. The charge keeps both as `MeterSegment`s, those taken off marked `Deducted`, so the invoice can show how the number was reached. The room behind is billed as before.
+  - **Read on the same day:** the main room's invoice needs a reading of each meter behind on the day its own was read, the move-in day included (325); with another day the difference would be a guess. The next bill starts from the readings this one stopped at, so nothing is taken off twice or left out. A meter put behind later starts at its last reading up to the day the main room's bill starts.
+  - **More used behind than on the main meter** is refused (334): one of the readings is wrong.
+  - **What a bill used stays:** the last reading of a meter behind, or the meter, cannot be removed while the main room's draft or issued invoice uses it.
+  - **Taking the room behind out of use** is refused while its meter is still behind (335): the main room is billed first, or it would pay the usage up to that day.
+  - **Taking a meter out from behind** counts from the main room's next invoice, so the main room is billed up to that day first.
+  - **`BillArea`** records every reading first and makes the drafts after, so the order of the rooms does not matter.
+- **Cost:** making an invoice also loads the rooms behind, and a room behind loads the invoices of its main room.

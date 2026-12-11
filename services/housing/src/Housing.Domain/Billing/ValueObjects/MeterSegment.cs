@@ -4,7 +4,8 @@ namespace Housing.Domain.Billing.ValueObjects;
 /// <param name="MeterId">The meter.</param>
 /// <param name="From">The reading the usage starts at.</param>
 /// <param name="To">The reading the usage ends at.</param>
-public sealed record MeterSegment(Guid MeterId, MeterReading From, MeterReading To)
+/// <param name="Deducted">True for a meter behind this room's: its usage is taken off, another room pays it (ADR-61).</param>
+public sealed record MeterSegment(Guid MeterId, MeterReading From, MeterReading To, bool Deducted = false)
 {
     /// <summary>The usage: To − From.</summary>
     public int Usage => To.Value - From.Value;

@@ -53,6 +53,7 @@ public sealed class BillingWorkflow(
         SortedDictionary<string, Invoice> drafts = new SortedDictionary<string, Invoice>(StringComparer.Ordinal);
         SortedDictionary<string, Invoice> issued = new SortedDictionary<string, Invoice>(StringComparer.Ordinal);
         HashSet<Guid> given = new HashSet<Guid>();
+        Dictionary<string, Room> ready = new Dictionary<string, Room>();
         foreach ((string roomCode, IReadOnlyList<BillLine> roomLines) in lines)
         {
             string where = $"{area.Code}{Codes.Separator}{roomCode.Trim().ToUpperInvariant()}";
@@ -82,11 +83,17 @@ public sealed class BillingWorkflow(
                 continue;
             }
 
-            bool applied = WorkflowSteps.ApplyAll(problems, where, room, roomLines, readOn);
+            if (WorkflowSteps.ApplyAll(problems, where, room, roomLines, readOn))
+            {
+                ready[where] = room;
+            }
+        }
 
-            // the room was loaded for the checks above; the draft is made from what is in memory
-            Invoice? draft = applied ? WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month)) : null;
-            if (draft is not null)
+        // the drafts come after every reading: a room's bill takes off the meters behind its own, which are other rooms' (ADR-61); the
+        // rooms were loaded for the checks above, so the drafts are made from what is in memory
+        foreach ((string where, Room room) in ready)
+        {
+            if (WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month)) is { } draft)
             {
                 drafts[where] = draft;
             }

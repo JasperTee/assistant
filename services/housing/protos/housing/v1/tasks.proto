@@ -43,6 +43,7 @@ service Invoices {
   rpc RemoveLastReading(RemoveLastReadingRequest) returns (google.protobuf.Empty);
   rpc RemoveMeter(RemoveMeterRequest) returns (google.protobuf.Empty);
   rpc ReplaceMeter(ReplaceMeterRequest) returns (Meter);
+  rpc PutMeterBehind(PutMeterBehindRequest) returns (google.protobuf.Empty);
   rpc CreateInvoice(CreateInvoiceRequest) returns (Invoice);
   rpc RemoveDraft(RemoveDraftRequest) returns (google.protobuf.Empty);
   rpc IssueInvoice(IssueInvoiceRequest) returns (Invoice);
@@ -228,6 +229,14 @@ message RemoveLastReadingRequest {
 message RemoveMeterRequest {
   string room = 1;
   string charge_type = 2;
+}
+
+// The room's meter is behind the main room's, which counts its usage too; the main room's bill takes it off.
+message PutMeterBehindRequest {
+  string room = 1;
+  string charge_type = 2;
+  // a room of the same area; not set when the meter is behind none any more
+  optional string main_room = 3;
 }
 
 message ReplaceMeterRequest {
