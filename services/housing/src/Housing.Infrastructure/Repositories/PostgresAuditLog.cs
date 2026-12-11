@@ -8,6 +8,10 @@ public sealed class PostgresAuditLog(HousingDbContext db) : IAuditLog
     public void Add(AuditEntry entry) => db.AuditEntries.Add(entry);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<AuditEntry>> ListAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.AuditEntries.Where(entry => entry.OwnerId == ownerId).OrderBy(entry => entry.At).ThenBy(entry => entry.Id).ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AuditEntry>> FindBeforeAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
         await db.AuditEntries.Where(entry => entry.OwnerId == ownerId && entry.At < at).ToListAsync(cancellationToken);
 

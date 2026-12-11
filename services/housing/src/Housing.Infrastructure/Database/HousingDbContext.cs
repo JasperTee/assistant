@@ -146,6 +146,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
                 .OnDelete(DeleteBehavior.ClientCascade);
             room.Ignore(item => item.Area);
             room.Ignore(item => item.Tab);
+            room.Ignore(item => item.Cancelled);
             room.Ignore(item => item.Prices);
         });
     }

@@ -62,6 +62,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [56](#adr-56--the-telegram-app) | The Telegram app | 2026-12-10 |
 | [57](#adr-57--what-goes-through-telegram-and-to-the-llm) | What goes through Telegram and to the LLM | 2026-12-10 |
 | [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the Telegram app | 2026-12-11 |
+| [59](#adr-59--the-workbook-shows-the-whole-database) | The workbook shows the whole database | 2026-12-11 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -661,7 +662,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-45 — The app's questions and the gRPC entry
 
-> The owner's id rides in the "owner-id" header of each call, not in its message (ADR-46). `ListIssuedAsync` became `ListUnpaidAsync`, which filters in the database, and `CodesAsync` takes the rooms an answer names (ADR-47).
+> An eighth question, `GetEverything`, returns all the owner's data for the workbook (ADR-59). The owner's id rides in the "owner-id" header of each call, not in its message (ADR-46). `ListIssuedAsync` became `ListUnpaidAsync`, which filters in the database, and `CodesAsync` takes the rooms an answer names (ADR-47).
 
 - **Context:** the service only changed data; the app also needs to answer the owner ("who still owes?", "what runs out soon?") and to learn the ids it passes back (a charge on the tab, a payment, a tenant). Before the gRPC entry is built, the owner settled who calls the service and how it knows the owner.
 - **Chosen:**
@@ -828,3 +829,15 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **A short memory:** the last 20 messages, questions and answers, for at most 24 hours, so "and room 2?" is understood. Of a command it keeps the name only. It is kept in memory only, never stored, and gone after a restart. Numbers of nine digits or more (a phone, an ID card) are left out of it; messages that carry a paper or a person's details will be left out whole, with the task that reads them (ADR-57).
 - **Cost:** a restart forgets the conversation. Amounts of nine digits or more are left out of the memory too, not out of the message being answered.
 - **Not yet:** the commands that read and change the housing data. For now there is one, `show_status`.
+
+## ADR-59 — The workbook shows the whole database
+
+- **Context:** the workbook was a way to bring data in (ADR-57), and an export of every table was planned for later. The owner also looks at the database through it, so it must show all of it. The app could not read the owner's own papers, removed areas and rooms, voided invoices, cancelled charges, the room of an ended lease, or the audit log.
+- **Options:** (a) one question that returns everything the service keeps for the owner; (b) a new question for each missing piece, put together by the app; (c) the app reads the housing database itself, which breaks ADR-02.
+- **Chosen:**
+  - **One question, `GetEverything`** (a): one call gives one consistent picture, and a new table is added in one place. A test lists the tables and fails when there is a new one, until it is returned too.
+  - **Nothing is left out because of its status:** removed, ended, voided and cancelled things are there, until the purge deletes them (ADR-43). The details are those of the other questions, so ids of areas, rooms, meters, charge types and invoices still stay inside the service (ADR-41); the history names them by their codes and numbers.
+  - **One fixed workbook:** always the same file, sheets and columns, which the app brings up to date; it is not made anew each time.
+  - **What can be edited there:** areas, rooms, charge types, prices, meters, readings, people, papers and leases. Invoices, their lines, payments, files and the history are only shown. A row that is gone is offered as a removal, and nothing is removed before the owner confirms.
+- **Cost:** the answer holds all the personal data at once and grows with two years of invoices. It stays on the internal network (ADR-48), the app never gives it to the LLM, and an ID number goes into the workbook with its last four digits only (ADR-57). The app must allow replies bigger than gRPC's 4 MB.
+- **Not yet:** the workbook itself, in the app.

@@ -61,6 +61,10 @@ public sealed class Room
     public IReadOnlyList<Charge> Tab =>
         _charges.Where(item => item.Status is ChargeStatus.OnTab or ChargeStatus.Draft).ToList();
 
+    /// <summary>The owner's items cancelled before any invoice took them; those of a voided invoice stay on it (ADR-21).</summary>
+    public IReadOnlyList<Charge> Cancelled =>
+        _charges.Where(item => item.Status == ChargeStatus.Cancelled && item.InvoiceId is null).ToList();
+
     /// <summary>What the room still owes on its issued invoices.</summary>
     public decimal Owed => _invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Sum(invoice => invoice.Balance);
 

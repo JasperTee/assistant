@@ -37,6 +37,12 @@ public sealed class PostgresPersonRepository(HousingDbContext db) : IPersonRepos
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<Person>> ListAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.People.Of(ownerId)
+            .Include(person => person.Documents).ThenInclude(document => document.Files)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public void Remove(Person person) => db.People.Remove(person);
 
     /// <inheritdoc/>

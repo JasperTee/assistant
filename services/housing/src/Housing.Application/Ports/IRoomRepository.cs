@@ -46,6 +46,12 @@ public interface IRoomRepository
     /// <returns>The rooms with their area and meters.</returns>
     Task<IReadOnlyList<Room>> ListAsync(Guid areaId, CancellationToken cancellationToken);
 
+    /// <summary>All the owner's rooms, removed ones included, with everything on them: meters, charges and invoices of any status (ADR-59).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="cancellationToken">Stops the query.</param>
+    /// <returns>The rooms with their area, ordered by full code.</returns>
+    Task<IReadOnlyList<Room>> ListAllAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>The full codes of some of the owner's rooms, removed ones included, such as "AT1_P1", by room id (ADR-45).</summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="roomIds">The rooms an answer names; another owner's are left out.</param>

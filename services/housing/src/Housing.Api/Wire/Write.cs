@@ -47,6 +47,11 @@ public static class Write
             DueDays = area.DueDays,
         };
         message.ChargeTypes.Add(area.ChargeTypes.OrderBy(type => type.Code, StringComparer.Ordinal).Select(type => type.ToMessage()));
+        if (area.RemovedOn is { } removedOn)
+        {
+            message.RemovedOn = removedOn.Text();
+        }
+
         return message;
     }
 
@@ -80,6 +85,11 @@ public static class Write
 
         message.Tab.Add(room.Tab.Select(item => item.ToMessage()));
         message.Invoices.Add(room.Invoices.Where(invoice => invoice.Status != InvoiceStatus.Voided).OrderBy(invoice => invoice.Year).ThenBy(invoice => invoice.Month).Select(invoice => invoice.ToMessage()));
+        if (room.RemovedOn is { } removedOn)
+        {
+            message.RemovedOn = removedOn.Text();
+        }
+
         return message;
     }
 
@@ -201,6 +211,11 @@ public static class Write
         if (invoice.VoidReason is not null)
         {
             message.VoidReason = invoice.VoidReason;
+        }
+
+        if (invoice.MovedInOn is { } movedInOn)
+        {
+            message.MovedInOn = movedInOn.Text();
         }
 
         message.Items.Add(invoice.Items.Select(item => item.ToMessage()));
@@ -338,6 +353,71 @@ public static class Write
         }
 
         return message;
+    }
+
+    public static Contracts.Everything ToMessage(this Everything everything)
+    {
+        ArgumentNullException.ThrowIfNull(everything);
+        Contracts.Everything message = new Contracts.Everything { Owner = everything.Owner.ToMessage() };
+        message.Areas.Add(everything.Areas.Select(area => area.ToMessage()));
+        message.Rooms.Add(everything.Rooms.Select(room => room.ToWholeMessage()));
+        message.Tenants.Add(everything.Tenants.Select(line => line.ToMessage()));
+        Dictionary<Guid, string> names = NamesOf(everything);
+        foreach (Lease lease in everything.Owner.Documents.OfType<Lease>())
+        {
+            if (lease.RoomId is { } roomId)
+            {
+                message.LeaseRooms[lease.Id.ToString()] = names[roomId];
+            }
+        }
+
+        message.History.Add(everything.History.Select(entry => new Contracts.HistoryLine
+        {
+            At = Timestamp.FromDateTimeOffset(entry.At),
+            Command = entry.Command,
+            Target = names.GetValueOrDefault(entry.TargetId) ?? entry.TargetId.ToString(),
+        }));
+        return message;
+    }
+
+    // a room with its voided invoices and cancelled charges too, and without its residents, who are in the list of tenants
+    private static Contracts.Room ToWholeMessage(this Room room)
+    {
+        Contracts.Room message = room.ToMessage();
+        message.Residents.Clear();
+        message.Invoices.Add(room.Invoices.Where(invoice => invoice.Status == InvoiceStatus.Voided).OrderBy(invoice => invoice.Number, StringComparer.Ordinal).Select(invoice => invoice.ToMessage()));
+        message.Cancelled.Add(room.Cancelled.Select(item => item.ToMessage()));
+        return message;
+    }
+
+    // what the app calls the things whose ids stay inside the service (ADR-41)
+    private static Dictionary<Guid, string> NamesOf(Everything everything)
+    {
+        Dictionary<Guid, string> names = new Dictionary<Guid, string>();
+        foreach (Area area in everything.Areas)
+        {
+            names[area.Id] = area.Code;
+            foreach (ChargeType type in area.ChargeTypes)
+            {
+                names[type.Id] = $"{area.Code} {type.Code}";
+            }
+        }
+
+        foreach (Room room in everything.Rooms)
+        {
+            names[room.Id] = room.FullCode();
+            foreach (Meter meter in room.Meters)
+            {
+                names[meter.Id] = $"{room.FullCode()} {TypeCode(room, meter.ChargeTypeId)}";
+            }
+
+            foreach (Invoice invoice in room.Invoices)
+            {
+                names[invoice.Id] = invoice.Number ?? room.FullCode();
+            }
+        }
+
+        return names;
     }
 
     private static Contracts.IdentityCard ToPaper(this IdentityCard card)

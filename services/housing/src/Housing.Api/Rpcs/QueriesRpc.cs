@@ -74,4 +74,10 @@ public sealed class QueriesRpc(QueryWorkflow queries) : Contracts.Queries.Querie
         list.Tenants.Add(tenants.Select(line => line.ToMessage()));
         return list;
     }
+
+    public override async Task<Contracts.Everything> GetEverything(Empty request, ServerCallContext context)
+    {
+        Everything everything = await queries.GetEverythingAsync(context.OwnerId(), context.CancellationToken);
+        return everything.ToMessage();
+    }
 }
