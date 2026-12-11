@@ -156,12 +156,12 @@ public sealed class TenancyWorkflow(
 
         WorkflowSteps.ApplyAll(problems, where, room, lines, lastDay);
         decimal deposit = ((Lease)lease!).Deposit;
-        if (deposit > 0 && DepositGivenBack(room, (Lease)lease, room.Tab) == 0)
+        if (deposit > 0 && DepositGivenBack(room, lastDay, room.Tab) == 0)
         {
             WorkflowSteps.Try(problems, $"{where} DEPOSIT", () => RoomService.AddCharge(room, Area.DepositCode, -deposit, lastDay, note: null));
         }
 
-        CheckDeposit(problems, where, room, (Lease)lease, room.Tab);
+        CheckDeposit(problems, where, room, (Lease)lease, lastDay, room.Tab);
         WorkflowSteps.ThrowIfAny(problems);
         // the room was loaded for the draft check above; the draft is made from what is in memory
         Invoice? draft = WorkflowSteps.Try(problems, where, () => room.CreateInvoice(year, month, movingOut: true));
@@ -208,7 +208,7 @@ public sealed class TenancyWorkflow(
         }
         else
         {
-            CheckDeposit(problems, where, room, (Lease)lease!, final.Items);
+            CheckDeposit(problems, where, room, (Lease)lease!, lastDay, final.Items);
         }
 
         List<string> owed = room.Invoices
@@ -247,9 +247,9 @@ public sealed class TenancyWorkflow(
     }
 
     // the whole deposit of the lease is given back, once; what the owner keeps is another charge, so the invoice says why (ADR-55)
-    private static void CheckDeposit(List<WorkflowProblem> problems, string where, Room room, Lease lease, IEnumerable<Charge> charges)
+    private static void CheckDeposit(List<WorkflowProblem> problems, string where, Room room, Lease lease, DateOnly lastDay, IEnumerable<Charge> charges)
     {
-        decimal givenBack = DepositGivenBack(room, lease, charges);
+        decimal givenBack = DepositGivenBack(room, lastDay, charges);
         if (givenBack != lease.Deposit)
         {
             problems.Add(new WorkflowProblem(
@@ -257,13 +257,14 @@ public sealed class TenancyWorkflow(
         }
     }
 
-    // with these charges and on what was issued since the lease started
-    private static decimal DepositGivenBack(Room room, Lease lease, IEnumerable<Charge> charges)
+    // with these charges, and on a final invoice of the same day already issued; an earlier line was a correction, a renewal or another
+    // tenant's
+    private static decimal DepositGivenBack(Room room, DateOnly lastDay, IEnumerable<Charge> charges)
     {
         Guid depositTypeId = room.Area.TypeOf(Area.DepositCode).Id;
         IEnumerable<Charge> issued = room.Invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued)
             .SelectMany(invoice => invoice.Items)
-            .Where(item => item.AddedOn >= lease.StartOn);
+            .Where(item => item.AddedOn == lastDay);
         return -charges.Concat(issued).Where(item => item.ChargeTypeId == depositTypeId && item.Amount < 0).Sum(item => item.Amount);
     }
 
