@@ -1,15 +1,27 @@
-<!-- TelegramApp.Infrastructure: the app's own PostgreSQL database, the Telegram library and the gRPC client of the housing service (ADR-05, ADR-56). Shared settings: /Directory.Build.props -->
+<!-- TelegramApp.Infrastructure: the app's own PostgreSQL database, the Telegram library, the gRPC client of the housing service and the Excel workbook (ADR-05, ADR-56, ADR-62). Shared settings: /Directory.Build.props -->
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.20.0" />
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
     <PackageReference Include="Grpc.HealthCheck" Version="2.85.0" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />
     <!-- only for "dotnet ef migrations add"; never shipped with the app -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="Telegram.Bot" Version="22.10.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the housing service's contract, the same files it is built from -->
+    <Protobuf Include="..\..\..\..\services\housing\protos\housing\v1\*.proto" ProtoRoot="..\..\..\..\services\housing\protos" GrpcServices="Client" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TelegramApp.Infrastructure.Tests" />
   </ItemGroup>
 
   <ItemGroup>

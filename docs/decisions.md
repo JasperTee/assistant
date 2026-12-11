@@ -65,6 +65,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [59](#adr-59--the-workbook-shows-the-whole-database) | The workbook shows the whole database | 2026-12-11 |
 | [60](#adr-60--charges-by-kind-of-room) | Charges by kind of room | 2026-12-11 |
 | [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
+| [62](#adr-62--the-workbook-stays-in-a-folder) | The workbook stays in a folder | 2026-12-11 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -811,6 +812,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-57 — What goes through Telegram and to the LLM
 
+> The workbook is not sent through Telegram: it stays in a folder on the owner's machine (ADR-62).
+
 - **Context:** the owner wants to bring data in by whatever is at hand: the Excel workbook, a photo, a list, a message. ADR-11 and ADR-22 let only the photo of an ID card or a residence registration through, so a typed phone number or a photo of a lease was not allowed.
 - **Chosen:** names, contact details, ID numbers and papers, the lease included, may be sent to the bot and read by the LLM, as text, photo or file. The limits:
   - **One reading only:** the LLM gets a paper or a personal detail for that one reading, never in a later request; the bot's short memory of the conversation leaves them out. In an answer about a person, the code puts in the name and the phone.
@@ -871,3 +874,15 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Taking a meter out from behind** counts from the main room's next invoice, so the main room is billed up to that day first.
   - **`BillArea`** records every reading first and makes the drafts after, so the order of the rooms does not matter.
 - **Cost:** making an invoice also loads the rooms behind, and a room behind loads the invoices of its main room.
+
+## ADR-62 — The workbook stays in a folder
+
+- **Context:** the workbook shows the whole database (ADR-59). The owner opens it on their own machine, beside the backups, and does not need the bot to send it.
+- **Options:** (a) a folder that the owner and the app share; (b) sent through Telegram both ways, as ADR-57 had it.
+- **Chosen:** (a). Telegram never gets the file, and there is always one copy to look at, not a chat full of old ones.
+  - **Names in the workbook:** every column the app uses has an English name in the file, such as `rooms.code`, and a hidden sheet holds the owner's word for each fixed choice. The app finds a column by its name, so the owner can move it, and neither the code nor the LLM holds a word of the workbook.
+  - **In place:** on the sheets the owner edits, a row is found by its key and changed where it stands, so the owner's own columns stay beside it; one that is gone is emptied. The sheets only to look at (invoices, their lines, payments, files, history) are written again whole. A cell with a formula is never written.
+  - **Never over the owner's changes:** a hidden copy keeps what the app wrote last. While an editable cell differs from it, or while the workbook is open in Excel, nothing is written.
+  - **A tenant's code** ("K1") exists only in the workbook, beside the tenant's hidden id.
+- **Cost:** the file and its copy hold personal data outside the encrypted fields, with ID numbers masked; only the user of the machine can read them. A folder that is synchronised to a cloud takes them there.
+- **Not yet:** nothing calls the writer. The command, the folder in Docker, replies over 4 MB and reading the owner's changes come with the next task.

@@ -12,6 +12,7 @@ COPY apps/telegram/src/TelegramApp.Infrastructure/TelegramApp.Infrastructure.csp
 COPY apps/telegram/src/TelegramApp.Bot/TelegramApp.Bot.csproj apps/telegram/src/TelegramApp.Bot/
 RUN dotnet restore apps/telegram/src/TelegramApp.Bot/TelegramApp.Bot.csproj
 
+COPY services/housing/protos services/housing/protos
 COPY apps/telegram/src apps/telegram/src
 RUN dotnet publish apps/telegram/src/TelegramApp.Bot/TelegramApp.Bot.csproj --configuration Release --no-restore --output /app
 
