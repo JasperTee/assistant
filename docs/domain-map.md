@@ -1,6 +1,6 @@
 # Domain map
 
-Diagrams of the Housing service, drawn in Mermaid: GitHub shows them as pictures, and they read as plain text too. They show how the
+Diagrams of the Housing service and of the Telegram app that calls it, drawn in Mermaid: GitHub shows them as pictures, and they read as plain text too. They show how the
 pieces fit together; the reasons are in [decisions.md](decisions.md), the rules in [requirements.md](requirements.md).
 
 **Keep it in sync:** a change to the model (a class, a relation, a table, a use case flow) updates this map in the same commit.
@@ -15,7 +15,7 @@ flowchart LR
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository"] --> Application
     Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow, QueryWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
-    Bot["Telegram bot app (later)"] -. "gRPC + owner-id header" .-> Api
+    App["Telegram app<br/>(section 6)"] -. "gRPC + owner-id header" .-> Api
 ```
 
 A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
@@ -343,3 +343,46 @@ flowchart TD
     Metered --> Tab["every charge waiting on the tab"]
     Tab --> Done["new Draft invoice"]
 ```
+
+## 6. The Telegram app
+
+One program for every bot (ADR-56), in the same rings. For now it has the Housing bot, which knows `/start` and `/status`, and asks Housing
+only whether it is up.
+
+```mermaid
+flowchart LR
+    Bot["TelegramApp.Bot<br/>TelegramSetup, BotWorker,<br/>migrations at start"] --> Infrastructure
+    Infrastructure["TelegramApp.Infrastructure<br/>TelegramClient, GrpcHousing,<br/>PostgresHandledUpdates"] --> Application
+    Application["TelegramApp.Application<br/>HousingBot + Ports (ITelegram,<br/>IHousing, IHandledUpdates)"]
+    Infrastructure -. "asks for messages, sends replies" .-> Telegram["Telegram"]
+    Infrastructure -. "gRPC" .-> Housing["Housing.Api"]
+    Infrastructure --> Database[("telegram<br/>handled_updates")]
+```
+
+A message goes:
+
+```mermaid
+sequenceDiagram
+    participant W as BotWorker
+    participant B as HousingBot
+    participant T as Telegram
+    participant D as handled_updates
+    loop until the app stops
+        W->>B: RunOnceAsync
+        B->>T: new messages? (waits up to 50 seconds)
+        T-->>B: messages
+        alt not the owner, or not a private chat
+            B->>B: log it, no answer
+        else the owner
+            B->>D: take the update
+            alt taken before
+                B->>B: nothing more to do
+            else the first time
+                B->>T: the reply
+            end
+        end
+        Note over W,B: Telegram or the database fails: log it, wait 10 seconds, go on
+    end
+```
+
+`handled_updates` is the app's only table: the bot, Telegram's number and when it was taken, kept three days.

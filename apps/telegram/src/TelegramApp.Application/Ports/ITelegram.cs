@@ -1,0 +1,18 @@
+namespace TelegramApp.Application.Ports;
+
+/// <summary>One bot's connection to Telegram.</summary>
+public interface ITelegram
+{
+    /// <summary>Wait for new messages, up to about a minute; empty when none came.</summary>
+    /// <param name="after">The last update already received: Telegram forgets it and the ones before it. Null to ask for everything Telegram still keeps.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The messages, oldest first.</returns>
+    Task<IReadOnlyList<IncomingMessage>> ReceiveAsync(long? after, CancellationToken cancellationToken);
+
+    /// <summary>Send a reply to someone's private chat with the bot.</summary>
+    /// <param name="userId">The Telegram user.</param>
+    /// <param name="text">What to say, as plain text.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>A task that completes when Telegram has taken it.</returns>
+    Task SendAsync(long userId, string text, CancellationToken cancellationToken);
+}

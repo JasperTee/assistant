@@ -1,7 +1,7 @@
 # The assistant on the home server (ADR-48). From the repository root, with .env filled from .env.example:
 #   docker compose up -d --build
-# Nothing publishes a port: the services talk on the "backend" network, which has no way out; only the backup reaches the internet,
-# for its cloud copy. See docs/operations.md.
+# Nothing publishes a port: the services talk on the "backend" network, which has no way out; only the Telegram app
+# and the backup reach the internet, to call Telegram and for the cloud copy. See docs/operations.md.
 name: assistant
 
 services:
@@ -11,6 +11,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       HOUSING_DB_PASSWORD: ${HOUSING_DB_PASSWORD:?set HOUSING_DB_PASSWORD in .env}
+      TELEGRAM_DB_PASSWORD: ${TELEGRAM_DB_PASSWORD:?set TELEGRAM_DB_PASSWORD in .env}
       TZ: ${TZ:-UTC}
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -38,6 +39,22 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  telegram:
+    build:
+      context: .
+      dockerfile: apps/telegram/Dockerfile
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Telegram: Host=postgres;Database=telegram;Username=telegram;Password=${TELEGRAM_DB_PASSWORD}
+      Telegram__HousingToken: ${TELEGRAM_TOKEN_HOUSING:?set TELEGRAM_TOKEN_HOUSING in .env}
+      Telegram__OwnerId: ${OWNER_TELEGRAM_ID:?set OWNER_TELEGRAM_ID in .env}
+      Housing__Address: http://housing:5000
+      TZ: ${TZ:-UTC}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend, outside]
+
   backup:
     build: ./deploy/backup
     restart: unless-stopped
@@ -45,7 +62,7 @@ services:
       PGHOST: postgres
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      BACKUP_DATABASES: housing
+      BACKUP_DATABASES: housing telegram
       BACKUP_AT: ${BACKUP_AT:-03:00}
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       RCLONE_CONFIG: /config/rclone/rclone.conf
@@ -62,7 +79,7 @@ networks:
   # the services and the database; no route to the internet or the LAN
   backend:
     internal: true
-  # the internet, for the backup's cloud copy only
+  # the internet, for the Telegram app's calls to Telegram and the backup's cloud copy; nothing can call in
   outside: {}
 
 volumes:

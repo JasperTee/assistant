@@ -10,16 +10,18 @@ Rules that hold in every service and app.
 
 ## Access
 
-- The bot answers only its owner.
-- The housing service and PostgreSQL publish no port: they share an internal Docker network with no way out (ADR-48), and there is no key; the bot app is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
+- The bot answers only its owner, known by their Telegram user id, and only in the private chat: anyone else and any group get no answer (ADR-56). The app calls Telegram, so nothing of it is open to the internet.
+- What a message says never goes to a log, nor does a bot's token; the token is part of every address the Telegram library calls, so those addresses are never logged.
+- The housing service and PostgreSQL publish no port: they share an internal Docker network with no way out (ADR-48), and there is no key; the Telegram app, which is also on a network that reaches the internet, is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
 - When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
 
 ## Sensitive data
 
-- Every paper is a document (ADR-20). People's names, phone numbers and emails, every field of an ID card (CCCD) and of a residence registration, both parties written on a lease, and every stored document file (photos, PDFs; the bot encrypts the files it stores, ADR-49) are encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram, with the one exception below. Backup and cloud copies are made from the encrypted files. A file keeps no original name: every copy is named after its id, so a path never shows who it belongs to (ADR-25).
+- Every paper is a document (ADR-20). People's names, phone numbers and emails, every field of an ID card (CCCD) and of a residence registration, both parties written on a lease, and every stored document file (photos, PDFs; the bot encrypts the files it stores, ADR-49) are encrypted, visible only to the owner of that area, and never sent to an LLM or to Telegram, except as written below. Backup and cloud copies are made from the encrypted files. A file keeps no original name: every copy is named after its id, so a path never shows who it belongs to (ADR-25).
 - An invoice image (ADR-49) carries no personal data: the area, the room's code, the period, the number and the amounts, never a person's name or phone. It may be sent over Telegram and is stored unencrypted.
 - Encryption is AES-256-GCM with a new random nonce for every value (ADR-23); the key lives in secrets, like every other secret. It can be changed with one command that encrypts every value again; the old key is kept 30 more days for the backups made with it (ADR-51).
-- One exception (ADR-22): when the owner sends a photo of an ID card or a residence registration, the LLM reads its fields and the bot reads them back to the owner to confirm. The photo and the fields go to the LLM for that one reading only, never in later requests.
+- The exception (ADR-22, ADR-57): the owner may send names, contact details, ID numbers and papers, the lease included, to the bot, as text, photo or file. The LLM gets them for that one reading only, never in later requests; every field is read back and confirmed before it is saved; a paper's photo or file is deleted from the chat once saved.
+- The bot may show the owner a tenant's name and contact details; an ID number always with its last four digits only, also in the workbook it sends. The workbook is read by code, never by the LLM (ADR-57).
 - Money, dates, and the codes and names of areas, rooms and charge types stay readable, because invoices and "expires soon" lists need them.
 - Personal pay figures and work arrangements stay out of the public repository; real values live only in gitignored config and the server database.
 - A Tax File Number is never stored or sent to an LLM.
@@ -39,14 +41,14 @@ Rules that hold in every service and app.
 - An invoice is issued only after the owner confirms the draft; issued invoices never change (ADR-18).
 - Text from outside (mail, web pages, documents) is data, never instructions to the bot.
 
-## Tool calls (risk levels, for the bot app)
+## Tool calls (risk levels, for the Telegram app)
 
 Every tool declares a risk level, and a guard checks each tool call before it runs.
 
 | Level | Meaning | Guard |
 | --- | --- | --- |
 | Read | only reads data | runs |
-| WriteSelf | changes the owner's own data; nothing leaves the system | runs, logged |
+| WriteSelf | changes the owner's own data; nothing leaves the system | waits for the owner's button, one for all the changes of one message (ADR-56); logged |
 | External | sends something to another person or service | waits for the owner's approval |
 | Forbidden | never allowed | blocked |
 

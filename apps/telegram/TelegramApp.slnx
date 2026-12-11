@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TelegramApp.Application/TelegramApp.Application.csproj" />
+    <Project Path="src/TelegramApp.Bot/TelegramApp.Bot.csproj" />
+    <Project Path="src/TelegramApp.Infrastructure/TelegramApp.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TelegramApp.Application.Tests/TelegramApp.Application.Tests.csproj" />
+    <Project Path="tests/TelegramApp.Infrastructure.Tests/TelegramApp.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>
