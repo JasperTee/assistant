@@ -1378,8 +1378,10 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, LastDay, "Moved out", null, None));
     }
 
-    [Fact]
-    public async Task PrepareMoveOut_SecondTenantOfTheRoom_GetsTheirOwnDepositBack()
+    [Theory]
+    [InlineData(5)]
+    [InlineData(4)]
+    public async Task PrepareMoveOut_SecondTenantOfTheRoom_GetsTheirOwnDepositBack(int leaseStartDay)
     {
         Month m = await SetUpAsync();
         DateOnly nextDay = LastDay.AddDays(1);
@@ -1387,11 +1389,46 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, LastDay, [], None));
         await RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, LastDay, "Moved out", null, None));
         TakenIn next = await RunAsync(u => u.Tenancy.TakeInTenantAsync(
-            m.OwnerId, Room1, nextDay, [], [new Newcomer("Tenant", "C", "0922222222")], Lease(nextDay), [new BillLine("ELEC", 110)], None));
+            m.OwnerId, Room1, nextDay, [], [new Newcomer("Tenant", "C", "0922222222")], Lease(new DateOnly(2026, 12, leaseStartDay)), [new BillLine("ELEC", 110)], None));
         Invoice moveIn = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 12, nextDay, None));
         await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, moveIn.Number!, next.Draft.Total, nextDay, None));
 
         Invoice final = await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, secondLastDay, [new BillLine("ELEC", 130)], None));
+
+        Assert.Equal(70_000m - 3_000_000m, final.Total);
+        Assert.Equal(0m, (await RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, secondLastDay, "Moved out", null, None))).Balance);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrepareMoveOut_DepositCorrectedOrRenewedOnAnEarlierInvoice_StillGivenBackWhole(bool renewed)
+    {
+        Month m = await SetUpAsync();
+        DateOnly nextDay = LastDay.AddDays(1);
+        DateOnly secondLastDay = new DateOnly(2027, 1, 4);
+        // a deposit charged twice and put right, or the old lease's given back and the new one's charged
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "DEPOSIT", 3_000_000m, Nov1, null, None));
+        if (!renewed)
+        {
+            await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "DEPOSIT", 3_000_000m, Nov1, null, None));
+        }
+
+        Invoice november = await MakeAndIssueAsync(m, 11);
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Number!, november.Total, LastDay, None));
+        await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, LastDay, "Renewed", None));
+        await RunAsync(u => u.Rooms.SignLeaseAsync(m.OwnerId, Room1, [m.TenantId], Lease(nextDay), None));
+        await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "DEPOSIT", -3_000_000m, nextDay, null, None));
+        if (renewed)
+        {
+            await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "DEPOSIT", 3_000_000m, nextDay, null, None));
+        }
+
+        await ReadAsync(m, 130);
+        Invoice december = await MakeAndIssueAsync(m, 12);
+        await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, december.Number!, december.Total, nextDay, None));
+
+        Invoice final = await RunAsync(u => u.Tenancy.PrepareMoveOutAsync(m.OwnerId, Room1, secondLastDay, [new BillLine("ELEC", 150)], None));
 
         Assert.Equal(70_000m - 3_000_000m, final.Total);
         Assert.Equal(0m, (await RunAsync(u => u.Tenancy.MoveOutAsync(m.OwnerId, Room1, secondLastDay, "Moved out", null, None))).Balance);
