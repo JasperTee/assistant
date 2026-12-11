@@ -12,6 +12,15 @@ option csharp_namespace = "Housing.Api.Contracts";
 
 import "google/protobuf/timestamp.proto";
 
+// what is let; it decides which of the area's charges the room pays
+enum RoomKind {
+  ROOM_KIND_UNSPECIFIED = 0;
+  ROOM_KIND_ROOM = 1;
+  ROOM_KIND_KIOSK = 2;
+  ROOM_KIND_HOUSE = 3;
+  ROOM_KIND_ANNEX = 4;
+}
+
 enum ChargeMethod {
   CHARGE_METHOD_UNSPECIFIED = 0;
   CHARGE_METHOD_METERED = 1;
@@ -69,6 +78,8 @@ message ChargeType {
   ChargeMethod method = 3;
   optional string unit_price = 4;
   optional string unit = 5;
+  // the kinds of room that pay it; empty when every kind does
+  repeated RoomKind room_kinds = 6;
 }
 
 // A room, by its full code such as "AT1_P1", with whatever the call loaded.
@@ -89,6 +100,7 @@ message Room {
   optional string removed_on = 9;
   // the owner's charges cancelled before any invoice took them; only GetEverything fills it
   repeated Charge cancelled = 10;
+  RoomKind kind = 11;
 }
 
 // A meter of a room, by the charge type it measures.

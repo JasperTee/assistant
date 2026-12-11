@@ -33,6 +33,7 @@ public sealed class InvoiceException : HousingException
     public static readonly HousingError LeaseTypeFixed = new HousingError(329, "The charge types coded RENT and DEPOSIT take a lease's rent and deposit: their codes never change and they cannot be removed.");
     public static readonly HousingError DraftWaiting = new HousingError(330, "A room has one draft at a time: issue or remove it before the next reading, another period's draft, a void or removing the room.");
     public static readonly HousingError EarlierMonthVoided = new HousingError(331, "An earlier month's invoice was voided and not made again: make it again before a later month's, or before the last resident moves out.");
+    public static readonly HousingError TypeForEveryKind = new HousingError(332, "Only a per-room or per-person charge type other than RENT can be limited to kinds of room: a metered one is paid by the rooms with its meter, a manual one is added by hand.");
 
     /// <summary>Create the exception.</summary>
     /// <param name="error">Which rule, one of the fields above.</param>

@@ -225,6 +225,26 @@ public class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task RoomKinds_ThroughTheContract_AreShownOnRoomsAndChargeTypes()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await _rooms.AddRoomAsync(new AddRoomRequest { Area = "AT1", Code = "N1", Name = "House 1", Kind = RoomKind.House }, owner);
+        await _invoices.AddChargeTypeAsync(new AddChargeTypeRequest { Area = "AT1", Code = "WATER", Name = "Water", Method = ChargeMethod.PerPerson, UnitPrice = "30000" }, owner);
+        await _invoices.LimitChargeTypeAsync(new LimitChargeTypeRequest { Area = "AT1", ChargeType = "WATER", RoomKinds = { RoomKind.Room, RoomKind.Kiosk } }, owner);
+        await _rooms.ChangeRoomKindAsync(new ChangeRoomKindRequest { Room = "AT1_P1", Kind = RoomKind.Annex }, owner);
+        RpcException unset = await Assert.ThrowsAsync<RpcException>(
+            async () => await _rooms.ChangeRoomKindAsync(new ChangeRoomKindRequest { Room = "AT1_P1" }, owner));
+
+        Everything all = await _queries.GetEverythingAsync(new Empty(), owner);
+
+        Assert.Equal(StatusCode.InvalidArgument, unset.StatusCode);
+        Assert.Equal(["AT1_N1 House", "AT1_P1 Annex"], all.Rooms.Select(room => $"{room.Code} {room.Kind}"));
+        Assert.Equal([RoomKind.Room, RoomKind.Kiosk], Assert.Single(all.Areas[0].ChargeTypes, type => type.Code == "WATER").RoomKinds);
+        Assert.Empty(Assert.Single(all.Areas[0].ChargeTypes, type => type.Code == "ELEC").RoomKinds);
+    }
+
+    [Fact]
     public async Task GetEverything_History_NamesWhatTheAppKnowsByCode()
     {
         Metadata owner = await AddOwnerAsync();

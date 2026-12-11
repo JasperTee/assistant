@@ -63,6 +63,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [57](#adr-57--what-goes-through-telegram-and-to-the-llm) | What goes through Telegram and to the LLM | 2026-12-10 |
 | [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the Telegram app | 2026-12-11 |
 | [59](#adr-59--the-workbook-shows-the-whole-database) | The workbook shows the whole database | 2026-12-11 |
+| [60](#adr-60--charges-by-kind-of-room) | Charges by kind of room | 2026-12-11 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -841,3 +842,14 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **What can be edited there:** areas, rooms, charge types, prices, meters, readings, people, papers and leases. Invoices, their lines, payments, files and the history are only shown. A row that is gone is offered as a removal, and nothing is removed before the owner confirms.
 - **Cost:** the answer holds all the personal data at once and grows with two years of invoices. It stays on the internal network (ADR-48), the app never gives it to the LLM, and an ID number goes into the workbook with its last four digits only (ADR-57). The app must allow replies bigger than gRPC's 4 MB.
 - **Not yet:** the workbook itself, in the app.
+
+## ADR-60 — Charges by kind of room
+
+- **Context:** the owner's price list is by area and kind of unit, and the kind also decides how a charge is worked out: in one area rooms and kiosks pay water by head, while a house there pays by its meter. A charge type had one method for the whole area, so the house would have paid water twice.
+- **Options:** (a) a room has a kind, and a charge type can be limited to some kinds; (b) a price and a method per kind inside each charge type; (c) the house becomes an area of its own, which changes its code.
+- **Chosen:** (a), the same prices as the owner's list with the smallest change.
+  - **Kinds** (`RoomKind`): `Room`, `Kiosk`, `House` and `Annex`. A room is a `Room` unless told otherwise; `ChangeRoomKind` changes it, from the next invoice.
+  - **`LimitChargeType`** names the kinds that pay a per-room or per-person charge type; none means every kind. An invoice leaves out the types that are not for the room's kind.
+  - **Never limited** (rule 332): RENT, which comes from the lease; a metered type, which only the rooms with its meter pay; a manual one, which is added by hand.
+  - **Two prices are two types**, each with its own code and the same printed name: WATER by head for rooms and kiosks, WATERM3 by meter for the house.
+  - **Stored** as names: `rooms.kind`, and `charge_types.room_kinds` as a list. Rooms made before are `Room`, and charge types made before are for every kind.

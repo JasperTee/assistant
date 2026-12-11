@@ -32,6 +32,7 @@
     <Using Include="Housing.Domain" />
     <Using Include="Housing.Domain.Rooms" />
     <Using Include="Housing.Domain.Rooms.Entities" />
+    <Using Include="Housing.Domain.Rooms.Enums" />
     <Using Include="Housing.Domain.People" />
     <Using Include="Housing.Domain.People.Entities" />
     <Using Include="Housing.Domain.People.ValueObjects" />

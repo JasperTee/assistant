@@ -39,17 +39,18 @@ classDiagram
         CollectionDay, DueDays
         RemovedOn? : taken out of use
         ChangeCode() Rename() Remove(removedOn)
-        AddRoom(code, name)
-        AddChargeType(code, name, method, unitPrice?, unit?) ChangeTypeCode() RemoveChargeType()
+        AddRoom(code, name, kind)
+        AddChargeType(code, name, method, unitPrice?, unit?) ChangeTypeCode() LimitChargeType(kinds) RemoveChargeType()
     }
     class Room {
         Code : "P1", written "AT1_P1"; unique among the area's rooms in use
         Name
+        Kind : Room | Kiosk | House | Annex
         Prices : own price per PerRoom or Manual type; RENT and DEPOSIT only from the lease
         Tab : the owner's charges waiting
         Cancelled : the owner's charges cancelled before any invoice
         RemovedOn? : taken out of use
-        ChangeCode() Rename() SetPrice() RemovePrice() Remove(removedOn)
+        ChangeCode() Rename() ChangeKind() SetPrice() RemovePrice() Remove(removedOn)
         AddMeter() ReplaceMeter() RemoveMeter() RemoveLastReading()
         AddCharge() CancelCharge()
         CreateInvoice(year, month, movedInOn?) RemoveDraft()
@@ -59,6 +60,7 @@ classDiagram
         Name
         Rename() ChangePrice()
         Method : Metered | PerPerson | PerRoom | Manual
+        RoomKinds : the kinds of room that pay it; none = every kind
         UnitPrice?
         Unit?
     }
@@ -215,6 +217,7 @@ erDiagram
         uuid area_id
         text code "unique per area while in use"
         text name
+        text kind
         bytea prices "protobuf: price per charge type"
         date removed_on
     }
@@ -224,6 +227,7 @@ erDiagram
         text code "unique per area"
         text name
         text method
+        text_array room_kinds
         numeric unit_price
         text unit
     }
@@ -340,7 +344,7 @@ flowchart TD
     Period --> Draft{"a draft for this period?"}
     Draft -- yes --> Discard["drop it; the owner's charges<br/>go back on the tab"]
     Draft -- no --> PerRoom
-    Discard --> PerRoom["PerRoom and PerPerson types not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days"]
+    Discard --> PerRoom["PerRoom and PerPerson types for the room's kind,<br/>not yet billed for the period:<br/>price (room's own or the area's) × quantity × days / period days"]
     PerRoom --> Metered["each meter: from the last billed reading<br/>(or the move-in mark) to the latest reading,<br/>or to the voided invoice's when made again<br/>(the final invoice: always the latest)"]
     Metered --> Tab["every charge waiting on the tab"]
     Tab --> Done["new Draft invoice"]

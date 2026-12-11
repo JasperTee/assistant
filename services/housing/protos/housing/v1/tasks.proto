@@ -18,6 +18,7 @@ service Rooms {
   rpc AddRoom(AddRoomRequest) returns (Room);
   rpc ChangeRoomCode(ChangeRoomCodeRequest) returns (google.protobuf.Empty);
   rpc RenameRoom(RenameRoomRequest) returns (google.protobuf.Empty);
+  rpc ChangeRoomKind(ChangeRoomKindRequest) returns (google.protobuf.Empty);
   rpc RemoveRoom(RemoveRoomRequest) returns (google.protobuf.Empty);
   rpc SetRoomPrice(SetRoomPriceRequest) returns (google.protobuf.Empty);
   rpc RemoveRoomPrice(RemoveRoomPriceRequest) returns (google.protobuf.Empty);
@@ -35,6 +36,7 @@ service Invoices {
   rpc ChangePrice(ChangePriceRequest) returns (google.protobuf.Empty);
   rpc ChangeChargeTypeCode(ChangeChargeTypeCodeRequest) returns (google.protobuf.Empty);
   rpc RenameChargeType(RenameChargeTypeRequest) returns (google.protobuf.Empty);
+  rpc LimitChargeType(LimitChargeTypeRequest) returns (google.protobuf.Empty);
   rpc RemoveChargeType(RemoveChargeTypeRequest) returns (google.protobuf.Empty);
   rpc AddMeter(AddMeterRequest) returns (Meter);
   rpc RecordReading(RecordReadingRequest) returns (google.protobuf.Empty);
@@ -94,11 +96,18 @@ message AddRoomRequest {
   // the room's code in the area, such as "P1"
   string code = 2;
   string name = 3;
+  // a room when not set
+  optional RoomKind kind = 4;
 }
 
 message ChangeRoomCodeRequest {
   string room = 1;
   string new_code = 2;
+}
+
+message ChangeRoomKindRequest {
+  string room = 1;
+  RoomKind kind = 2;
 }
 
 message RenameRoomRequest {
@@ -183,6 +192,13 @@ message RenameChargeTypeRequest {
   string area = 1;
   string charge_type = 2;
   string name = 3;
+}
+
+// Only these kinds of room pay a per-room or per-person charge type, any but RENT; none given means every kind.
+message LimitChargeTypeRequest {
+  string area = 1;
+  string charge_type = 2;
+  repeated RoomKind room_kinds = 3;
 }
 
 message RemoveChargeTypeRequest {

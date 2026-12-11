@@ -44,6 +44,14 @@ public sealed class InvoicesRpc(InvoiceService invoices) : Contracts.Invoices.In
         return new Empty();
     }
 
+    public override async Task<Empty> LimitChargeType(Contracts.LimitChargeTypeRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        List<RoomKind> kinds = request.RoomKinds.Select(kind => kind.Same<RoomKind>("room_kinds")).ToList();
+        await invoices.LimitChargeTypeAsync(context.OwnerId(), request.Area, request.ChargeType, kinds, context.CancellationToken);
+        return new Empty();
+    }
+
     public override async Task<Empty> RemoveChargeType(Contracts.RemoveChargeTypeRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

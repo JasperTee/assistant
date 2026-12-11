@@ -51,8 +51,8 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
         Person neighbour = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "B", None));
         Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7, None));
-        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P1", "Room 1", None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P2", "Room 2", None));
+        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P1", "Room 1", RoomKind.Room, None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P2", "Room 2", RoomKind.Room, None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "TRASH", "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
         Meter meter = await RunAsync(u => u.Invoices.AddMeterAsync(owner.Id, Room1, "ELEC", Nov1, 100, None));
@@ -96,12 +96,31 @@ public class UseCaseTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task LimitChargeType_ThroughTheUseCases_IsKeptAndTheHousePaysNoWaterByHead()
+    {
+        Month m = await SetUpAsync();
+        await RunAsync(u => u.Invoices.AddChargeTypeAsync(m.OwnerId, "AT1", "WATER", "Water", ChargeMethod.PerPerson, 30_000m, null, None));
+        await RunAsync(u => u.Invoices.LimitChargeTypeAsync(m.OwnerId, "AT1", "water", [RoomKind.Kiosk, RoomKind.Room], None));
+
+        Invoice asRoom = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
+        await RunAsync(u => u.Rooms.ChangeRoomKindAsync(m.OwnerId, Room1, RoomKind.House, None));
+        Invoice asHouse = await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, null, None));
+
+        Assert.Equal(1_525_000m, asRoom.Total);   // half a period of rent, of trash and of one person's water
+        Assert.Equal(1_510_000m, asHouse.Total);
+        await using HousingDbContext check = postgres.NewDb();
+        ChargeType water = await check.ChargeTypes.SingleAsync(type => type.Code == "WATER" && EF.Property<Guid>(type, "AreaId") == m.AreaId);
+        Assert.Equal([RoomKind.Room, RoomKind.Kiosk], water.RoomKinds);
+        Assert.Equal(RoomKind.House, (await check.Rooms.SingleAsync(room => room.Id == m.RoomId)).Kind);
+    }
+
+    [Fact]
     public async Task BillAndIssueArea_ThroughTheWorkflow_BillsTheRoomsGivenAndReportsTheOthers()
     {
         Month m = await SetUpAsync();
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
         await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", RoomKind.Room, None));
         await RunAsync(u => u.Rooms.SignLeaseAsync(m.OwnerId, "AT1_P3", [tenant.Id], Lease(Nov1), None));
         await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
         await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
@@ -183,7 +202,7 @@ public class UseCaseTests(PostgresFixture postgres)
         // tenant C signs for P3 with the paper scanned, never moves in, and the lease ends
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(m.OwnerId, "Tenant", "C", None));
         await RunAsync(u => u.People.AddDocumentAsync(m.OwnerId, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0922222222"), None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT1", "P3", "Room 3", RoomKind.Room, None));
         Document paper = Lease(Nov1);
         paper.AddFile(new DocumentFile(Guid.CreateVersion7(), "application/pdf", 2_048, "fake-sha256",
             new FileLocation(LocationKind.Server, "/data/docs/lease-p3.pdf", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero))));
@@ -197,7 +216,7 @@ public class UseCaseTests(PostgresFixture postgres)
 
         await RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, Room2, dec10, None));
         Area second = await RunAsync(u => u.Rooms.AddAreaAsync(m.OwnerId, "AT2", "Area 2", "2 Test Street", 5, 7, None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT2", "Q1", "Room Q1", None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "AT2", "Q1", "Room Q1", RoomKind.Room, None));
         await RunAsync(u => u.Rooms.RemoveRoomAsync(m.OwnerId, "AT2_Q1", dec10, None));
         await RunAsync(u => u.Rooms.RemoveAreaAsync(m.OwnerId, "AT2", dec10, None));
 
@@ -226,7 +245,7 @@ public class UseCaseTests(PostgresFixture postgres)
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "E", "0900000005", None));
         await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7, None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P2", "Room 2", None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P2", "Room 2", RoomKind.Room, None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "ELEC", "Electricity", ChargeMethod.Metered, 3_500m, "kWh", None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "TRASH", "Trash", ChargeMethod.PerRoom, 20_000m, null, None));
         await RunAsync(u => u.Invoices.AddChargeTypeAsync(owner.Id, "AT1", "REPAIR", "Repair", ChargeMethod.Manual, null, null, None));
@@ -359,7 +378,7 @@ public class UseCaseTests(PostgresFixture postgres)
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "A", "0900000001", None));
         await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "AT1", "Area 1", "1 Test Street", 5, 7, None));
-        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P5", "Room 5", None));
+        Room room = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P5", "Room 5", RoomKind.Room, None));
         Person tenant = await RunAsync(u => u.People.AddTenantAsync(owner.Id, "Tenant", "A", None));
         await RunAsync(u => u.People.AddDocumentAsync(owner.Id, tenant.Id, new ContactDetail(Guid.CreateVersion7(), ContactKind.Phone, "0911111111"), None));
         await RunAsync(u => u.Rooms.SignLeaseAsync(owner.Id, "AT1_P5", [tenant.Id], Lease(Nov1), None));
@@ -380,7 +399,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.True(await check.Invoices.AnyAsync(item => item.Id == invoice.Id));
         await Expect.RuleAsync<RoomException>(RoomException.RoomNotFound,
             () => RunAsync(u => u.Rooms.AddChargeAsync(owner.Id, "AT1_P5", "LATE", 10_000m, Nov1, null, None)));
-        Room again = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P5", "Room 5, rebuilt", None));
+        Room again = await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT1", "P5", "Room 5, rebuilt", RoomKind.Room, None));
         Assert.NotEqual(room.Id, again.Id);
     }
 
@@ -462,7 +481,7 @@ public class UseCaseTests(PostgresFixture postgres)
     {
         Person owner = await RunAsync(u => u.People.AddOwnerAsync("Owner", "C", "0900000003", None));
         Area area = await RunAsync(u => u.Rooms.AddAreaAsync(owner.Id, "AT9", "Area 9", "9 Test Street", 5, 7, None));
-        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT9", "P1", "Room 1", None));
+        await RunAsync(u => u.Rooms.AddRoomAsync(owner.Id, "AT9", "P1", "Room 1", RoomKind.Room, None));
         await RunAsync(u => u.Rooms.RemoveRoomAsync(owner.Id, "AT9_P1", Nov1, None));
         await RunAsync(u => u.Rooms.RemoveAreaAsync(owner.Id, "AT9", Nov1, None));
         Guid phoneId = owner.Documents[0].Id;
@@ -503,7 +522,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Month m = await SetUpAsync();
 
         await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomCode,
-            () => RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "at1", "p1", "Room 1 again", None)));
+            () => RunAsync(u => u.Rooms.AddRoomAsync(m.OwnerId, "at1", "p1", "Room 1 again", RoomKind.Room, None)));
     }
 
     [Fact]

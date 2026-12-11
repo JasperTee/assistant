@@ -250,6 +250,7 @@ public sealed class HousingDbContext(DbContextOptions<HousingDbContext> options,
         {
             type.ToTable("charge_types");
             type.HasIndex("AreaId", nameof(ChargeType.Code)).IsUnique();
+            type.PrimitiveCollection(item => item.RoomKinds).HasField("_roomKinds").ElementType(kind => kind.HasConversion<string>());
         });
 
         model.Entity<Meter>(meter =>

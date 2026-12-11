@@ -30,7 +30,7 @@ public class ServiceTests
         Area area = Area();
         _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
 
-        Room room = await RoomService.AddRoomAsync(OwnerId, "at1", "p1", "Room 1", None);
+        Room room = await RoomService.AddRoomAsync(OwnerId, "at1", "p1", "Room 1", RoomKind.Room, None);
 
         Assert.Equal("P1", room.Code);
 
@@ -47,14 +47,14 @@ public class ServiceTests
         _areas.FindAsync(OwnerId, "AT1", None).Returns(area);
         _rooms.CodeInUseAsync(area.Id, "P1", None).Returns(true);
 
-        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomCode, () => RoomService.AddRoomAsync(OwnerId, "AT1", " p1 ", "Room 1", None));
+        await Expect.RuleAsync<RoomException>(RoomException.DuplicateRoomCode, () => RoomService.AddRoomAsync(OwnerId, "AT1", " p1 ", "Room 1", RoomKind.Room, None));
         await _unitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task AddRoom_AreaOfAnotherOwner_Throws()
     {
-        await Expect.RuleAsync<RoomException>(RoomException.AreaNotFound, () => RoomService.AddRoomAsync(OwnerId, "AT9", "P1", "Room 1", None));
+        await Expect.RuleAsync<RoomException>(RoomException.AreaNotFound, () => RoomService.AddRoomAsync(OwnerId, "AT9", "P1", "Room 1", RoomKind.Room, None));
     }
 
     [Fact]

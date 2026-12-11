@@ -136,11 +136,12 @@ public sealed class Area
     /// </summary>
     /// <param name="code">The room's code, such as "P1".</param>
     /// <param name="name">The room's full name, such as "Room 1, ground floor"; two rooms may share one.</param>
+    /// <param name="kind">What is let: a room, a kiosk, a house or an annex (ADR-60).</param>
     /// <returns>The new room.</returns>
-    public Room AddRoom(string code, string name)
+    public Room AddRoom(string code, string name, RoomKind kind = RoomKind.Room)
     {
         EnsureInUse();
-        Room room = new Room(this, Guid.CreateVersion7(), Codes.Check(code), name);
+        Room room = new Room(this, Guid.CreateVersion7(), Codes.Check(code), name, kind);
         _rooms.Add(room);
         return room;
     }
@@ -177,6 +178,26 @@ public sealed class Area
         {
             type.ChangeCode(EnsureNewTypeCode(value));
         }
+    }
+
+    /// <summary>
+    /// Let only some kinds of room pay a charge type, such as water by head for rooms and kiosks while a house pays by its meter
+    /// (ADR-60). It applies from the next invoice. Only a per-room or per-person type other than RENT can be limited
+    /// (<see cref="InvoiceException.TypeForEveryKind"/>).
+    /// </summary>
+    /// <param name="chargeTypeId">The charge type.</param>
+    /// <param name="kinds">The kinds that pay it; none for every kind.</param>
+    public void LimitChargeType(Guid chargeTypeId, IReadOnlyCollection<RoomKind> kinds)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        EnsureInUse();
+        ChargeType type = GetChargeType(chargeTypeId);
+        if (kinds.Count > 0 && (type.Method is not (ChargeMethod.PerRoom or ChargeMethod.PerPerson) || type.Code == RentCode))
+        {
+            throw new InvoiceException(InvoiceException.TypeForEveryKind, $"{type.Code} cannot be limited to kinds of room.");
+        }
+
+        type.LimitTo(kinds);
     }
 
     /// <summary>
