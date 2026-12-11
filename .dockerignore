@@ -9,3 +9,4 @@ CLAUDE.md
 docs
 ops
 services/*/tests
+apps/*/tests

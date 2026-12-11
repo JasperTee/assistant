@@ -14,7 +14,7 @@ C# follows the [.NET naming guidelines](https://learn.microsoft.com/dotnet/stand
 | Parameter, local variable | `camelCase` | `meterValue`, `paidOn` |
 | Private field | `_camelCase` | `_rooms`, `_charges` |
 | File | the type it holds, one public type per file | `Invoice.cs` |
-| Project | `<Service>.<Ring>` | `Housing.Domain` |
+| Project | `<Service>.<Ring>` | `Housing.Domain`, `TelegramApp.Bot` |
 | DB table | `snake_case`, plural | `invoices`, `meter_readings` |
 | DB column, `.proto` field, YAML key | `snake_case`, same words as the C# property | `paid_on` ↔ `PaidOn` |
 | Environment variable | .NET configuration path, `__` between sections | `Anthropic__ApiKey` |
@@ -121,10 +121,10 @@ services/<service>/
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic
 ```
 
-Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The bot app (`apps/`) calls services over gRPC; services never call the app.
+Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The Telegram app (`apps/telegram`) has the same rings and its own database, with `Bot` as its entry project instead of `Api` (ADR-56); it calls services over gRPC, services never call it.
 
 - **Contracts:** one RPC per use case method with the same name; request `<Rpc>Request`; amounts as decimal text, days as "yyyy-MM-dd", areas, rooms and charge types by code; enum values prefixed with the enum's name (`CHARGE_METHOD_METERED`) and named like the domain's, so `Wire/` converts them by name (ADR-46).
-- **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations`; the test `Migrations_MatchTheModel` fails otherwise. A migration already on `main` is never edited.
+- **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations` (from `apps/telegram` with `src/TelegramApp.Infrastructure`); the test `Migrations_MatchTheModel` fails otherwise. A migration already on `main` is never edited.
 
 ## 11. Tests
 
@@ -160,10 +160,10 @@ One commit per finished change, with its code, tests and docs together: not one 
 
 ## 14. Branches and pull requests
 
-`main` is protected: changes only through a pull request, the `housing` CI check must pass on an up-to-date branch, history stays linear, and force-push and deletion are blocked, also for admins.
+`main` is protected: changes only through a pull request, the `housing` and `telegram` CI checks must pass on an up-to-date branch, history stays linear, and force-push and deletion are blocked, also for admins.
 
 1. Branch from an up-to-date `main`: `<type>/<short-description>`, such as `feat/housing-invoices`.
-2. Commit, then run the checks in the service folder: `dotnet format --verify-no-changes`, `dotnet build`, `dotnet test`.
+2. Commit, then run the checks in the folder of each service or app changed (`services/housing`, `apps/telegram`): `dotnet format --verify-no-changes`, `dotnet build`, `dotnet test`.
 3. Push and open a PR with `gh pr create`; the title is the main change in commit format.
 4. Merge with **Rebase and merge**; the branch is deleted.
 

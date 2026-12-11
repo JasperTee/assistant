@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks, workflows and the gRPC API done; bot next |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks, workflows and the gRPC API done; the Telegram app started |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
@@ -26,14 +26,14 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 ## Housing (MVP)
 
-Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram bot still to build.
+Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram app still to build: for now it answers only `/start` and `/status` (ADR-56).
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
 | HOUSE-01 | Keep rental areas (code, full name, address) and their rooms (code, full name); the owner and the app use the codes, such as "AT1" and "AT1_P1", which can be changed (ADR-41); take a room out of use when nobody lives in it: its meters are deleted, its invoices, charges and leases are kept (ADR-37) | "Add room 5 to Riverside 1", "Room 5 was pulled down today" | use case |
 | HOUSE-02 | Sign a lease, copied from the paper (every field, plus the PDF): kept by the owner and every tenant on it (each needs a phone, may not live there). Signing it sets the room's rent and deposit to the lease's, for the area's types coded RENT and DEPOSIT, which keep their codes and cannot be removed; only a new lease changes them (ADR-36, ADR-41). Either side can end it, with a reason. A renewal is a new lease | "Room 2: new lease for Anh B from 1/12, 3 million, deposit 3 million" | use case |
 | HOUSE-03 | Move residents in and out; a person lives in one room at a time, in any area. One person is added to or taken out of a room only while it has a lease in force; a tenant on the lease cannot leave while others stay, and the last one leaves only once every issued invoice is paid, nothing waits on the tab and no voided month is left to make again (ADR-53, ADR-55). Taking tenants in with a lease is one workflow call on the move-in day: new tenants and their papers, the lease, the day's readings, the deposit and other amounts, the moves and the move-in draft (ADR-44) | "B and C move into AT1_P2 today", "C moves into room 2" | use case |
-| HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads an ID card or a residence registration from its photo and the owner confirms the fields (ADR-22). The bot stores the files, encrypted, on the server with their backup and cloud copies, and the service records each file and every copy (ADR-49) | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
+| HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads a paper from its photo or file, or the details from a message, and the owner confirms the fields (ADR-22, ADR-57). The bot stores the files, encrypted, on the server with their backup and cloud copies, and the service records each file and every copy (ADR-49) | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
 | HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with RENT, DEPOSIT, PAPERWORK and LATE; each type has a code and a name that can be changed, except the codes RENT and DEPOSIT; a new price applies from the next invoice (ADR-27, ADR-41) | "Riverside 1: water 100k per person" | use case |
 | HOUSE-06 | Keep each room's meters: one in use per metered charge type (electricity, water), never shared between rooms; replace a broken meter (ADR-31) | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
 | HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (reading the photo: next) |
@@ -103,7 +103,7 @@ The specialists from the first design stay planned and get their own ADRs before
 | Item | Requirement |
 | --- | --- |
 | Accuracy | Every invoice is issued only after the owner confirms the draft; amounts follow the money rules exactly |
-| Security | See [security.md](security.md): secrets never in the repository; ID cards and registration papers encrypted and never sent to an LLM or Telegram, except once, to read the photo the owner sends and confirm its fields (ADR-22) |
+| Security | See [security.md](security.md): secrets never in the repository; personal details and papers encrypted, and sent to an LLM only once, to read what the owner sends and confirm its fields (ADR-22, ADR-57) |
 | Availability | Runs on the home server with Docker Compose (ADR-07) |
 | Observability | Every change is recorded in an audit log table (ADR-12): one line per small task, one per room a workflow changed (ADR-42); lines are kept two years (ADR-43) |
 | Cost | API cost kept low; a monthly limit is set before the bot goes live |

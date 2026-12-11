@@ -5,10 +5,11 @@ nothing publishes a port.
 
 ```text
 compose.yaml (repository root)
-├── postgres   one PostgreSQL 18; one database and one login per service (housing/housing); no published port
+├── postgres   one PostgreSQL 18; one database and one login per service or app (housing/housing, telegram/telegram); no published port
 ├── housing    the housing gRPC service; migrates its database at start; reachable only on the "backend" network
+├── telegram   the Telegram app, every bot in one program (ADR-56); migrates its database at start; calls Telegram and the housing service
 └── backup     a daily pg_dump of each database, kept 30 days on the server and in an encrypted cloud copy
-networks: backend (internal: no way out), outside (the internet, for the backup only)
+networks: backend (internal: no way out), outside (the internet, for the Telegram app and the backup)
 ```
 
 ## Once: set up the server
@@ -35,11 +36,17 @@ networks: backend (internal: no way out), outside (the internet, for the backup 
    - In that S3 bucket, set a Lifecycle rule with the prefix `db/` and expire current objects after 30 days. This one rule covers
      every database's folder. If versioning is enabled, also expire noncurrent versions after 1 day. S3 applies the rule while the
      server is offline. For another cloud provider, configure expiration on its backup folder where supported.
-6. Start everything:
+6. Make the Housing bot in Telegram: send `/newbot` to @BotFather and put the token it gives in `.env` as `TELEGRAM_TOKEN_HOUSING`. Put
+   your own Telegram user id, a number that @userinfobot tells you, in `OWNER_TELEGRAM_ID`. The token is a password: whoever has it
+   controls the bot. If it leaks, `/revoke` in @BotFather makes a new one.
+7. Start everything:
 
    ```bash
    docker compose up -d --build
    ```
+
+Then send the bot `/status`: it answers "Everything is running." A bot runs in one place at a time: stop it on the laptop before it
+starts on the server, or Telegram refuses both in turn (error 409 in the log).
 
 ## Every day
 
@@ -75,7 +82,7 @@ git pull
 docker compose up -d --build
 ```
 
-The housing service applies any new migration when it starts.
+The housing service and the Telegram app each apply any new migration when they start.
 
 ## Restore a backup
 
@@ -134,7 +141,8 @@ drop it. The example restores the dump of 4 December 2026.
    docker compose exec postgres dropdb --username=postgres housing_old
    ```
 
-The restored data opens only with the field key it was written with.
+The restored data opens only with the field key it was written with. The `telegram` database is restored the same way, with `telegram` in
+place of `housing` in every name, and without the look at the invoices.
 
 ## Change the field key
 
@@ -172,7 +180,7 @@ docker compose exec postgres psql --username=housing --dbname=housing
 
 ## A new service
 
-A new service gets its own database and login. Add a `create` line to `deploy/postgres/init-databases.sh` (it runs by itself only on an
+A new service or app gets its own database and login. Add a `create` line to `deploy/postgres/init-databases.sh` (it runs by itself only on an
 empty volume), its password to `.env` and `compose.yaml`, and its database to `BACKUP_DATABASES`; on a server already running, create
 them once by hand, reading the password from `.env` so it is never typed (here for a `finance` service):
 

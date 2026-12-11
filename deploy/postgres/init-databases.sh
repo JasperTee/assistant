@@ -12,3 +12,4 @@ SQL
 }
 
 create housing "$HOUSING_DB_PASSWORD"
+create telegram "$TELEGRAM_DB_PASSWORD"

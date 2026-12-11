@@ -27,3 +27,17 @@ jobs:
           docker run --rm --network none --tmpfs /backups \
             --mount "type=bind,src=$PWD/deploy/tests/backup.sh,dst=/test.sh,readonly" \
             housing-backup-test sh /test.sh
+
+  telegram:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/telegram
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet format --verify-no-changes
+      - run: dotnet build
+      - run: dotnet test --no-build

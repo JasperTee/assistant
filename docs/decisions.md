@@ -14,7 +14,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [08](#adr-08--mvp-electricity-bills-in-housing) | MVP: electricity bills in Housing | 2026-11-29 |
 | [09](#adr-09--electricity-billing-rules) | Electricity billing rules (partly superseded by ADR-11) | 2026-11-29 |
 | [10](#adr-10--housing-domain-model) | Housing domain model (superseded by ADR-11) | 2026-11-29 |
-| [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills (ID card rule: changed by ADR-22) | 2026-11-29 |
+| [11](#adr-11--monthly-invoices-rent-and-flexible-bills) | Monthly invoices: rent and flexible bills (ID card rule: changed by ADR-22 and ADR-57) | 2026-11-29 |
 | [12](#adr-12--areas-rooms-leases-and-residents) | Areas, rooms, leases and residents (partly superseded by ADR-20) | 2026-11-29 |
 | [13](#adr-13--charges-meters-and-invoices) | Charges, meters and invoices | 2026-11-29 |
 | [14](#adr-14--plain-guid-ids-and-exact-amounts) | Plain Guid ids and exact amounts | 2026-11-29 |
@@ -25,7 +25,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [19](#adr-19--currency-neutral-services) | Currency-neutral services | 2026-11-29 |
 | [20](#adr-20--documents-kept-by-people) | Documents kept by people; a lease is a document (billing from the lease: superseded by ADR-26) | 2026-11-30 |
 | [21](#adr-21--a-status-on-every-charge-item) | A status on every charge item | 2026-11-30 |
-| [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card, and the residence registration the same way | 2026-11-30 |
+| [22](#adr-22--the-llm-reads-the-id-card) | The LLM reads the ID card, and the residence registration the same way (every paper: ADR-57) | 2026-11-30 |
 | [23](#adr-23--the-housing-database) | The housing database | 2026-11-30 |
 | [24](#adr-24--use-cases-and-their-ports) | Use cases and their ports | 2026-11-30 |
 | [25](#adr-25--the-database-protects-its-data) | The database protects its data | 2026-11-30 |
@@ -59,6 +59,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [53](#adr-53--leaving-a-room) | Leaving a room | 2026-12-10 |
 | [54](#adr-54--a-month-is-closed-once) | A month is closed once | 2026-12-10 |
 | [55](#adr-55--the-final-draft-and-the-move-in-draft) | The final draft and the move-in draft | 2026-12-10 |
+| [56](#adr-56--the-telegram-app) | The Telegram app | 2026-12-10 |
+| [57](#adr-57--what-goes-through-telegram-and-to-the-llm) | What goes through Telegram and to the LLM | 2026-12-10 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -157,7 +159,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-11 — Monthly invoices: rent and flexible bills
 
-> The ID card rule is changed by ADR-22: the LLM reads the photo of an ID card.
+> The ID card rule is changed by ADR-22: the LLM reads the photo of an ID card. Other papers and personal details: ADR-57.
 
 > Exemptions are gone: a discount is a negative charge on the tab (ADR-33).
 
@@ -350,7 +352,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-22 — The LLM reads the ID card
 
-> The residence registration is read from its photo the same way, owner confirming each field (2026-12-03). This is the app's flow: the service only stores the fields it is given.
+> The residence registration is read from its photo the same way, owner confirming each field (2026-12-03). This is the app's flow: the service only stores the fields it is given. Every other paper, the lease included, and details typed in a message: ADR-57.
 
 - **Context:** typing every field of an ID card (CCCD) by hand is slow. The owner decided the LLM reads the card from a photo, which changes the rule that ID card data never reaches an LLM (ADR-11).
 - **Chosen:**
@@ -786,3 +788,29 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The last person stays while a voided month was not made again** (331), when they leave with `MoveTenantOut`. `MoveOut` asks only for the months before the final one: an invoice of a later month, made by mistake for a tenant who was leaving, is voided and holds nobody. Someone who shares the room leaves as before.
   - **A move-in draft made again stays one:** without a day it keeps the day of the draft it replaces. Remove the draft first for an ordinary invoice. An issued move-in invoice that was voided is made again with its day given.
 - **Not stored:** no field is added; the deposit is read from the lease and from the charges.
+
+## ADR-56 — The Telegram app
+
+- **Context:** Housing is ready and the owner needs a way to talk to it. Each specialist is its own Telegram bot (ADR-03), so the app must hold several bots without running and updating as many programs.
+- **Options:** (a) one app that runs every bot; (b) one app per bot. For receiving messages: (a) the app asks Telegram (long polling); (b) Telegram calls the app (a webhook), which needs a public address.
+- **Chosen:**
+  - **One app runs every bot** (`apps/telegram`): one .NET worker, one container. Each bot has its own token and its own tools. The first is Housing, which the owner talks to directly until the Secretary exists.
+  - **The app asks Telegram for messages:** nothing is opened to the internet. Telegram gives a bot's messages to one program at a time, so a bot runs in one place only, the laptop or the server.
+  - **Its own database, `telegram`,** on the same PostgreSQL, with its own login and in the daily backup (ADR-48). It holds only what must survive a restart, such as the messages already taken.
+  - **The same rings as a service** (ADR-05), with `Bot` as the entry project. The projects are named `TelegramApp.*`, because `Telegram.Bot` is the library. There is a `Domain` project once the app has a rule of its own.
+  - **Only the owner, only in private:** a message from anyone else, or in a group, gets no answer. The log says that it happened, never what a message said nor who sent it.
+  - **A message is taken before it is answered:** its number is stored first. If the app stops halfway the owner gets no answer and asks again; nothing is ever done twice. Telegram's numbers start again from a random one after a quiet week, so they are remembered for three days and never compared.
+  - **The LLM decides nothing:** it turns a message into a command and writes the reply; code checks and runs the command. Every change waits for the owner's button, one button for all the changes of one message; a question is answered at once.
+- **Not yet:** the LLM. Until then the bot knows `/start` and `/status`, and its few answers are fixed words in English.
+
+## ADR-57 — What goes through Telegram and to the LLM
+
+- **Context:** the owner wants to bring data in by whatever is at hand: the Excel workbook, a photo, a list, a message. ADR-11 and ADR-22 let only the photo of an ID card or a residence registration through, so a typed phone number or a photo of a lease was not allowed.
+- **Chosen:** names, contact details, ID numbers and papers, the lease included, may be sent to the bot and read by the LLM, as text, photo or file. The limits:
+  - **One reading only:** the LLM gets a paper or a personal detail for that one reading, never in a later request; the bot's short memory of the conversation leaves them out. In an answer about a person, the code puts in the name and the phone.
+  - **Read back first:** every field is shown to the owner and confirmed before it is saved.
+  - **An ID number is shown with its last four digits only,** in chat and in the workbook the bot sends. A masked cell that comes back unchanged means no change.
+  - **A paper leaves the chat:** its photo or file is deleted from the chat once it is saved, while Telegram still allows it (48 hours).
+  - **The workbook is read by code,** never by the LLM. Housing keeps the data and the workbook is a view of it: the app shows what differs and saves what the owner confirms; an issued invoice never changes from it.
+- **Cost:** Telegram and the LLM's provider see these details once. Chats with a bot are not end-to-end encrypted, so what the owner wants nobody else to see is not sent.
+- **As before:** encrypted storage, the two years, and invoice images without personal data (ADR-23, ADR-43, ADR-49).

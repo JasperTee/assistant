@@ -11,12 +11,12 @@ A personal AI assistant on Telegram. A Secretary bot routes requests to speciali
 | Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), the owner's questions (`QueryWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
 | Housing gRPC API: contracts in `protos/`, the workflows and small tasks as RPCs, the owner in the `owner-id` header, rule codes as gRPC statuses, migrations, health check (ADR-46) | Done, tested over gRPC |
 | Docker on the home server: one PostgreSQL with a database per service, the housing image built on the server, no published port, daily backups kept 30 days on the server and in an encrypted cloud copy (ADR-48) | Done, tried on the laptop |
-| Telegram bot app | Next |
+| Telegram app: one program for every bot, the Housing bot answers only its owner and says whether everything runs, its own database, in Docker beside Housing (ADR-56) | Started, tested |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
 ## Next
 
-1. **Telegram bot app**: talks to the owner in their language, reads photos with the LLM (ADR-22), stores every file (the papers' scans, encrypted, and each issued invoice as a PNG whose location Housing records, ADR-49 and ADR-52), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
+1. **Telegram app**: talks to the owner in their language, reads messages, photos and the Excel workbook (ADR-22, ADR-57), stores every file (the papers' scans, encrypted, and each issued invoice as a PNG whose location Housing records, ADR-49 and ADR-52), calls the workflows and asks the owner about the problems they report (see the "who does what" table in [requirements](docs/requirements.md)).
 
 ## Stack
 
@@ -25,7 +25,7 @@ C# .NET 10 (Python for the Market service later), Clean Architecture in each ser
 ## Layout
 
 ```text
-compose.yaml                      postgres, housing, backup on the home server (docs/operations.md)
+compose.yaml                      postgres, housing, telegram, backup on the home server (docs/operations.md)
 .env.example                      the names of every secret; the values live in .env, never committed
 deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
@@ -55,11 +55,20 @@ services/housing/
     ├── Housing.Application.Tests/      the use cases with fake ports
     ├── Housing.Infrastructure.Tests/   the mapping and the use cases on PostgreSQL in Docker (Testcontainers)
     └── Housing.Api.Tests/              real gRPC calls to the service in memory, on PostgreSQL in Docker
+apps/telegram/
+├── Dockerfile                    the app's image, built from the repository root
+├── TelegramApp.slnx
+├── src/TelegramApp.Application/      HousingBot: what the bot does with a message; Ports/: Telegram, the housing service, the updates taken
+├── src/TelegramApp.Infrastructure/   Clients/: Telegram, Housing over gRPC; Database/: TelegramDbContext (EF Core, PostgreSQL), Migrations/
+├── src/TelegramApp.Bot/              Program.cs, TelegramSetup (wiring), BotWorker (keeps the bots running)
+└── tests/
+    ├── TelegramApp.Application.Tests/      the bot with fake ports
+    └── TelegramApp.Infrastructure.Tests/   the Telegram and gRPC clients, and the database on PostgreSQL in Docker
 ```
 
 ## Run the checks
 
-From `services/housing` (the same checks CI runs on every pull request; the database tests need Docker running):
+From `services/housing` and from `apps/telegram` (the same checks CI runs on every pull request; the database tests need Docker running):
 
 ```bash
 dotnet format --verify-no-changes
@@ -80,6 +89,28 @@ dotnet user-secrets --project src/Housing.Api set "Housing:FieldKey" "$(openssl 
 ```
 
 Then `dotnet run --project src/Housing.Api`: it brings the database up to date and listens for gRPC on `localhost:5000`. Every call but `People.AddOwner` needs the owner's id in the `owner-id` header. Losing the field key makes every encrypted field unreadable, so keep a copy of it outside the laptop.
+
+## Run the Telegram app on the laptop
+
+It needs a PostgreSQL database `telegram`, the bot's token and your Telegram user id ([how to get them](docs/operations.md#once-set-up-the-server)), kept in user secrets. Once, from `apps/telegram`:
+
+```bash
+dotnet user-secrets --project src/TelegramApp.Bot set "ConnectionStrings:Telegram" "Host=localhost;Database=telegram;Username=telegram;Password=<yours>"
+```
+
+```bash
+dotnet user-secrets --project src/TelegramApp.Bot set "Telegram:OwnerId" "<your Telegram user id>"
+```
+
+The token is asked for without showing it, so it stays out of the shell's history:
+
+```bash
+read -rs TOKEN && dotnet user-secrets --project src/TelegramApp.Bot set "Telegram:HousingToken" "$TOKEN" > /dev/null; unset TOKEN
+```
+
+Then `DOTNET_ENVIRONMENT=Development dotnet run --project src/TelegramApp.Bot`. It looks for the housing service on `localhost:5000`, and says so when that does not answer.
+
+## Run everything
 
 On the home server everything runs with Docker Compose from the repository root; see [docs/operations.md](docs/operations.md).
 
