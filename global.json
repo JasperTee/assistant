@@ -1,0 +1,7 @@
+{
+  // build with the newest .NET 10 SDK installed, also on a machine that has a later one, such as GitHub's
+  "sdk": {
+    "version": "10.0.100",
+    "rollForward": "latestFeature"
+  }
+}
