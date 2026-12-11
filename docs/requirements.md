@@ -26,7 +26,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 ## Housing (MVP)
 
-Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram app still to build: for now it answers only `/start` and `/status` (ADR-56).
+Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram app still to build: for now it talks with the owner in their language and says whether everything runs (ADR-56, ADR-58).
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
@@ -106,4 +106,4 @@ The specialists from the first design stay planned and get their own ADRs before
 | Security | See [security.md](security.md): secrets never in the repository; personal details and papers encrypted, and sent to an LLM only once, to read what the owner sends and confirm its fields (ADR-22, ADR-57) |
 | Availability | Runs on the home server with Docker Compose (ADR-07) |
 | Observability | Every change is recorded in an audit log table (ADR-12): one line per small task, one per room a workflow changed (ADR-42); lines are kept two years (ADR-43) |
-| Cost | API cost kept low; a monthly limit is set before the bot goes live |
+| Cost | API cost kept low: the bot tells the owner at 80% of a monthly limit and stops asking the LLM at the limit (ADR-58) |

@@ -41,6 +41,43 @@ namespace TelegramApp.Infrastructure.Database.Migrations
 
                     b.ToTable("handled_updates", (string)null);
                 });
+
+            modelBuilder.Entity("TelegramApp.Infrastructure.Database.MonthlySpending", b =>
+                {
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("numeric")
+                        .HasColumnName("cost");
+
+                    b.HasKey("Month")
+                        .HasName("pk_llm_spending");
+
+                    b.ToTable("llm_spending", (string)null);
+                });
+
+            modelBuilder.Entity("TelegramApp.Infrastructure.Database.Translation", b =>
+                {
+                    b.Property<string>("Language")
+                        .HasColumnType("text")
+                        .HasColumnName("language");
+
+                    b.Property<string>("English")
+                        .HasColumnType("text")
+                        .HasColumnName("english");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Language", "English")
+                        .HasName("pk_translations");
+
+                    b.ToTable("translations", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

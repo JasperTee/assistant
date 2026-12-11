@@ -5,30 +5,146 @@ namespace TelegramApp.Application.Tests;
 public class HousingBotTests
 {
     private const long OwnerId = 1001;
-    private const string NotUnderstood = "I do not understand that yet. Send /status to see whether everything is running.";
+    private const string AllWell = "Everything is running.\nThe LLM has used 0.00 of this month's limit of 10.00.";
+    private static readonly DateOnly December = new DateOnly(2026, 12, 1);
 
     private readonly FakeTelegram _telegram = new FakeTelegram();
     private readonly FakeHandledUpdates _handled = new FakeHandledUpdates();
     private readonly FakeHousing _housing = new FakeHousing();
+    private readonly FakeLlm _llm = new FakeLlm();
+    private readonly FakeSpending _spending = new FakeSpending();
+    private readonly FakeTranslations _translations = new FakeTranslations();
+    private readonly FakeClock _clock = new FakeClock();
 
-    // a new bot over the same Telegram and database, as after a restart
-    private HousingBot Start() =>
-        new HousingBot(_telegram, _handled, _housing, OwnerId, NullLogger<HousingBot>.Instance);
+    // a new bot over the same Telegram and database, as after a restart; the LLM may cost 10 a month
+    private HousingBot Start()
+    {
+        LimitedLlm llm = new LimitedLlm(_llm, _spending, 10m, _clock);
+        Words words = new Words(_translations, llm, _clock, NullLogger<Words>.Instance);
+        return new HousingBot(_telegram, _handled, _housing, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
+    }
 
-    private static IncomingMessage FromOwner(long updateId, string? text) => new IncomingMessage(updateId, OwnerId, IsPrivate: true, text);
+    private static IncomingMessage FromOwner(long updateId, string? text, string? language = null) =>
+        new IncomingMessage(updateId, OwnerId, IsPrivate: true, text, language);
 
     [Theory]
-    [InlineData("/start", "Hello. I look after your rented rooms. Send /status to see whether everything is running.")]
-    [InlineData(" /status ", "Everything is running.")]
-    [InlineData("hello", NotUnderstood)]
-    [InlineData(null, NotUnderstood)]
-    public async Task RunOnce_OwnersMessage_Answered(string? text, string expected)
+    [InlineData("/start", "Hello. I look after your rented rooms. Write to me in your own words, or send /status to see whether everything is running.")]
+    [InlineData(" /status ", AllWell)]
+    [InlineData(null, "I can only read text for now.")]
+    public async Task RunOnce_FixedQuestion_AnsweredWithoutTheLlm(string? text, string expected)
     {
         _telegram.Deliver(FromOwner(1, text));
 
         await Start().RunOnceAsync(CancellationToken.None);
 
         Assert.Equal([(OwnerId, expected)], _telegram.Sent);
+        Assert.Empty(_llm.Asked);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLlmAnswers_ItsWordsAreSent()
+    {
+        _llm.Answers("Good morning!", cost: 0.02m);
+        _telegram.Deliver(FromOwner(1, "good morning"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal([(OwnerId, "Good morning!")], _telegram.Sent);
+        Assert.Equal("<message>\ngood morning\n</message>", Assert.Single(_llm.Asked).Message);
+        Assert.Equal(0.02m, _spending.Months[December]);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLlmAsksForTheStatus_TheAppWritesTheAnswer()
+    {
+        _llm.Answers("It cost 99.", "show_status", 0.5m);
+        _telegram.Deliver(FromOwner(1, "are you all right?"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("Everything is running.\nThe LLM has used 0.50 of this month's limit of 10.00.", Assert.Single(_telegram.Sent).Text);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("All deleted.", "delete_everything")]
+    public async Task RunOnce_TheLlmHasNoAnswerOrMakesUpACommand_AskedToSayItAnotherWay(string? text, string? command)
+    {
+        _llm.Answers(text, command);
+        _telegram.Deliver(FromOwner(1, "hm"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("I did not understand that. Please say it another way.", Assert.Single(_telegram.Sent).Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_ASecondMessage_TheLlmGetsTheFirstOneToo()
+    {
+        _llm.Answers("Hello!");
+        _llm.Answers("You said hi.");
+        _telegram.Deliver(FromOwner(1, "hi"), FromOwner(2, "what did I say?"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("<earlier>\nOwner: hi\nYou: Hello!\n</earlier>\n<message>\nwhat did I say?\n</message>", _llm.Asked[1].Message);
+        Assert.Equal(_llm.Asked[0].Instructions, _llm.Asked[1].Instructions);
+    }
+
+    [Fact]
+    public async Task RunOnce_AfterACommand_TheLlmGetsItsNameNotWhatItFound()
+    {
+        _llm.Answers(command: "show_status");
+        _llm.Answers("You are welcome.");
+        _telegram.Deliver(FromOwner(1, "all right?"), FromOwner(2, "thanks"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.StartsWith("<earlier>\nOwner: all right?\nApp: show_status\n</earlier>", _llm.Asked[1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLlmPasses80Percent_TheOwnerIsToldOnce()
+    {
+        _spending.Months[December] = 7.9m;
+        _llm.Answers("One.", cost: 0.2m);
+        _llm.Answers("Two.", cost: 0.2m);
+        _telegram.Deliver(FromOwner(1, "a"), FromOwner(2, "b"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(3, _telegram.Sent.Count);
+        Assert.StartsWith("Please note: the LLM has used 8.10 of this month's limit of 10.00.", _telegram.Sent[1].Text, StringComparison.Ordinal);
+        Assert.Equal("Two.", _telegram.Sent[2].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLimitIsReached_TheLlmIsNotAskedUntilNextMonth()
+    {
+        _spending.Months[December] = 10m;
+        _llm.Answers("Happy new year!");
+        HousingBot bot = Start();
+        _telegram.Deliver(FromOwner(1, "hello"), FromOwner(2, "/status"));
+        await bot.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_llm.Asked);
+        Assert.StartsWith("This month's limit for the LLM is reached", _telegram.Sent[0].Text, StringComparison.Ordinal);
+        Assert.Equal("Everything is running.\nThe LLM has used 10.00 of this month's limit of 10.00.", _telegram.Sent[1].Text);
+
+        _clock.Now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        _telegram.Deliver(FromOwner(3, "hello"));
+        await bot.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("Happy new year!", _telegram.Sent[2].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLlmDoesNotAnswer_TheOwnerIsTold()
+    {
+        _telegram.Deliver(FromOwner(1, "hello"), FromOwner(2, "/status"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(["Something went wrong. Please try again in a moment.", AllWell], _telegram.Sent.Select(sent => sent.Text));
     }
 
     [Fact]
@@ -39,16 +155,16 @@ public class HousingBotTests
 
         await Start().RunOnceAsync(CancellationToken.None);
 
-        Assert.Equal("I am running, but the housing service does not answer.", Assert.Single(_telegram.Sent).Text);
+        Assert.StartsWith("I am running, but the housing service does not answer.", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task RunOnce_SomeoneElseOrAGroup_NoAnswer()
     {
         _telegram.Deliver(
-            new IncomingMessage(1, 2002, IsPrivate: true, "/status"),
-            new IncomingMessage(2, OwnerId, IsPrivate: false, "/status"),
-            new IncomingMessage(3, 0, IsPrivate: false, "/status"));
+            new IncomingMessage(1, 2002, IsPrivate: true, "/status", "fr"),
+            new IncomingMessage(2, OwnerId, IsPrivate: false, "/status", "fr"),
+            new IncomingMessage(3, 0, IsPrivate: false, "/status", "fr"));
 
         await Start().RunOnceAsync(CancellationToken.None);
 
@@ -78,7 +194,7 @@ public class HousingBotTests
         _telegram.Deliver(FromOwner(5, "/status"));
         await bot.RunOnceAsync(CancellationToken.None);
 
-        Assert.Equal("Everything is running.", _telegram.Sent[^1].Text);
+        Assert.Equal(AllWell, _telegram.Sent[^1].Text);
         Assert.Equal(2, _telegram.Sent.Count);
     }
 
@@ -105,5 +221,40 @@ public class HousingBotTests
         await bot.RunOnceAsync(CancellationToken.None);
 
         Assert.StartsWith("Hello.", Assert.Single(_telegram.Sent).Text, StringComparison.Ordinal);
+    }
+
+    // the LLM's translation of the fixed words: every line with the language before it
+    private static string Translated(string language) => string.Join('\n', FixedWords.All.Select(line => $"{language}:{line}"));
+
+    [Fact]
+    public async Task RunOnce_TheOwnerChangesLanguage_TheFixedWordsFollow()
+    {
+        _llm.Answers("Bonjour !", language: "fr");
+        _llm.Answers(Translated("fr"));
+        _llm.Answers(command: "show_status", language: "de");
+        _llm.Answers(Translated("de"));
+        _llm.Answers("Salut !", language: "fr");
+        _telegram.Deliver(
+            FromOwner(1, "bonjour"), FromOwner(2, "/status"), FromOwner(3, "laeuft alles?"), FromOwner(4, "salut"), FromOwner(5, null), FromOwner(6, "/start"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.StartsWith("fr:Everything is running.\nfr:The LLM has used 0,02", _telegram.Sent[1].Text, StringComparison.Ordinal);
+        Assert.StartsWith("de:Everything is running.", _telegram.Sent[2].Text, StringComparison.Ordinal);
+        Assert.Equal("fr:" + FixedWords.TextOnly, _telegram.Sent[4].Text);
+        Assert.Equal("fr:" + FixedWords.Greeting, _telegram.Sent[5].Text);
+        Assert.Equal(5, _llm.Asked.Count); // each language translated once
+    }
+
+    [Fact]
+    public async Task RunOnce_NothingWrittenYet_TheLanguageOfTheOwnersTelegram()
+    {
+        _llm.Answers(Translated("fr"));
+        _llm.Answers("Good morning!", language: "en");
+        _telegram.Deliver(FromOwner(1, "/start", "fr"), FromOwner(2, "good morning", "fr"), FromOwner(3, "/start", "fr"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(["fr:" + FixedWords.Greeting, "Good morning!", FixedWords.Greeting], _telegram.Sent.Select(sent => sent.Text));
     }
 }
