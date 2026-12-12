@@ -5,22 +5,26 @@ using Housing.Api.Contracts;
 namespace TelegramApp.Infrastructure.Workbook;
 
 /// <summary>
-/// The owner's one workbook, in a folder of their own (ADR-62): brought up to date from the housing service, and never written over a change
-/// the owner has not confirmed.
+/// The owner's one workbook, in a folder of their own (ADR-62): what they typed is listed and saved in the housing service at their button,
+/// and the workbook is brought up to date from the service, never over a change they have not confirmed.
 /// </summary>
-/// <param name="housing">The housing service's questions.</param>
+/// <param name="housing">The calls to the housing service.</param>
+/// <param name="owners">The owner's id in the housing service.</param>
 /// <param name="folder">The folder it is in.</param>
 /// <param name="zone">The owner's time zone.</param>
-public sealed class HousingWorkbook(Queries.QueriesClient housing, string folder, TimeZoneInfo zone)
+/// <param name="time">The clock.</param>
+public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, string folder, TimeZoneInfo zone, TimeProvider time) : IWorkbook
 {
     /// <summary>The workbook's file name.</summary>
     public const string FileName = "housing.xlsx";
 
-    /// <summary>The hidden copy of what the app wrote last: a difference from it is the owner's change.</summary>
+    /// <summary>The hidden copy of what the app wrote last: it tells a changed code from a removal, and a change on a sheet not read yet.</summary>
     public const string LastWrittenName = ".housing.last.xlsx";
 
     // Excel keeps this file beside a workbook for as long as it is open
     private const string OpenMark = $"~${FileName}";
+
+    private readonly Queries.QueriesClient _queries = new Queries.QueriesClient(housing);
 
     private string Workbook => Path.Combine(folder, FileName);
 
@@ -28,44 +32,69 @@ public sealed class HousingWorkbook(Queries.QueriesClient housing, string folder
 
     private bool IsOpen => File.Exists(Path.Combine(folder, OpenMark));
 
-    /// <summary>Show in the workbook what the housing service keeps for the owner.</summary>
-    /// <param name="ownerId">The owner's id in the housing service.</param>
-    /// <param name="cancellationToken">Stops it; the workbook is then as it was.</param>
-    /// <returns>Whether it was written, or why not.</returns>
-    public async Task<WorkbookState> UpdateAsync(Guid ownerId, CancellationToken cancellationToken)
+    /// <inheritdoc/>
+    public async Task<WorkbookCheck> CheckAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(Workbook))
+        if (!File.Exists(Workbook) || IsOpen)
         {
-            return WorkbookState.Missing;
-        }
-
-        if (IsOpen)
-        {
-            return WorkbookState.Open;
+            return new WorkbookCheck(File.Exists(Workbook) ? WorkbookAnswer.Open : WorkbookAnswer.Missing, [], [], []);
         }
 
         byte[] before = Fingerprint(Workbook);
+        Guid? ownerId = await owners.GetAsync(cancellationToken);
+        Everything? all = ownerId is { } id ? await GetEverythingAsync(id, cancellationToken) : null;
         using WorkbookFile file = new WorkbookFile(Workbook);
-        if (IsChanged(file, before))
+        using WorkbookFile? last = File.Exists(LastWritten) ? new WorkbookFile(LastWritten) : null;
+        WorkbookChanges changes = new WorkbookChanges(file, last, all, ownerId, Today(), housing, owners, zone);
+        if (changes.Problems.Count > 0)
         {
-            return WorkbookState.Changed;
+            return new WorkbookCheck(WorkbookAnswer.Problems, changes.Problems, [], before);
         }
 
-        Everything all = await housing.GetEverythingAsync(
-            new Google.Protobuf.WellKnownTypes.Empty(), new Metadata { { "owner-id", ownerId.ToString() } }, cancellationToken: cancellationToken);
-        WorkbookRows rows = new WorkbookRows(all, file.Word, file.TenantCodes(), zone);
-        file.WriteOwner(rows.Owner());
-        foreach (string sheet in SheetKeys.Edited.Keys)
+        if (changes.Changes.Count > 0)
         {
-            file.Update(sheet, rows.Of(sheet));
+            return new WorkbookCheck(WorkbookAnswer.Changes, [], changes.Changes, before);
         }
 
-        foreach (string sheet in SheetKeys.Shown)
+        return new WorkbookCheck(file.HasSameUnread(last) && all is not null ? Write(file, all, before) : WorkbookAnswer.OtherSheets, [], [], before);
+    }
+
+    /// <inheritdoc/>
+    public async Task<WorkbookSaved> SaveAsync(WorkbookCheck check, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        if (!File.Exists(Workbook) || IsOpen)
         {
-            file.Rewrite(sheet, rows.Of(sheet));
+            return new WorkbookSaved(File.Exists(Workbook) ? WorkbookAnswer.Open : WorkbookAnswer.Missing, 0);
         }
 
-        return Replace(file, before);
+        byte[] before = Fingerprint(Workbook);
+        if (!before.SequenceEqual(check.Fingerprint))
+        {
+            return new WorkbookSaved(WorkbookAnswer.ChangedSince, 0);
+        }
+
+        for (int index = 0; index < check.Changes.Count; index++)
+        {
+            try
+            {
+                await check.Changes[index].SaveAsync(cancellationToken);
+            }
+            catch (RpcException refused) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new WorkbookSaved(WorkbookAnswer.Refused, index, refused.Status.Detail);
+            }
+        }
+
+        Guid? ownerId = await owners.GetAsync(cancellationToken);
+        using WorkbookFile file = new WorkbookFile(Workbook);
+        using WorkbookFile? last = File.Exists(LastWritten) ? new WorkbookFile(LastWritten) : null;
+        if (ownerId is not { } id || !file.HasSameUnread(last))
+        {
+            return new WorkbookSaved(WorkbookAnswer.OtherSheets, check.Changes.Count);
+        }
+
+        return new WorkbookSaved(Write(file, await GetEverythingAsync(id, cancellationToken), before), check.Changes.Count);
     }
 
     private static byte[] Fingerprint(string path) => SHA256.HashData(File.ReadAllBytes(path));
@@ -78,25 +107,26 @@ public sealed class HousingWorkbook(Queries.QueriesClient housing, string folder
         }
     }
 
-    // saving in Excel changes the file even when the owner changed nothing, so its content is compared
-    private bool IsChanged(WorkbookFile file, byte[] fingerprint)
+    private async Task<Everything> GetEverythingAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await _queries.GetEverythingAsync(new Google.Protobuf.WellKnownTypes.Empty(), new Metadata { { "owner-id", ownerId.ToString() } }, cancellationToken: cancellationToken);
+
+    private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime);
+
+    // show in the workbook what the service keeps: the sheets the owner edits row by row in place, the others again whole
+    private WorkbookAnswer Write(WorkbookFile file, Everything all, byte[] before)
     {
-        if (!File.Exists(LastWritten))
+        WorkbookRows rows = new WorkbookRows(all, file.Word, file.TenantCodes(), zone);
+        file.WriteOwner(rows.Owner());
+        foreach (string sheet in SheetKeys.Edited.Keys)
         {
-            return !file.HasSameContent(null);
+            file.Update(sheet, rows.Of(sheet));
         }
 
-        if (fingerprint.SequenceEqual(Fingerprint(LastWritten)))
+        foreach (string sheet in SheetKeys.Shown)
         {
-            return false;
+            file.Rewrite(sheet, rows.Of(sheet));
         }
 
-        using WorkbookFile last = new WorkbookFile(LastWritten);
-        return !file.HasSameContent(last);
-    }
-
-    private WorkbookState Replace(WorkbookFile file, byte[] before)
-    {
         // a name that ends in .xlsx, or the library does not know the format
         string made = Path.Combine(folder, ".housing.new.xlsx");
         file.SaveAs(made);
@@ -104,19 +134,19 @@ public sealed class HousingWorkbook(Queries.QueriesClient housing, string folder
         if (IsOpen)
         {
             File.Delete(made);
-            return WorkbookState.Open;
+            return WorkbookAnswer.Open;
         }
 
         if (!Fingerprint(Workbook).SequenceEqual(before))
         {
             File.Delete(made);
-            return WorkbookState.Changed;
+            return WorkbookAnswer.ChangedSince;
         }
 
         // the workbook first: if the app stops between the two, the copy is the older one and no change of the owner looks undone
         File.Move(made, Workbook, overwrite: true);
         File.Copy(Workbook, LastWritten, overwrite: true);
         MakePrivate(LastWritten);
-        return WorkbookState.Written;
+        return WorkbookAnswer.Written;
     }
 }

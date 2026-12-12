@@ -15,4 +15,13 @@ public interface ITelegram
     /// <param name="cancellationToken">Stops the call.</param>
     /// <returns>A task that completes when Telegram has taken it.</returns>
     Task SendAsync(long userId, string text, CancellationToken cancellationToken);
+
+    /// <summary>Send a reply with one button under it; pressing it reaches the bot as a <see cref="IncomingMessage.Pressed"/>.</summary>
+    /// <param name="userId">The Telegram user.</param>
+    /// <param name="text">What to say, as plain text.</param>
+    /// <param name="label">The button's words.</param>
+    /// <param name="data">What the press brings back, up to 64 bytes.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>A task that completes when Telegram has taken it.</returns>
+    Task SendAsync(long userId, string text, string label, string data, CancellationToken cancellationToken);
 }

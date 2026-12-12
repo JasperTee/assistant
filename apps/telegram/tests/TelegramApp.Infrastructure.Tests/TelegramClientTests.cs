@@ -80,4 +80,38 @@ public class TelegramClientTests
 
         Assert.Equal([new string('a', 4095), "\U0001F600b"], server.Calls.Select(call => call.Body.GetProperty("text").GetString()));
     }
+
+    [Theory]
+    [InlineData("""{"ok":true,"result":true}""")]
+    [InlineData("""{"ok":false,"error_code":400,"description":"Bad Request: query is too old"}""")]
+    public async Task Receive_AButtonPressed_ComesWithWhatItBringsBackAndStopsWaiting(string answered)
+    {
+        using FakeServer server = Telegram("""
+            [
+              {"update_id":14,"callback_query":{"id":"77","from":{"id":1001,"is_bot":false,"first_name":"A","language_code":"vi"},"chat_instance":"c","data":"save:1",
+                "message":{"message_id":5,"date":0,"chat":{"id":1001,"type":"private"},"text":"list"}}}
+            ]
+            """);
+        server.Answers["answerCallbackQuery"] = answered;
+        using HttpClient http = new HttpClient(server);
+
+        IReadOnlyList<IncomingMessage> messages = await new TelegramClient(Token, http).ReceiveAsync(null, CancellationToken.None);
+
+        Assert.Equal([new IncomingMessage(14, 1001, IsPrivate: true, null, "vi", "save:1")], messages);
+        Assert.Contains("callback_query", server.Calls[0].Body.GetProperty("allowed_updates").EnumerateArray().Select(kind => kind.GetString()));
+        Assert.Equal("77", server.Calls[1].Body.GetProperty("callback_query_id").GetString());
+    }
+
+    [Fact]
+    public async Task Send_WithAButton_UnderTheLastPart()
+    {
+        using FakeServer server = Telegram("""{"message_id":1,"date":0,"chat":{"id":1001,"type":"private"},"text":"x"}""");
+        using HttpClient http = new HttpClient(server);
+
+        await new TelegramClient(Token, http).SendAsync(1001, new string('a', 4096) + "b", "Save", "save:3", CancellationToken.None);
+
+        Assert.False(server.Calls[0].Body.TryGetProperty("reply_markup", out _));
+        JsonElement button = server.Calls[1].Body.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][0];
+        Assert.Equal(("Save", "save:3"), (button.GetProperty("text").GetString(), button.GetProperty("callback_data").GetString()));
+    }
 }

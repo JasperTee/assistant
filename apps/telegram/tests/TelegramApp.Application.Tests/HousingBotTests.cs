@@ -11,6 +11,7 @@ public class HousingBotTests
     private readonly FakeTelegram _telegram = new FakeTelegram();
     private readonly FakeHandledUpdates _handled = new FakeHandledUpdates();
     private readonly FakeHousing _housing = new FakeHousing();
+    private readonly FakeWorkbook _workbook = new FakeWorkbook();
     private readonly FakeLlm _llm = new FakeLlm();
     private readonly FakeSpending _spending = new FakeSpending();
     private readonly FakeTranslations _translations = new FakeTranslations();
@@ -21,14 +22,14 @@ public class HousingBotTests
     {
         LimitedLlm llm = new LimitedLlm(_llm, _spending, 10m, _clock);
         Words words = new Words(_translations, llm, _clock, NullLogger<Words>.Instance);
-        return new HousingBot(_telegram, _handled, _housing, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
+        return new HousingBot(_telegram, _handled, _housing, _workbook, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
     }
 
     private static IncomingMessage FromOwner(long updateId, string? text, string? language = null) =>
         new IncomingMessage(updateId, OwnerId, IsPrivate: true, text, language);
 
     [Theory]
-    [InlineData("/start", "Hello. I look after your rented rooms. Write to me in your own words, or send /status to see whether everything is running.")]
+    [InlineData("/start", "Hello. I look after your rented rooms. Write to me in your own words, send /status to see whether everything is running, or /workbook to save what you typed in the workbook.")]
     [InlineData(" /status ", AllWell)]
     [InlineData(null, "I can only read text for now.")]
     public async Task RunOnce_FixedQuestion_AnsweredWithoutTheLlm(string? text, string expected)
@@ -256,5 +257,145 @@ public class HousingBotTests
         await Start().RunOnceAsync(CancellationToken.None);
 
         Assert.Equal(["fr:" + FixedWords.Greeting, "Good morning!", FixedWords.Greeting], _telegram.Sent.Select(sent => sent.Text));
+    }
+
+    private static IncomingMessage Pressed(long updateId, string data) => new IncomingMessage(updateId, OwnerId, IsPrivate: true, null, null, data);
+
+    private WorkbookCheck Offer(params WorkbookChange[] changes) => _workbook.Check = new WorkbookCheck(WorkbookAnswer.Changes, [], changes, [1, 2]);
+
+    private static WorkbookChange Change(string english, bool isRemoval, List<string> saved, params object[] values) =>
+        new WorkbookChange(new Phrase(english, values), isRemoval, _ =>
+        {
+            saved.Add(english);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public async Task RunOnce_WorkbookWithChanges_ListsRemovalsFirstUnderOneButton()
+    {
+        List<string> saved = [];
+        Offer(
+            Change(FixedWords.AddArea, false, saved, "AT1", "Riverside", "1 Main Street", 5, 3),
+            Change(FixedWords.RenameRoom, false, saved, "AT1_P1", "Room one"),
+            Change(FixedWords.RemoveRoom, true, saved, "AT1_P9", new DateOnly(2026, 12, 10)));
+        _telegram.Deliver(FromOwner(1, "/workbook"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(
+            "I found 3 change(s) in the workbook. Press Save to save them all.\n\nTo remove (1):\n- Room AT1_P9, from 12/10/2026\n\n"
+            + "To add or change (2):\n- Area AT1: Riverside, 1 Main Street, collection day 5, 3 day(s) to pay\n- Room AT1_P1: new name Room one",
+            Assert.Single(_telegram.Sent).Text);
+        Assert.Equal(("Save", "save:1"), _telegram.Buttons[0]);
+        Assert.Empty(_llm.Asked);
+        Assert.Empty(saved);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheLlmAsksToReadTheWorkbook_TheAppReadsIt()
+    {
+        _llm.Answers("Saved it all.", "read_workbook");
+        _llm.Answers("You are welcome.");
+        _workbook.Check = new WorkbookCheck(WorkbookAnswer.Written, [], [], []);
+        _telegram.Deliver(FromOwner(1, "please save what I typed"), FromOwner(2, "thanks"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("There is nothing new to save.\nThe workbook now shows everything that is saved.", _telegram.Sent[0].Text);
+        Assert.Empty(_telegram.Buttons);
+        Assert.StartsWith("<earlier>\nOwner: please save what I typed\nApp: read_workbook\n</earlier>", _llm.Asked[1].Message, StringComparison.Ordinal);
+        Assert.Contains(_llm.Asked[0].Commands, command => command.Name == "read_workbook");
+    }
+
+    [Fact]
+    public async Task RunOnce_SavePressed_SavesThatListAndSaysHowMany()
+    {
+        List<string> saved = [];
+        WorkbookCheck offered = Offer(Change(FixedWords.AddArea, false, saved, "AT1", "R", "A", 5, 3), Change(FixedWords.RemoveArea, true, saved, "AT2", new DateOnly(2026, 12, 10)));
+        _telegram.Deliver(FromOwner(1, "/workbook"), Pressed(2, "save:1"), Pressed(3, "save:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Same(offered, Assert.Single(_workbook.Saved));
+        Assert.Equal([FixedWords.AddArea, FixedWords.RemoveArea], saved);
+        Assert.Equal("Saved 2 change(s).\nThe workbook now shows everything that is saved.", _telegram.Sent[1].Text);
+        Assert.Equal(FixedWords.ListOld, _telegram.Sent[2].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_AnOlderListsButtonOrAfterARestart_SavesNothing()
+    {
+        Offer(Change(FixedWords.RenameArea, false, [], "AT1", "R"));
+        _telegram.Deliver(FromOwner(1, "/workbook"), FromOwner(2, "/workbook"), Pressed(3, "save:1"));
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        _telegram.Deliver(Pressed(4, "save:2"));
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(("Save", "save:2"), _telegram.Buttons[1]);
+        Assert.Equal([FixedWords.ListOld, FixedWords.ListOld], _telegram.Sent.Skip(2).Select(sent => sent.Text));
+        Assert.Empty(_workbook.Saved);
+    }
+
+    [Fact]
+    public async Task RunOnce_ProblemsOrNothingToList_NoButtonAndAnOldOneSavesNothing()
+    {
+        Offer(Change(FixedWords.RenameArea, false, [], "AT1", "R"));
+        HousingBot bot = Start();
+        _telegram.Deliver(FromOwner(1, "/workbook"));
+        await bot.RunOnceAsync(CancellationToken.None);
+        _workbook.Check = new WorkbookCheck(
+            WorkbookAnswer.Problems, [new Phrase(FixedWords.ProblemMissing, "Rooms", 6, "Name"), new Phrase(FixedWords.ProblemTwice, "Rooms", 9, 6)], [], []);
+
+        _telegram.Deliver(FromOwner(2, "/workbook"), Pressed(3, "save:1"));
+        await bot.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("Please fix these in the workbook, then ask me again:\n- Rooms, row 6: please fill in \"Name\".\n- Rooms, row 9: the same as row 6.", _telegram.Sent[1].Text);
+        Assert.Equal(FixedWords.ListOld, _telegram.Sent[2].Text);
+        Assert.Equal([0], _telegram.Buttons.Keys);
+        Assert.Empty(_workbook.Saved);
+    }
+
+    [Theory]
+    [InlineData(WorkbookAnswer.Missing, FixedWords.WorkbookMissing)]
+    [InlineData(WorkbookAnswer.Open, FixedWords.WorkbookOpen)]
+    [InlineData(WorkbookAnswer.OtherSheets, FixedWords.NothingToSave + "\n" + FixedWords.WorkbookOtherSheets)]
+    public async Task RunOnce_WorkbookNotRead_SaysWhy(WorkbookAnswer answer, string expected)
+    {
+        _workbook.Check = new WorkbookCheck(answer, [], [], []);
+        _telegram.Deliver(FromOwner(1, "/workbook"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(expected, Assert.Single(_telegram.Sent).Text);
+    }
+
+    [Theory]
+    [InlineData(WorkbookAnswer.ChangedSince, 0, FixedWords.ChangedSince)]
+    [InlineData(WorkbookAnswer.Open, 0, FixedWords.WorkbookOpen)]
+    [InlineData(WorkbookAnswer.OtherSheets, 2, "Saved 2 change(s).\n" + FixedWords.WorkbookOtherSheets)]
+    [InlineData(WorkbookAnswer.Refused, 1, "Saved 1 of 2 change(s). The housing service refused the next one, so it and the ones after it are not saved:\n"
+        + "- Room AT1_P9, from 12/10/2026\nIts reason, in English: AT1_P9 still has 1 resident(s).")]
+    public async Task RunOnce_SavePressed_SaysWhatCameOfIt(WorkbookAnswer answer, int savedCount, string expected)
+    {
+        Offer(Change(FixedWords.RenameArea, false, [], "AT1", "R"), Change(FixedWords.RemoveRoom, true, [], "AT1_P9", new DateOnly(2026, 12, 10)));
+        _workbook.Saving = new WorkbookSaved(answer, savedCount, "AT1_P9 still has 1 resident(s).");
+        _telegram.Deliver(FromOwner(1, "/workbook"), Pressed(2, "save:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(expected, _telegram.Sent[1].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_SomeoneElsePresses_NothingSaved()
+    {
+        Offer(Change(FixedWords.RenameArea, false, [], "AT1", "R"));
+        _telegram.Deliver(FromOwner(1, "/workbook"), new IncomingMessage(2, 666, IsPrivate: true, null, null, "save:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Single(_telegram.Sent);
+        Assert.Empty(_workbook.Saved);
     }
 }

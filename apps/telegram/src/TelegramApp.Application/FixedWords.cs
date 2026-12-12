@@ -1,13 +1,13 @@
 namespace TelegramApp.Application;
 
 /// <summary>
-/// What the app says itself, in English, one line each; <see cref="Words"/> says it in the owner's language. {0} and {1} are figures, which
-/// code fills in.
+/// What the app says itself, in English, one line each; <see cref="Words"/> says it in the owner's language. {0}, {1} and so on are codes,
+/// names, amounts and days, which code fills in.
 /// </summary>
 public static class FixedWords
 {
     /// <summary>The answer to /start.</summary>
-    public const string Greeting = "Hello. I look after your rented rooms. Write to me in your own words, or send /status to see whether everything is running.";
+    public const string Greeting = "Hello. I look after your rented rooms. Write to me in your own words, send /status to see whether everything is running, or /workbook to save what you typed in the workbook.";
 
     /// <summary>Housing answers.</summary>
     public const string Running = "Everything is running.";
@@ -33,7 +33,161 @@ public static class FixedWords
     /// <summary>Something broke.</summary>
     public const string Failed = "Something went wrong. Please try again in a moment.";
 
+    /// <summary>The workbook is not in its folder.</summary>
+    public const string WorkbookMissing = "The workbook is not in its folder. Put housing.xlsx back there, then ask me again.";
+
+    /// <summary>The workbook is open in Excel.</summary>
+    public const string WorkbookOpen = "The workbook is open in Excel. Close it, then ask me again.";
+
+    /// <summary>Nothing in the workbook to save.</summary>
+    public const string NothingToSave = "There is nothing new to save.";
+
+    /// <summary>The workbook was written again.</summary>
+    public const string WorkbookWritten = "The workbook now shows everything that is saved.";
+
+    /// <summary>Sheets of part 4 were changed, so the workbook was left as it is.</summary>
+    public const string WorkbookOtherSheets = "I left the workbook as it is: you changed tenants, leases, papers, readings or the owner's ID details, which I cannot read yet.";
+
+    /// <summary>Before the problems.</summary>
+    public const string WorkbookProblems = "Please fix these in the workbook, then ask me again:";
+
+    /// <summary>Before the changes, with how many.</summary>
+    public const string WorkbookChanges = "I found {0} change(s) in the workbook. Press Save to save them all.";
+
+    /// <summary>Before the removals, with how many.</summary>
+    public const string WorkbookRemovals = "To remove ({0}):";
+
+    /// <summary>Before the other changes, with how many.</summary>
+    public const string WorkbookOthers = "To add or change ({0}):";
+
+    /// <summary>The button under the changes.</summary>
+    public const string Save = "Save";
+
+    /// <summary>Changes saved, with how many.</summary>
+    public const string Saved = "Saved {0} change(s).";
+
+    /// <summary>A change refused, with how many were saved of how many.</summary>
+    public const string Refused = "Saved {0} of {1} change(s). The housing service refused the next one, so it and the ones after it are not saved:";
+
+    /// <summary>The housing service's reason.</summary>
+    public const string Reason = "Its reason, in English: {0}";
+
+    /// <summary>A button of an older list, or of one from before a restart.</summary>
+    public const string ListOld = "That list is no longer current. Ask me to read the workbook again.";
+
+    /// <summary>The workbook changed after the list.</summary>
+    public const string ChangedSince = "The workbook changed after I listed the changes, so nothing was saved. Ask me to read it again.";
+
+    /// <summary>A cell that must be filled: the sheet, the row and the column.</summary>
+    public const string ProblemMissing = "{0}, row {1}: please fill in \"{2}\".";
+
+    /// <summary>A word, number or day not understood: the sheet, the row, the column and what is in it.</summary>
+    public const string ProblemNotUnderstood = "{0}, row {1}, \"{2}\": I do not understand \"{3}\".";
+
+    /// <summary>A value the housing service cannot change: the sheet, the row and the column.</summary>
+    public const string ProblemFixed = "{0}, row {1}, \"{2}\": this cannot be changed from the workbook yet.";
+
+    /// <summary>A day removed cleared: the sheet, the row and the column.</summary>
+    public const string ProblemUndo = "{0}, row {1}, \"{2}\": a removal cannot be undone.";
+
+    /// <summary>The same key twice: the sheet, the row and the earlier row.</summary>
+    public const string ProblemTwice = "{0}, row {1}: the same as row {2}.";
+
+    /// <summary>The owner's sheet lacks a detail: the sheet and the detail.</summary>
+    public const string ProblemOwner = "{0}: please fill in \"{1}\".";
+
+    /// <summary>Add the owner: last name, first name, phone.</summary>
+    public const string AddOwner = "Add the owner {0} {1}, phone {2}";
+
+    /// <summary>Rename the owner: last name, first name.</summary>
+    public const string RenameOwner = "The owner's name: {0} {1}";
+
+    /// <summary>A contact of the owner: what it is, its value.</summary>
+    public const string SetOwnerContact = "The owner's {0}: {1}";
+
+    /// <summary>Remove a contact of the owner: what it is, its value.</summary>
+    public const string RemoveOwnerContact = "The owner's {0} {1}";
+
+    /// <summary>Add an area: code, name, address, collection day, days to pay.</summary>
+    public const string AddArea = "Area {0}: {1}, {2}, collection day {3}, {4} day(s) to pay";
+
+    /// <summary>Rename an area: code, name.</summary>
+    public const string RenameArea = "Area {0}: new name {1}";
+
+    /// <summary>Change an area's code: code, new code.</summary>
+    public const string ChangeAreaCode = "Area {0}: new code {1}";
+
+    /// <summary>Remove an area: code, day.</summary>
+    public const string RemoveArea = "Area {0}, from {1}";
+
+    /// <summary>Add a charge type: area, code, name, method.</summary>
+    public const string AddChargeType = "Area {0}, charge {1}: {2}, {3}";
+
+    /// <summary>Rename a charge type: area, code, name.</summary>
+    public const string RenameChargeType = "Area {0}, charge {1}: new name {2}";
+
+    /// <summary>Change a charge type's code: area, code, new code.</summary>
+    public const string ChangeChargeTypeCode = "Area {0}, charge {1}: new code {2}";
+
+    /// <summary>Change a charge type's price: area, code, price.</summary>
+    public const string ChangePrice = "Area {0}, charge {1}: price {2}";
+
+    /// <summary>Take a charge type's price away: area, code.</summary>
+    public const string ClearPrice = "Area {0}, charge {1}: no set price";
+
+    /// <summary>Limit a charge type: area, code, kinds of room.</summary>
+    public const string LimitChargeType = "Area {0}, charge {1}: only for {2}";
+
+    /// <summary>A charge type for every kind of room: area, code.</summary>
+    public const string ForEveryKind = "Area {0}, charge {1}: for every kind of room";
+
+    /// <summary>Remove a charge type: area, code.</summary>
+    public const string RemoveChargeType = "Area {0}, charge {1}";
+
+    /// <summary>Add a room: full code, name, kind.</summary>
+    public const string AddRoom = "Room {0}: {1}, {2}";
+
+    /// <summary>Rename a room: full code, name.</summary>
+    public const string RenameRoom = "Room {0}: new name {1}";
+
+    /// <summary>Change a room's code: full code, new code.</summary>
+    public const string ChangeRoomCode = "Room {0}: new code {1}";
+
+    /// <summary>Change a room's kind: full code, kind.</summary>
+    public const string ChangeRoomKind = "Room {0}: now {1}";
+
+    /// <summary>Remove a room: full code, day.</summary>
+    public const string RemoveRoom = "Room {0}, from {1}";
+
+    /// <summary>A room's own price: full code, charge type, price.</summary>
+    public const string SetRoomPrice = "Room {0}, charge {1}: own price {2}";
+
+    /// <summary>Remove a room's own price: full code, charge type.</summary>
+    public const string RemoveRoomPrice = "Room {0}, charge {1}: its own price";
+
+    /// <summary>Add a meter: full code, charge type, day, start value.</summary>
+    public const string AddMeter = "Room {0}: {1} meter from {2}, starting at {3}";
+
+    /// <summary>A meter behind another room's: full code, charge type, the main room.</summary>
+    public const string PutMeterBehind = "Room {0}, {1} meter: behind the one of room {2}";
+
+    /// <summary>A meter behind none any more: full code, charge type.</summary>
+    public const string MeterBehindNone = "Room {0}, {1} meter: behind none";
+
+    /// <summary>Remove a meter: full code, charge type, day installed.</summary>
+    public const string RemoveMeter = "Room {0}: {1} meter installed on {2}";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [Greeting, Running, HousingDown, Spent, LimitNear, LimitReached, TextOnly, NotUnderstood, Failed];
+    [
+        Greeting, Running, HousingDown, Spent, LimitNear, LimitReached, TextOnly, NotUnderstood, Failed,
+        WorkbookMissing, WorkbookOpen, NothingToSave, WorkbookWritten, WorkbookOtherSheets, WorkbookProblems, WorkbookChanges, WorkbookRemovals,
+        WorkbookOthers, Save, Saved, Refused, Reason, ListOld, ChangedSince,
+        ProblemMissing, ProblemNotUnderstood, ProblemFixed, ProblemUndo, ProblemTwice, ProblemOwner,
+        AddOwner, RenameOwner, SetOwnerContact, RemoveOwnerContact,
+        AddArea, RenameArea, ChangeAreaCode, RemoveArea,
+        AddChargeType, RenameChargeType, ChangeChargeTypeCode, ChangePrice, ClearPrice, LimitChargeType, ForEveryKind, RemoveChargeType,
+        AddRoom, RenameRoom, ChangeRoomCode, ChangeRoomKind, RemoveRoom, SetRoomPrice, RemoveRoomPrice,
+        AddMeter, PutMeterBehind, MeterBehindNone, RemoveMeter,
+    ];
 }

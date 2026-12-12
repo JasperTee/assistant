@@ -13,6 +13,9 @@ public sealed class TelegramDbContext(DbContextOptions<TelegramDbContext> option
     /// <summary>The app's fixed words in other languages.</summary>
     public DbSet<Translation> Translations => Set<Translation>();
 
+    /// <summary>The owner's id in the housing service: one row, once the owner is added.</summary>
+    public DbSet<HousingOwner> HousingOwners => Set<HousingOwner>();
+
     /// <summary>Point the options at a PostgreSQL database with the naming rules of this repository.</summary>
     /// <param name="builder">The options builder.</param>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
@@ -40,6 +43,12 @@ public sealed class TelegramDbContext(DbContextOptions<TelegramDbContext> option
         {
             translation.ToTable("translations");
             translation.HasKey(item => new { item.Language, item.English });
+        });
+        modelBuilder.Entity<HousingOwner>(owner =>
+        {
+            owner.ToTable("housing_owners");
+            owner.HasKey(item => item.Id);
+            owner.Property(item => item.Id).ValueGeneratedNever();
         });
     }
 }
