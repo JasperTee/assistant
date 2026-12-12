@@ -19,6 +19,7 @@
     <Using Include="TelegramApp.Application.Ports" />
     <Using Include="TelegramApp.Infrastructure.Clients" />
     <Using Include="TelegramApp.Infrastructure.Database" />
+    <Using Include="TelegramApp.Infrastructure.Workbook" />
   </ItemGroup>
 
 </Project>

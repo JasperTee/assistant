@@ -1,6 +1,8 @@
 using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Types.ReplyMarkups;
 
 namespace TelegramApp.Infrastructure.Clients;
 
@@ -20,16 +22,36 @@ public sealed class TelegramClient(string token, HttpClient http) : ITelegram
     public async Task<IReadOnlyList<IncomingMessage>> ReceiveAsync(long? after, CancellationToken cancellationToken)
     {
         Update[] updates = await _bot.GetUpdates(
-            offset: after is { } last ? checked((int)(last + 1)) : null, timeout: WaitSeconds, allowedUpdates: [UpdateType.Message], cancellationToken: cancellationToken);
-        return updates
-            .Select(update => new IncomingMessage(
-                update.Id, update.Message?.From?.Id ?? 0, update.Message?.Chat.Type == ChatType.Private, update.Message?.Text,
-                update.Message?.From?.LanguageCode))
-            .ToList();
+            offset: after is { } last ? checked((int)(last + 1)) : null, timeout: WaitSeconds, allowedUpdates: [UpdateType.Message, UpdateType.CallbackQuery],
+            cancellationToken: cancellationToken);
+        List<IncomingMessage> messages = [];
+        foreach (Update update in updates)
+        {
+            if (update.CallbackQuery is { } press)
+            {
+                await StopWaitingAsync(press, cancellationToken);
+                messages.Add(new IncomingMessage(
+                    update.Id, press.From.Id, press.Message?.Chat.Type == ChatType.Private, null, press.From.LanguageCode, press.Data ?? string.Empty));
+            }
+            else
+            {
+                messages.Add(new IncomingMessage(
+                    update.Id, update.Message?.From?.Id ?? 0, update.Message?.Chat.Type == ChatType.Private, update.Message?.Text,
+                    update.Message?.From?.LanguageCode));
+            }
+        }
+
+        return messages;
     }
 
     /// <inheritdoc/>
-    public async Task SendAsync(long userId, string text, CancellationToken cancellationToken)
+    public Task SendAsync(long userId, string text, CancellationToken cancellationToken) => SendAsync(userId, text, null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task SendAsync(long userId, string text, string label, string data, CancellationToken cancellationToken) =>
+        SendAsync(userId, text, new InlineKeyboardMarkup(InlineKeyboardButton.WithCallbackData(label, data)), cancellationToken);
+
+    private async Task SendAsync(long userId, string text, InlineKeyboardMarkup? button, CancellationToken cancellationToken)
     {
         for (int start = 0, length; start < text.Length; start += length)
         {
@@ -39,7 +61,21 @@ public sealed class TelegramClient(string token, HttpClient http) : ITelegram
                 length--; // an emoji is two characters: never cut between them
             }
 
-            await _bot.SendMessage(userId, text.Substring(start, length), cancellationToken: cancellationToken);
+            // the button goes under the last part
+            await _bot.SendMessage(
+                userId, text.Substring(start, length), replyMarkup: start + length == text.Length ? button : null, cancellationToken: cancellationToken);
+        }
+    }
+
+    // Telegram shows the button waiting until the bot says it has the press; a press too old to answer is still taken
+    private async Task StopWaitingAsync(CallbackQuery press, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _bot.AnswerCallbackQuery(press.Id, cancellationToken: cancellationToken);
+        }
+        catch (ApiRequestException)
+        {
         }
     }
 }

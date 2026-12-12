@@ -51,7 +51,10 @@ services:
       Anthropic__ApiKey: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
       Llm__MonthlyLimit: ${LLM_MONTHLY_LIMIT:-25}
       Housing__Address: http://housing:5000
+      Workbook__Folder: /workbook
       TZ: ${TZ:-UTC}
+    volumes:
+      - ${WORKBOOK_DIR:?set WORKBOOK_DIR in .env}:/workbook
     depends_on:
       postgres:
         condition: service_healthy

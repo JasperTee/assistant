@@ -42,6 +42,18 @@ namespace TelegramApp.Infrastructure.Database.Migrations
                     b.ToTable("handled_updates", (string)null);
                 });
 
+            modelBuilder.Entity("TelegramApp.Infrastructure.Database.HousingOwner", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_housing_owners");
+
+                    b.ToTable("housing_owners", (string)null);
+                });
+
             modelBuilder.Entity("TelegramApp.Infrastructure.Database.MonthlySpending", b =>
                 {
                     b.Property<DateOnly>("Month")

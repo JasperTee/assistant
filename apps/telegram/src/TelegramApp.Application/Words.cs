@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
 namespace TelegramApp.Application;
@@ -13,7 +14,7 @@ namespace TelegramApp.Application;
 /// <param name="logger">The log.</param>
 public sealed partial class Words(ITranslations translations, LimitedLlm llm, TimeProvider time, ILogger<Words> logger)
 {
-    private static readonly string[] KeptAsTheyAre = ["{0}", "{1}", "/status"];
+    private static readonly string[] KeptAsTheyAre = ["/status", "/workbook", "housing.xlsx"];
     private static readonly TimeSpan Pause = TimeSpan.FromHours(1);
 
     private readonly Dictionary<string, DateTimeOffset> _askAgainAt = [];
@@ -83,6 +84,32 @@ public sealed partial class Words(ITranslations translations, LimitedLlm llm, Ti
             .Replace("{1}", second.ToString("N2", _language), StringComparison.Ordinal);
     }
 
+    /// <summary>Say something with codes, names, amounts or days in it.</summary>
+    /// <param name="phrase">The words and the values.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>The words in the owner's language, an amount and a day written its way.</returns>
+    public async Task<string> SayAsync(Phrase phrase, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(phrase);
+        string words = await SayAsync(phrase.English, cancellationToken);
+        for (int index = 0; index < phrase.Values.Count; index++)
+        {
+            string value = phrase.Values[index] switch
+            {
+                decimal amount => amount.ToString("#,##0.##", _language),
+                DateOnly day => day.ToString("d", _language),
+                IFormattable other => other.ToString(null, _language),
+                object other => other.ToString() ?? string.Empty,
+            };
+            words = words.Replace($"{{{index}}}", value, StringComparison.Ordinal);
+        }
+
+        return words;
+    }
+
+    // what a translation must keep: the places of the values, and the commands
+    private static IEnumerable<string> Kept(string english) => Placeholder().Matches(english).Select(match => match.Value).Concat(KeptAsTheyAre.Where(part => english.Contains(part, StringComparison.Ordinal)));
+
     private async Task<IReadOnlyDictionary<string, string>> LoadAsync(CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<string, string> saved = await translations.GetAsync(_language.Name, cancellationToken);
@@ -98,7 +125,7 @@ public sealed partial class Words(ITranslations translations, LimitedLlm llm, Ti
         LlmRequest request = new LlmRequest(
             $"Translate what a Telegram bot says to its owner, a landlord, from English into {_language.EnglishName}. Use polite, natural, everyday words. "
             + "Answer with one line for each line you get, in the same order, and nothing else: no numbers before the lines, no empty lines. "
-            + "Keep {0}, {1}, /status and LLM exactly as they are.",
+            + "Keep {0}, {1} and the other numbers in braces, /status, /workbook, housing.xlsx and LLM exactly as they are.",
             string.Join('\n', missing),
             []);
         LlmReply? reply = await llm.AskAsync(request, cancellationToken);
@@ -108,8 +135,7 @@ public sealed partial class Words(ITranslations translations, LimitedLlm llm, Ti
         }
 
         string[] lines = (reply.Text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length != missing.Count || missing.Zip(lines).Any(pair => KeptAsTheyAre.Any(part =>
-            pair.First.Contains(part, StringComparison.Ordinal) != pair.Second.Contains(part, StringComparison.Ordinal))))
+        if (lines.Length != missing.Count || missing.Zip(lines).Any(pair => Kept(pair.First).Any(part => !pair.Second.Contains(part, StringComparison.Ordinal))))
         {
             LogBadTranslation(logger);
             return saved;
@@ -119,6 +145,9 @@ public sealed partial class Words(ITranslations translations, LimitedLlm llm, Ti
         await translations.SaveAsync(_language.Name, added, cancellationToken);
         return saved.Concat(added).ToDictionary();
     }
+
+    [GeneratedRegex(@"\{\d+\}")]
+    private static partial Regex Placeholder();
 
     [LoggerMessage(LogLevel.Warning, "The fixed words could not be translated; they are said in English for now.")]
     private static partial void LogNotTranslated(ILogger logger, Exception exception);

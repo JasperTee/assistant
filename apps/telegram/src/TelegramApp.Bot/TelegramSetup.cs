@@ -24,6 +24,12 @@ public static class TelegramSetup
     /// <summary>Where the housing service listens.</summary>
     public const string HousingAddressSetting = "Housing:Address";
 
+    /// <summary>The folder of the owner's workbook (ADR-62).</summary>
+    public const string WorkbookFolderSetting = "Workbook:Folder";
+
+    // the workbook's question gets everything the service keeps, which grows past gRPC's 4 MB
+    private const int LargestReply = 64 * 1024 * 1024;
+
     /// <summary>Add the database, the clients and the bots.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">Where the settings and the secrets come from; never the repository.</param>
@@ -35,6 +41,7 @@ public static class TelegramSetup
         long ownerId = configuration.GetValue<long?>(OwnerIdSetting) is > 0 and { } id ? id : throw Missing(OwnerIdSetting);
         string apiKey = Required(configuration, ApiKeySetting);
         decimal monthlyLimit = configuration.GetValue<decimal?>(MonthlyLimitSetting) is > 0 and { } limit ? limit : throw Missing(MonthlyLimitSetting);
+        string folder = Required(configuration, WorkbookFolderSetting);
 
         services.AddSingleton(TimeProvider.System);
         services.AddDbContextFactory<TelegramDbContext>(options => TelegramDbContext.Configure(options, connectionString));
@@ -47,12 +54,17 @@ public static class TelegramSetup
         services.AddSingleton(provider => new Words(
             provider.GetRequiredService<ITranslations>(), provider.GetRequiredService<LimitedLlm>(),
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<Words>>()));
-        services.AddSingleton(_ => GrpcChannel.ForAddress(Required(configuration, HousingAddressSetting)));
+        services.AddSingleton(_ => GrpcChannel.ForAddress(Required(configuration, HousingAddressSetting), new GrpcChannelOptions { MaxReceiveMessageSize = LargestReply }));
         services.AddSingleton<IHousing>(provider => new GrpcHousing(provider.GetRequiredService<GrpcChannel>()));
+        services.AddSingleton<IHousingOwner, PostgresHousingOwner>();
+        services.AddSingleton<IWorkbook>(provider => new HousingWorkbook(
+            provider.GetRequiredService<GrpcChannel>().CreateCallInvoker(), provider.GetRequiredService<IHousingOwner>(), folder,
+            TimeZoneInfo.Local, provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => new HousingBot(
             new TelegramClient(token, new HttpClient()),
             provider.GetRequiredService<IHandledUpdates>(),
             provider.GetRequiredService<IHousing>(),
+            provider.GetRequiredService<IWorkbook>(),
             provider.GetRequiredService<LimitedLlm>(),
             provider.GetRequiredService<Words>(),
             new ShortMemory(provider.GetRequiredService<TimeProvider>()),

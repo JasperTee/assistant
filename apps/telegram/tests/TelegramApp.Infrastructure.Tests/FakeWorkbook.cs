@@ -56,7 +56,8 @@ internal sealed class FakeWorkbook : IDisposable
         int row = 0;
         foreach (string name in "last_name first_name phone identity_number address birth_date zalo email other_contact".Split(' '))
         {
-            book.DefinedNames.Add($"owner.{name}", owner.Cell(++row, 2).AsRange());
+            owner.Cell(++row, 1).Value = $"Owner's {name}";
+            book.DefinedNames.Add($"owner.{name}", owner.Cell(row, 2).AsRange());
         }
 
         IXLWorksheet words = book.AddWorksheet("words").Hide();
@@ -84,6 +85,43 @@ internal sealed class FakeWorkbook : IDisposable
         change(book);
         book.Save();
     }
+
+    /// <summary>Type in cells as the owner does: a sheet, a row counted from the first, and the values by column name; null empties a cell.</summary>
+    public void Type(string sheet, int index, params (string Column, object? Value)[] cells) => Edit(book =>
+    {
+        foreach ((string column, object? value) in cells)
+        {
+            IXLCell heading = Heading(book, $"{sheet}.{column}");
+            heading.Worksheet.Cell(FirstRow + index, heading.Address.ColumnNumber).Value = value switch
+            {
+                null => Blank.Value,
+                string text => text,
+                int number => number,
+                double number => number,
+                DateTime day => day,
+                _ => throw new ArgumentException("Not a cell's value.", nameof(cells)),
+            };
+        }
+    });
+
+    /// <summary>Type the owner's own details.</summary>
+    public void TypeOwner(params (string Name, string? Value)[] details) => Edit(book =>
+    {
+        foreach ((string name, string? value) in details)
+        {
+            Heading(book, $"owner.{name}").Value = value is null ? Blank.Value : value;
+        }
+    });
+
+    /// <summary>One of the owner's own details, as text.</summary>
+    public string Owner(string name)
+    {
+        using XLWorkbook book = new XLWorkbook(Path);
+        return Heading(book, $"owner.{name}").GetString();
+    }
+
+    /// <summary>Take rows away as the owner does, deleting them.</summary>
+    public void DeleteRow(string sheet, int index) => Edit(book => book.Worksheet(sheet).Row(FirstRow + index).Delete());
 
     /// <summary>A column of a sheet from its first row, as text; formulas show as "=...".</summary>
     public List<string> Column(string name, int rows = PreparedRows)

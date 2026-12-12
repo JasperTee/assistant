@@ -49,6 +49,28 @@ public class WordsTests
     }
 
     [Fact]
+    public async Task Say_APhrase_CodesAsTheyAreAmountsAndDaysTheLanguagesWay()
+    {
+        _llm.Answers(string.Join('\n', FixedWords.All.Select(line => "vi:" + line)));
+        Words words = In("vi");
+
+        Assert.Equal("vi:Room AT1_P1: B meter from 5/12/2026, starting at 1200", await words.SayAsync(
+            new Phrase(FixedWords.AddMeter, "AT1_P1", "B", new DateOnly(2026, 12, 5), 1_200), CancellationToken.None));
+        Assert.Equal("vi:Area AT1, charge NET: price 1.234.567,5", await words.SayAsync(
+            new Phrase(FixedWords.ChangePrice, "AT1", "NET", 1_234_567.50m), CancellationToken.None));
+        Assert.Equal("Area AT1, charge NET: price 90,000", await In("en").SayAsync(new Phrase(FixedWords.ChangePrice, "AT1", "NET", 90_000m), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Say_ATranslationThatLosesAValuesPlace_English()
+    {
+        _llm.Answers(French(FixedWords.All).Replace("{3}", string.Empty, StringComparison.Ordinal));
+
+        Assert.Equal(FixedWords.Running, await In("fr").SayAsync(FixedWords.Running, CancellationToken.None));
+        Assert.Empty(_translations.Saved);
+    }
+
+    [Fact]
     public async Task Say_NewWordsInALaterVersion_OnlyThoseAreTranslated()
     {
         foreach (string english in FixedWords.All.Skip(1))
@@ -56,9 +78,9 @@ public class WordsTests
             _translations.Saved.Add("fr:" + english, "kept");
         }
 
-        _llm.Answers("fr:/status");
+        _llm.Answers("fr:/status /workbook");
 
-        Assert.Equal("fr:/status", await In("fr").SayAsync(FixedWords.Greeting, CancellationToken.None));
+        Assert.Equal("fr:/status /workbook", await In("fr").SayAsync(FixedWords.Greeting, CancellationToken.None));
         Assert.Equal(FixedWords.Greeting, Assert.Single(_llm.Asked).Message);
         Assert.Equal("kept", _translations.Saved["fr:" + FixedWords.Failed]);
     }

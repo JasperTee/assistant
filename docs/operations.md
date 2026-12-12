@@ -15,7 +15,9 @@ networks: backend (internal: no way out), outside (the internet, for the Telegra
 ## Once: set up the server
 
 1. Install Docker Engine with the Compose plugin, and clone the repository.
-2. Make the folders for the dumps and for rclone's settings, such as `/srv/assistant/backups` and `/srv/assistant/rclone`.
+2. Make the folders for the dumps, for rclone's settings and for the workbook, such as `/srv/assistant/backups`,
+   `/srv/assistant/rclone` and `/srv/assistant/workbook`. The Telegram app runs as user 1654 in its container and writes the
+   workbook there, so give it the workbook folder: `sudo chown 1654 /srv/assistant/workbook`.
 3. Copy `.env.example` to `.env` and fill it in. Make the passwords with `openssl rand -hex 24` and the field key with
    `openssl rand -base64 32`; never paste them into chat, a commit or a log.
 4. **Keep copies outside the server** of the field key (`HOUSING_FIELD_KEY`) and of the rclone crypt passwords, such as in a
@@ -73,6 +75,16 @@ Take a backup now with fresh dumps (before an update, say); it stops at once if 
 ```bash
 docker compose exec backup backup.sh now
 ```
+
+## The workbook
+
+The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets of
+areas, charge types, rooms, prices, meters and your own details, lists what you changed, and saves it all when you press Save. Then
+it writes the workbook again from what the service keeps. Close the file in Excel first: while it is open, the bot changes nothing.
+
+Next to it the bot keeps `.housing.last.xlsx`, a hidden copy of what it wrote last. It compares the workbook with that copy, so a
+change made through the chat meanwhile is not undone. Leave the copy alone; without it, only rows that differ from what the service
+keeps are listed, and nothing is removed. Both files are readable by their owner only (user 1654 in the container).
 
 ## Update to a new version
 

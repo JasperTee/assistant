@@ -34,6 +34,56 @@ internal sealed class WorkbookFile : IDisposable
     /// <returns>The owner's word, or the value itself when the workbook has none.</returns>
     public string Word(string kind, string value) => _words.GetValueOrDefault($"{kind}.{value}", value);
 
+    /// <summary>The value of a fixed choice the workbook calls by a word: the reverse of <see cref="Word"/>.</summary>
+    /// <param name="kind">The choice.</param>
+    /// <param name="word">What the owner typed.</param>
+    /// <returns>The value, or null when the workbook has no such word.</returns>
+    public string? ValueOf(string kind, string word) =>
+        _words.Where(pair => pair.Key.StartsWith($"{kind}.", StringComparison.Ordinal) && string.Equals(pair.Value, word.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair.Key[(kind.Length + 1)..]).FirstOrDefault();
+
+    /// <summary>The rows of a sheet with something typed in them, by their number, each cell as text: a day as "2026-12-05T00:00:00".</summary>
+    /// <param name="sheet">The sheet's name.</param>
+    /// <returns>The rows.</returns>
+    public SortedDictionary<int, IReadOnlyDictionary<string, string>> Rows(string sheet) => Read(sheet);
+
+    /// <summary>The owner's own details as text, by name.</summary>
+    /// <returns>The details.</returns>
+    public Dictionary<string, string> OwnerDetails() =>
+        _named.Where(name => name.Key.StartsWith($"{SheetKeys.Owner}.", StringComparison.Ordinal))
+            .ToDictionary(name => name.Key[(SheetKeys.Owner.Length + 1)..], name => name.Value.HasFormula ? string.Empty : ToText(name.Value.Value));
+
+    /// <summary>What the owner sees as the name of a sheet.</summary>
+    /// <param name="sheet">The sheet's name, such as "rooms".</param>
+    /// <returns>The tab's name.</returns>
+    public string Tab(string sheet) => _named.First(name => name.Key.StartsWith($"{sheet}.", StringComparison.Ordinal)).Value.Worksheet.Name;
+
+    /// <summary>What the owner sees as the name of a column, or of one of their own details.</summary>
+    /// <param name="sheet">The sheet's name.</param>
+    /// <param name="column">The column's name, such as "code".</param>
+    /// <returns>Its heading; for the owner's details, the words on its left.</returns>
+    public string Heading(string sheet, string column)
+    {
+        IXLCell cell = _named[$"{sheet}.{column}"];
+        return (sheet == SheetKeys.Owner ? cell.CellLeft() : cell).GetString().Trim();
+    }
+
+    /// <summary>
+    /// Whether what the owner can edit on the sheets the app does not read back yet is the same here as in another workbook (the hidden copy).
+    /// </summary>
+    /// <param name="other">The other workbook, or null for an empty one.</param>
+    /// <returns>True when it is.</returns>
+    public bool HasSameUnread(WorkbookFile? other)
+    {
+        List<string> here = Unread();
+        return other is null ? here.Count == 0 : here.SequenceEqual(other.Unread());
+    }
+
+    /// <summary>The same text for a value as for a cell that holds it.</summary>
+    /// <param name="value">A text, a number or a day.</param>
+    /// <returns>The text.</returns>
+    public static string TextOf(object? value) => ToText(ToCell(value));
+
     /// <summary>The code of each tenant in the workbook ("K1"), by their id.</summary>
     /// <returns>The codes.</returns>
     public Dictionary<string, string> TenantCodes()
@@ -48,15 +98,6 @@ internal sealed class WorkbookFile : IDisposable
         }
 
         return codes;
-    }
-
-    /// <summary>Whether what the owner can edit is the same here as in another workbook; looks and their own columns do not count.</summary>
-    /// <param name="other">The other workbook, or null for an empty one.</param>
-    /// <returns>True when it is.</returns>
-    public bool HasSameContent(WorkbookFile? other)
-    {
-        List<string> here = Content();
-        return other is null ? here.Count == 0 : here.SequenceEqual(other.Content());
     }
 
     /// <summary>Write the owner's own details.</summary>
@@ -139,6 +180,11 @@ internal sealed class WorkbookFile : IDisposable
         _book.FullCalculationOnLoad = true;
         _book.SaveAs(path);
     }
+
+    // a sheet or a detail of the owner the app does not read back yet, such as "leases" or "owner.address"
+    private static bool IsUnread(string name) => name.StartsWith($"{SheetKeys.Owner}.", StringComparison.Ordinal)
+        ? !SheetKeys.OwnerReadBack.Contains(name[(SheetKeys.Owner.Length + 1)..])
+        : !SheetKeys.ReadBack.Contains(name);
 
     private static string Key(IReadOnlyList<string> keys, Func<string, string> valueOf) => string.Join('\n', keys.Select(valueOf));
 
@@ -225,12 +271,13 @@ internal sealed class WorkbookFile : IDisposable
         return rows;
     }
 
-    // what the owner can edit, as text; where a row stands does not matter, so sorting a sheet is no change
-    private List<string> Content() =>
+    // what the owner can edit and the app does not read back yet, as text; looks and their own columns do not count, and where a row stands
+    // does not matter, so sorting a sheet is no change
+    private List<string> Unread() =>
     [
-        .. _named.Where(name => name.Key.StartsWith($"{SheetKeys.Owner}.", StringComparison.Ordinal))
+        .. _named.Where(name => name.Key.StartsWith($"{SheetKeys.Owner}.", StringComparison.Ordinal) && IsUnread(name.Key))
             .Select(name => $"{name.Key}={ToText(name.Value.Value)}").Where(text => !text.EndsWith('=')).Order(StringComparer.Ordinal),
-        .. SheetKeys.Edited.Keys.SelectMany(sheet => Read(sheet).Values
+        .. SheetKeys.Edited.Keys.Where(IsUnread).SelectMany(sheet => Read(sheet).Values
             .Select(row => $"{sheet}:{string.Join('\n', row.OrderBy(cell => cell.Key, StringComparer.Ordinal).Select(cell => $"{cell.Key}={cell.Value}"))}")
             .Order(StringComparer.Ordinal)),
     ];

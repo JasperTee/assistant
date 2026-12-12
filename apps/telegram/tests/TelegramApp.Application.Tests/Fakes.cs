@@ -8,6 +8,9 @@ internal sealed class FakeTelegram : ITelegram
     /// <summary>What was sent, and to whom.</summary>
     public List<(long UserId, string Text)> Sent { get; } = [];
 
+    /// <summary>The button under each message sent, by its place in <see cref="Sent"/>: its words and what it brings back.</summary>
+    public Dictionary<int, (string Label, string Data)> Buttons { get; } = [];
+
     /// <summary>True to fail the next reply.</summary>
     public bool FailsToSend { get; set; }
 
@@ -34,6 +37,40 @@ internal sealed class FakeTelegram : ITelegram
 
         Sent.Add((userId, text));
         return Task.CompletedTask;
+    }
+
+    public async Task SendAsync(long userId, string text, string label, string data, CancellationToken cancellationToken)
+    {
+        await SendAsync(userId, text, cancellationToken);
+        Buttons[Sent.Count - 1] = (label, data);
+    }
+}
+
+/// <summary>A workbook that answers what it is told to, and remembers what it saved.</summary>
+internal sealed class FakeWorkbook : IWorkbook
+{
+    public WorkbookCheck Check { get; set; } = new WorkbookCheck(WorkbookAnswer.Written, [], [], []);
+
+    public WorkbookSaved? Saving { get; set; }
+
+    public List<WorkbookCheck> Saved { get; } = [];
+
+    public Task<WorkbookCheck> CheckAsync(CancellationToken cancellationToken) => Task.FromResult(Check);
+
+    public async Task<WorkbookSaved> SaveAsync(WorkbookCheck check, CancellationToken cancellationToken)
+    {
+        Saved.Add(check);
+        if (Saving is { } answer)
+        {
+            return answer;
+        }
+
+        foreach (WorkbookChange change in check.Changes)
+        {
+            await change.SaveAsync(cancellationToken);
+        }
+
+        return new WorkbookSaved(WorkbookAnswer.Written, check.Changes.Count);
     }
 }
 

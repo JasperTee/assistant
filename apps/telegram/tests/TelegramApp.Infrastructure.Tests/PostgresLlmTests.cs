@@ -30,4 +30,18 @@ public class PostgresLlmTests(PostgresFixture postgres)
             new Dictionary<string, string> { ["Yes."] = "Oui.", ["No."] = "Non." },
             await translations.GetAsync("fr", CancellationToken.None));
     }
+
+    [Fact]
+    public async Task SaveHousingOwner_Again_OnlyTheLastIsKept()
+    {
+        PostgresHousingOwner owners = new PostgresHousingOwner(postgres);
+        Guid first = Guid.CreateVersion7(), second = Guid.CreateVersion7();
+
+        Assert.Null(await owners.GetAsync(CancellationToken.None));
+        await owners.SaveAsync(first, CancellationToken.None);
+        Assert.Equal(first, await owners.GetAsync(CancellationToken.None));
+        await owners.SaveAsync(second, CancellationToken.None);
+
+        Assert.Equal(second, await owners.GetAsync(CancellationToken.None));
+    }
 }

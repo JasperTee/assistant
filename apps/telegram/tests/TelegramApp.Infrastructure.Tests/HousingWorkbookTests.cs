@@ -1,6 +1,5 @@
 using ClosedXML.Excel;
 using Google.Protobuf.WellKnownTypes;
-using Grpc.Core;
 using Housing.Api.Contracts;
 
 namespace TelegramApp.Infrastructure.Tests;
@@ -14,14 +13,16 @@ public sealed class HousingWorkbookTests : IDisposable
     private static readonly string LeaseId = Guid.CreateVersion7().ToString();
 
     private readonly FakeWorkbook _file = new FakeWorkbook();
-    private readonly FakeQueries _housing = new FakeQueries(Everything());
+    private readonly FakeHousingService _housing = new FakeHousingService(Everything());
+    private readonly FakeOwner _owner = new FakeOwner { Id = OwnerId };
     private readonly HousingWorkbook _workbook;
 
-    public HousingWorkbookTests() => _workbook = new HousingWorkbook(_housing, _file.Folder, TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(7), "test", "test"));
+    public HousingWorkbookTests() => _workbook = new HousingWorkbook(
+        _housing, _owner, _file.Folder, TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(7), "test", "test"), new FakeTime());
 
     public void Dispose() => _file.Dispose();
 
-    private Task<WorkbookState> UpdateAsync() => _workbook.UpdateAsync(OwnerId, CancellationToken.None);
+    private async Task<WorkbookAnswer> UpdateAsync() => (await _workbook.CheckAsync(CancellationToken.None)).Answer;
 
     private static Room Room(string code, RoomKind kind = RoomKind.Room) => new Room { Code = code, Name = $"Room {code}", Kind = kind, Owed = "0" };
 
@@ -142,7 +143,7 @@ public sealed class HousingWorkbookTests : IDisposable
     [Fact]
     public async Task Update_EmptyWorkbook_ShowsTheWholeDatabaseInTheOwnersWords()
     {
-        Assert.Equal(WorkbookState.Written, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Written, await UpdateAsync());
 
         Assert.Equal(OwnerId.ToString(), _housing.AskedFor);
         Assert.Equal(["AT1", "", ""], _file.Column("areas.code"));
@@ -214,7 +215,7 @@ public sealed class HousingWorkbookTests : IDisposable
         _housing.All.Rooms.Single(room => room.Code == "AT1_P2").Name = "Corner room";
         _housing.All.Rooms.Remove(_housing.All.Rooms.Single(room => room.Code == "AT1_P1"));
 
-        Assert.Equal(WorkbookState.Written, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Written, await UpdateAsync());
 
         // P1 is gone: its row is emptied, and not given to another room while the note is there
         Assert.Equal(["", "P2", "A0"], _file.Column("rooms.code"));
@@ -334,7 +335,7 @@ public sealed class HousingWorkbookTests : IDisposable
         _file.Edit(book => book.Worksheet("charge_types").Cell(FakeWorkbook.FirstRow, 5).Value = 4_000);
         byte[] before = await File.ReadAllBytesAsync(_file.Path);
 
-        Assert.Equal(WorkbookState.Changed, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Changes, await UpdateAsync());
 
         Assert.Equal(before, await File.ReadAllBytesAsync(_file.Path));
     }
@@ -342,9 +343,9 @@ public sealed class HousingWorkbookTests : IDisposable
     [Fact]
     public async Task Update_FilledInBeforeTheFirstTime_WritesNothing()
     {
-        _file.Edit(book => book.DefinedNames.DefinedName("owner.last_name").Ranges.First().FirstCell().Value = "Owner");
+        _file.Edit(book => book.Worksheet("leases").Cell(FakeWorkbook.FirstRow, 1).Value = "L-009");
 
-        Assert.Equal(WorkbookState.Changed, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.OtherSheets, await UpdateAsync());
     }
 
     [Fact]
@@ -354,7 +355,7 @@ public sealed class HousingWorkbookTests : IDisposable
         _file.Edit(book => book.Worksheet("rooms").Range(FakeWorkbook.FirstRow, 1, FakeWorkbook.FirstRow + 1, 7).Sort(2, XLSortOrder.Descending));
         _file.Edit(book => book.Worksheet("history").Cell(FakeWorkbook.FirstRow, 3).Value = "typed on a sheet to look at");
 
-        Assert.Equal(WorkbookState.Written, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Written, await UpdateAsync());
 
         Assert.Equal(["P2", "P1", ""], _file.Column("rooms.code"));
         Assert.Equal("", _file.Column("history.target")[0]);
@@ -365,26 +366,26 @@ public sealed class HousingWorkbookTests : IDisposable
     {
         string mark = Path.Combine(_file.Folder, $"~${HousingWorkbook.FileName}");
         await File.WriteAllTextAsync(mark, "");
-        Assert.Equal(WorkbookState.Open, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Open, await UpdateAsync());
         File.Delete(mark);
 
         _housing.WhileAsked = () => File.WriteAllText(mark, "");
-        Assert.Equal(WorkbookState.Open, await UpdateAsync()); // opened while the service was asked
+        Assert.Equal(WorkbookAnswer.Open, await UpdateAsync()); // opened while the service was asked
         File.Delete(mark);
         Assert.Equal(["", "", ""], _file.Column("rooms.code"));
 
         File.Delete(_file.Path);
-        Assert.Equal(WorkbookState.Missing, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.Missing, await UpdateAsync());
     }
 
     [Fact]
     public async Task Update_SavedWhileTheServiceWasAsked_WritesNothing()
     {
-        _housing.WhileAsked = () => _file.Edit(book => book.Worksheet("areas").Cell(FakeWorkbook.FirstRow, 1).Value = "BH1");
+        _housing.WhileAsked = () => _file.Edit(book => book.Worksheet("history").Cell(FakeWorkbook.FirstRow, 3).Value = "typed meanwhile");
 
-        Assert.Equal(WorkbookState.Changed, await UpdateAsync());
+        Assert.Equal(WorkbookAnswer.ChangedSince, await UpdateAsync());
 
-        Assert.Equal(["BH1", "", ""], _file.Column("areas.code"));
+        Assert.Equal(["", "", ""], _file.Column("areas.code"));
     }
 
     [Fact]
@@ -396,22 +397,6 @@ public sealed class HousingWorkbookTests : IDisposable
         foreach (string path in Directory.GetFiles(_file.Folder))
         {
             Assert.True(OperatingSystem.IsWindows() || File.GetUnixFileMode(path) == (UnixFileMode.UserRead | UnixFileMode.UserWrite));
-        }
-    }
-
-    private sealed class FakeQueries(Everything all) : Queries.QueriesClient
-    {
-        public Everything All { get; } = all;
-
-        public string? AskedFor { get; private set; }
-
-        public Action WhileAsked { get; set; } = () => { };
-
-        public override AsyncUnaryCall<Everything> GetEverythingAsync(Empty request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
-        {
-            AskedFor = headers?.GetValue("owner-id");
-            WhileAsked();
-            return new AsyncUnaryCall<Everything>(Task.FromResult(All), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });
         }
     }
 }
