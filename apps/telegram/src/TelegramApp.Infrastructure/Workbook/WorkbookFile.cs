@@ -100,6 +100,13 @@ internal sealed class WorkbookFile : IDisposable
         return codes;
     }
 
+    /// <summary>Write one cell of a row the owner typed, such as the id the service gave to what it saved from it.</summary>
+    /// <param name="sheet">The sheet's name.</param>
+    /// <param name="row">The row's number.</param>
+    /// <param name="column">The column's name.</param>
+    /// <param name="value">The value.</param>
+    public void SetCell(string sheet, int row, string column, string value) => Cell(_named[$"{sheet}.{column}"], row).Value = value;
+
     /// <summary>Write the owner's own details.</summary>
     /// <param name="cells">The details by name.</param>
     public void WriteOwner(IReadOnlyDictionary<string, object?> cells)

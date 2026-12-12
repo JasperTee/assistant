@@ -10,7 +10,7 @@ namespace TelegramApp.Infrastructure.Workbook;
 /// What the owner changed on the sheets the app reads back: each difference from what the housing service keeps becomes one change, and a
 /// cell that cannot be saved becomes a problem (APP-004, part 3).
 /// </summary>
-internal sealed class WorkbookChanges
+internal sealed partial class WorkbookChanges
 {
     private readonly WorkbookFile _file;
     private readonly WorkbookFile? _last;
@@ -63,10 +63,22 @@ internal sealed class WorkbookChanges
         ReadRooms();
         ReadPrices();
         ReadMeters();
+        ReadReadings();
+        ReadTenants();
+        ReadLeases();
+        ReadResidents();
+        ReadCards();
+        ReadRegistrations();
     }
 
     /// <summary>The cells to fix before anything is saved.</summary>
     public IReadOnlyList<Phrase> Problems => _problems;
+
+    /// <summary>True when something typed cannot be saved yet and must not be lost: the workbook is left as it is.</summary>
+    public bool Waiting { get; private set; }
+
+    /// <summary>The ids the service gave to what was saved from a typed row, to write beside it; filled as the changes are saved.</summary>
+    public IReadOnlyList<(string Sheet, int Row, string Id)> Given => _given;
 
     /// <summary>The changes in the order they are saved: what is added or changed first, then the removals, the last sheet's first.</summary>
     public IReadOnlyList<WorkbookChange> Changes => [.. _others, .. Enumerable.Reverse(_removals).SelectMany(removals => removals)];
@@ -545,6 +557,13 @@ internal sealed class WorkbookChanges
                 }
 
                 string key = typedKey(typed);
+                if (key.Length == 0)
+                {
+                    // a new row of a sheet keyed by the hidden id the service gives
+                    unknown.Add((row, typed, key));
+                    continue;
+                }
+
                 if (seen.TryGetValue(key, out int earlier))
                 {
                     changes._problems.Add(new Phrase(FixedWords.ProblemTwice, _tab, row, earlier));
@@ -582,7 +601,7 @@ internal sealed class WorkbookChanges
 
             foreach ((int row, Cells typed, string key) in unknown)
             {
-                Cells? before = codeColumn is not null && last.TryGetValue(row, out IReadOnlyDictionary<string, string>? lastRow) ? lastRow : null;
+                Cells? before = codeColumn is not null && key.Length > 0 && last.TryGetValue(row, out IReadOnlyDictionary<string, string>? lastRow) ? lastRow : null;
                 string? oldKey = before is null ? null : savedKey(before);
                 if (before is not null && oldKey is not null && savedByKey.TryGetValue(oldKey, out Cells? match) && !taken.Contains(oldKey)
                     && typedKey(new Dictionary<string, string>(typed) { [codeColumn!] = before[codeColumn!] }) == oldKey)
@@ -592,7 +611,7 @@ internal sealed class WorkbookChanges
                 }
                 else
                 {
-                    Pairs.Add(new Pair(row, typed, null, lastByKey.GetValueOrDefault(key), false));
+                    Pairs.Add(new Pair(row, typed, null, key.Length == 0 ? null : lastByKey.GetValueOrDefault(key), false));
                 }
             }
 
@@ -670,6 +689,23 @@ internal sealed class WorkbookChanges
             }
 
             return NotUnderstood(pair, column);
+        }
+
+        // an ID number: digits only, never the masked one the app shows
+        public bool TryDigits(Pair pair, string column) =>
+            pair.Typed[column].Length == 0 || pair.Typed[column].All(char.IsAsciiDigit) || NotUnderstood(pair, column);
+
+        // the person a code names: a tenant, one typed in this list, or the owner
+        public bool TryPerson(Pair pair, string column, out Func<string>? id)
+        {
+            id = pair.Typed[column].Length == 0 ? null : _changes.PersonId(pair.Typed[column]);
+            if (pair.Typed[column].Length == 0 || id is not null)
+            {
+                return true;
+            }
+
+            _changes._problems.Add(new Phrase(FixedWords.ProblemNoTenant, _tab, pair.Row, Heading(column), pair.Typed[column]));
+            return false;
         }
 
         public bool TryWord<T>(Pair pair, string column, out string? value)

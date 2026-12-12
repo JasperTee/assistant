@@ -45,8 +45,9 @@ public static class FixedWords
     /// <summary>The workbook was written again.</summary>
     public const string WorkbookWritten = "The workbook now shows everything that is saved.";
 
-    /// <summary>Sheets of part 4 were changed, so the workbook was left as it is.</summary>
-    public const string WorkbookOtherSheets = "I left the workbook as it is: you changed tenants, leases, papers, readings or the owner's ID details, which I cannot read yet.";
+    /// <summary>Something typed cannot be saved yet, so the workbook was left as it is.</summary>
+    public const string WorkbookOtherSheets =
+        "I left the workbook as it is, so nothing you typed is lost: I cannot save new leases or the ID details on the owner's and tenants' sheets yet.";
 
     /// <summary>Before the problems.</summary>
     public const string WorkbookProblems = "Please fix these in the workbook, then ask me again:";
@@ -177,6 +178,63 @@ public static class FixedWords
     /// <summary>Remove a meter: full code, charge type, day installed.</summary>
     public const string RemoveMeter = "Room {0}: {1} meter installed on {2}";
 
+    /// <summary>Record a reading: full code, charge type, value, day.</summary>
+    public const string RecordReading = "Room {0}, {1}: reading {2} on {3}";
+
+    /// <summary>Correct a meter's last reading: full code, charge type, day, value.</summary>
+    public const string CorrectReading = "Room {0}, {1}: the reading on {2} is now {3}";
+
+    /// <summary>Remove a meter's last reading: full code, charge type, value, day.</summary>
+    public const string RemoveReading = "Room {0}, {1}, reading {2} on {3}";
+
+    /// <summary>Add a tenant: code, last name, first name.</summary>
+    public const string AddTenant = "Tenant {0}: {1} {2}";
+
+    /// <summary>Rename a tenant: code, last name, first name.</summary>
+    public const string RenameTenant = "Tenant {0}: new name {1} {2}";
+
+    /// <summary>One of a tenant's contacts: code, its heading, the value.</summary>
+    public const string SetTenantContact = "Tenant {0}, {1}: {2}";
+
+    /// <summary>Remove one of a tenant's contacts: code, its heading, the value.</summary>
+    public const string RemoveTenantContact = "Tenant {0}, {1} {2}";
+
+    /// <summary>Remove a tenant: code, last name, first name.</summary>
+    public const string RemoveTenant = "Tenant {0} ({1} {2})";
+
+    /// <summary>End a lease: number, day, reason.</summary>
+    public const string EndLease = "Lease {0}: ended on {1}, {2}";
+
+    /// <summary>A tenant moves in: code, full code of the room.</summary>
+    public const string MoveIn = "Tenant {0} moves into {1}";
+
+    /// <summary>A tenant moves out: code, full code of the room.</summary>
+    public const string MoveOut = "Tenant {0} moves out of {1}";
+
+    /// <summary>A tenant moves to another room: code, the room left, the room moved into.</summary>
+    public const string MoveTo = "Tenant {0} moves from {1} to {2}";
+
+    /// <summary>Add an ID card: code of its holder, its number.</summary>
+    public const string AddCard = "Tenant {0}: ID card {1}";
+
+    /// <summary>Remove an ID card: code of its holder, its number as shown.</summary>
+    public const string RemoveCard = "Tenant {0}, ID card {1}";
+
+    /// <summary>Add a residence registration: code of its holder, start, expiry.</summary>
+    public const string AddRegistration = "Tenant {0}: residence registration from {1} to {2}";
+
+    /// <summary>Remove a residence registration: code of its holder, start, expiry.</summary>
+    public const string RemoveRegistration = "Tenant {0}, residence registration from {1} to {2}";
+
+    /// <summary>A reading that is not among the meter's last ones: sheet, room, charge type, day.</summary>
+    public const string ProblemNotLast = "{0}: room {1}, {2}, the reading on {3}: only a meter's last readings can be removed or changed.";
+
+    /// <summary>A lease taken off its sheet: sheet, number.</summary>
+    public const string ProblemLeaseGone = "{0}: lease {1} cannot be removed; type the day it ended instead.";
+
+    /// <summary>A code no tenant has: sheet, row, column, the code.</summary>
+    public const string ProblemNoTenant = "{0}, row {1}, \"{2}\": no tenant has the code \"{3}\".";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -189,5 +247,7 @@ public static class FixedWords
         AddChargeType, RenameChargeType, ChangeChargeTypeCode, ChangePrice, ClearPrice, LimitChargeType, ForEveryKind, RemoveChargeType,
         AddRoom, RenameRoom, ChangeRoomCode, ChangeRoomKind, RemoveRoom, SetRoomPrice, RemoveRoomPrice,
         AddMeter, PutMeterBehind, MeterBehindNone, RemoveMeter,
+        RecordReading, CorrectReading, RemoveReading, AddTenant, RenameTenant, SetTenantContact, RemoveTenantContact, RemoveTenant, EndLease,
+        MoveIn, MoveOut, MoveTo, AddCard, RemoveCard, AddRegistration, RemoveRegistration, ProblemNotLast, ProblemLeaseGone, ProblemNoTenant,
     ];
 }

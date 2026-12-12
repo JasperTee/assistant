@@ -26,7 +26,8 @@ internal static class SheetKeys
     };
 
     /// <summary>The sheets the app reads back today, in the order their changes are saved; the owner's own sheet comes first.</summary>
-    public static IReadOnlyList<string> ReadBack { get; } = ["areas", "charge_types", "rooms", "prices", "meters"];
+    public static IReadOnlyList<string> ReadBack { get; } =
+        ["areas", "charge_types", "rooms", "prices", "meters", "readings", Tenants, "leases", "residents", "cards", "registrations"];
 
     /// <summary>The owner's details the app reads back today; the others are on their leases.</summary>
     public static IReadOnlyList<string> OwnerReadBack { get; } = ["last_name", "first_name", "phone", "zalo", "email"];

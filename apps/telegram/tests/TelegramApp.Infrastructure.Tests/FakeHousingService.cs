@@ -23,7 +23,12 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
     /// <summary>The id <c>AddOwner</c> gives.</summary>
     public Guid NewOwnerId { get; } = Guid.CreateVersion7();
 
+    /// <summary>The ids given by the calls that add a person or a paper, in order.</summary>
+    public List<string> Given { get; } = [];
+
     public T Request<T>(string name) => (T)Assert.Single(Calls, call => call.Name == name).Request;
+
+    public List<T> Requests<T>(string name) => Calls.Where(call => call.Name == name).Select(call => (T)call.Request).ToList();
 
     public override AsyncUnaryCall<TResponse> AsyncUnaryCall<TRequest, TResponse>(Method<TRequest, TResponse> method, string? host, CallOptions options, TRequest request)
     {
@@ -42,7 +47,19 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
                 () => Status.DefaultSuccess, () => new Metadata(), () => { });
         }
 
-        return Answer(method.Name == "AddOwner" ? (TResponse)(object)new Person { Id = NewOwnerId.ToString() } : Activator.CreateInstance<TResponse>());
+        object answer = Activator.CreateInstance<TResponse>()!;
+        if (method.Name == "AddOwner")
+        {
+            answer = new Person { Id = NewOwnerId.ToString() };
+        }
+        else if (answer is Person or Document)
+        {
+            string id = Guid.CreateVersion7().ToString();
+            Given.Add(id);
+            answer = answer is Person ? new Person { Id = id } : new Document { Id = id };
+        }
+
+        return Answer((TResponse)answer);
     }
 
     public override TResponse BlockingUnaryCall<TRequest, TResponse>(Method<TRequest, TResponse> method, string? host, CallOptions options, TRequest request) =>
