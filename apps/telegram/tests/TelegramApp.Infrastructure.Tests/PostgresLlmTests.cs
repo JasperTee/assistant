@@ -31,17 +31,26 @@ public class PostgresLlmTests(PostgresFixture postgres)
             await translations.GetAsync("fr", CancellationToken.None));
     }
 
+    // one test, as the tests share the database: the owner and their rule before anything is saved
     [Fact]
-    public async Task SaveHousingOwner_Again_OnlyTheLastIsKept()
+    public async Task HousingOwner_SavedAgainAndTheRuleTurned_OnlyTheLastIdKeptAndTheRuleBesideIt()
     {
         PostgresHousingOwner owners = new PostgresHousingOwner(postgres);
         Guid first = Guid.CreateVersion7(), second = Guid.CreateVersion7();
 
         Assert.Null(await owners.GetAsync(CancellationToken.None));
+        await owners.TurnMoveInsAsync(true, CancellationToken.None);
+        Assert.False(await owners.MoveInsOnAsync(CancellationToken.None));
         await owners.SaveAsync(first, CancellationToken.None);
         Assert.Equal(first, await owners.GetAsync(CancellationToken.None));
         await owners.SaveAsync(second, CancellationToken.None);
-
         Assert.Equal(second, await owners.GetAsync(CancellationToken.None));
+        Assert.False(await owners.MoveInsOnAsync(CancellationToken.None));
+        await owners.TurnMoveInsAsync(true, CancellationToken.None);
+        Assert.True(await owners.MoveInsOnAsync(CancellationToken.None));
+        Assert.Equal(second, await owners.GetAsync(CancellationToken.None));
+        await owners.TurnMoveInsAsync(false, CancellationToken.None);
+
+        Assert.False(await owners.MoveInsOnAsync(CancellationToken.None));
     }
 }

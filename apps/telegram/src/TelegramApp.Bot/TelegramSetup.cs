@@ -65,6 +65,7 @@ public static class TelegramSetup
             provider.GetRequiredService<IHandledUpdates>(),
             provider.GetRequiredService<IHousing>(),
             provider.GetRequiredService<IWorkbook>(),
+            provider.GetRequiredService<IHousingOwner>(),
             provider.GetRequiredService<LimitedLlm>(),
             provider.GetRequiredService<Words>(),
             new ShortMemory(provider.GetRequiredService<TimeProvider>()),

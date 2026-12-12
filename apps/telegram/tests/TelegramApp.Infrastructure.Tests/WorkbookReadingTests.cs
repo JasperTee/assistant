@@ -119,6 +119,19 @@ public sealed class WorkbookReadingTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_TheFirstTimeWithTheOwnersIdNumber_TheOwnerSavedAndTheNumberWaitsForALease()
+    {
+        _owner.Id = null;
+        _file.TypeOwner(("last_name", "Owner"), ("first_name", "A"), ("phone", "0911111111"), ("identity_number", "001122334455"));
+        WorkbookCheck check = await CheckAsync();
+        Assert.Equal(["Add the owner Owner A, phone 0911111111"], Said(check));
+
+        Assert.Equal(new WorkbookSaved(WorkbookAnswer.OtherSheets, 1), await _workbook.SaveAsync(check, CancellationToken.None));
+
+        Assert.Equal("001122334455", _file.Owner("identity_number"));
+    }
+
+    [Fact]
     public async Task Save_TheFirstTime_TheOwnerFirstThenEachSheetInOrderThenWritten()
     {
         _owner.Id = null;
@@ -358,7 +371,7 @@ public sealed class WorkbookReadingTests : IDisposable
     {
         await WrittenAsync();
         _file.Type("areas", 0, ("name", "Riverside 1"));
-        _file.Type("leases", 0, ("number", "L-001"));
+        _file.TypeOwner(("other_contact", "at work"));
         WorkbookCheck check = await CheckAsync();
         byte[] before = await File.ReadAllBytesAsync(_file.Path);
 

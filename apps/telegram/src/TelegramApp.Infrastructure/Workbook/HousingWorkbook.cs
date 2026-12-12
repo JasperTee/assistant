@@ -9,7 +9,7 @@ namespace TelegramApp.Infrastructure.Workbook;
 /// and the workbook is brought up to date from the service, never over a change they have not confirmed.
 /// </summary>
 /// <param name="housing">The calls to the housing service.</param>
-/// <param name="owners">The owner's id in the housing service.</param>
+/// <param name="owners">The owner's id in the housing service, and their move-in rule.</param>
 /// <param name="folder">The folder it is in.</param>
 /// <param name="zone">The owner's time zone.</param>
 /// <param name="time">The clock.</param>
@@ -48,7 +48,8 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
         Everything? all = ownerId is { } id ? await GetEverythingAsync(id, cancellationToken) : null;
         using WorkbookFile file = new WorkbookFile(Workbook);
         using WorkbookFile? last = File.Exists(LastWritten) ? new WorkbookFile(LastWritten) : null;
-        WorkbookChanges changes = new WorkbookChanges(file, last, all, ownerId, Today(), housing, owners, zone);
+        bool moveIns = await owners.MoveInsOnAsync(cancellationToken);
+        WorkbookChanges changes = new WorkbookChanges(file, last, all, ownerId, Today(), housing, owners, moveIns, zone);
         if (changes.Problems.Count > 0)
         {
             return new WorkbookCheck(WorkbookAnswer.Problems, changes.Problems, [], before);

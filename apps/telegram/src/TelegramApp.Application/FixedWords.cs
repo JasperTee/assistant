@@ -47,7 +47,7 @@ public static class FixedWords
 
     /// <summary>Something typed cannot be saved yet, so the workbook was left as it is.</summary>
     public const string WorkbookOtherSheets =
-        "I left the workbook as it is, so nothing you typed is lost: I cannot save new leases or the ID details on the owner's and tenants' sheets yet.";
+        "I left the workbook as it is, so nothing you typed is lost: ID details on the owner's and tenants' sheets are saved only with an ID card or a new lease, and none came with them.";
 
     /// <summary>Before the problems.</summary>
     public const string WorkbookProblems = "Please fix these in the workbook, then ask me again:";
@@ -235,6 +235,56 @@ public static class FixedWords
     /// <summary>A code no tenant has: sheet, row, column, the code.</summary>
     public const string ProblemNoTenant = "{0}, row {1}, \"{2}\": no tenant has the code \"{3}\".";
 
+    /// <summary>A new lease recorded as it is, at the first setup: number, signers' codes, room.</summary>
+    public const string SignLease = "Lease {0}: {1} signed for {2}, recorded as it is";
+
+    /// <summary>A new lease that takes its tenants in: number, signers' codes, room, signing day, deposit, the meters' start.</summary>
+    public const string TakeIn = "Lease {0}: {1} move into {2} on {3}, with the deposit {4} and the move-in invoice; the meters start at {5}";
+
+    /// <summary>A new lease row with its end typed: sheet, row.</summary>
+    public const string ProblemNewLeaseEnded = "{0}, row {1}: save the new lease first, then type the day it ended.";
+
+    /// <summary>A meter read after a new lease was signed: sheet, row, room, charge type, the reading's day.</summary>
+    public const string ProblemReadAfter = "{0}, row {1}: room {2}, {3} was last read on {4}, after the lease was signed. Fix the signing day or remove that reading.";
+
+    /// <summary>A detail a lease needs of one who signs it: sheet, lease number, the detail's heading, the code of the person.</summary>
+    public const string ProblemParty = "{0}: lease {1} needs the \"{2}\" of {3}.";
+
+    /// <summary>An ID detail not understood: sheet, the code of the person, the detail's heading, the value.</summary>
+    public const string ProblemDetail = "{0}, {1}, \"{2}\": I do not understand \"{3}\".";
+
+    /// <summary>Before turning the move-in rule on, under its button.</summary>
+    public const string MoveInsAskOn =
+        "Once the move-in rule is on, each new lease you save from the workbook moves its tenants in on its signing day: the deposit goes on their bill, the move-in invoice is made and the meters start at the room's latest readings. Until then a new lease is only recorded. Have you entered all your existing leases?";
+
+    /// <summary>Before turning the move-in rule off, under its button.</summary>
+    public const string MoveInsAskOff =
+        "While the move-in rule is off, a new lease you save from the workbook is only recorded, without a deposit or a move-in invoice, as when you first entered your data. Turn it on again once you are done.";
+
+    /// <summary>The button that turns the move-in rule on.</summary>
+    public const string TurnOn = "Turn on";
+
+    /// <summary>The button that turns the move-in rule off.</summary>
+    public const string TurnOff = "Turn off";
+
+    /// <summary>The move-in rule is turned on.</summary>
+    public const string MoveInsTurnedOn = "The move-in rule is on: from now on a new lease you save moves its tenants in.";
+
+    /// <summary>The move-in rule is turned off.</summary>
+    public const string MoveInsTurnedOff = "The move-in rule is off: a new lease you save is only recorded. Ask me to turn it on again once you are done.";
+
+    /// <summary>Asked to turn on a rule that is on.</summary>
+    public const string MoveInsAlreadyOn = "The move-in rule is already on.";
+
+    /// <summary>Asked to turn off a rule that is off.</summary>
+    public const string MoveInsAlreadyOff = "The move-in rule is already off: a new lease you save is only recorded.";
+
+    /// <summary>Asked to turn the rule on before the owner is saved.</summary>
+    public const string MoveInsNoOwner = "Save your own details from the owner's sheet first, then ask me again.";
+
+    /// <summary>A move-in rule button that is not the last one offered.</summary>
+    public const string MoveInsOld = "That question is no longer current. Ask me again to turn the move-in rule on or off.";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -249,5 +299,7 @@ public static class FixedWords
         AddMeter, PutMeterBehind, MeterBehindNone, RemoveMeter,
         RecordReading, CorrectReading, RemoveReading, AddTenant, RenameTenant, SetTenantContact, RemoveTenantContact, RemoveTenant, EndLease,
         MoveIn, MoveOut, MoveTo, AddCard, RemoveCard, AddRegistration, RemoveRegistration, ProblemNotLast, ProblemLeaseGone, ProblemNoTenant,
+        SignLease, TakeIn, ProblemNewLeaseEnded, ProblemReadAfter, ProblemParty, ProblemDetail,
+        MoveInsAskOn, MoveInsAskOff, TurnOn, TurnOff, MoveInsTurnedOn, MoveInsTurnedOff, MoveInsAlreadyOn, MoveInsAlreadyOff, MoveInsNoOwner, MoveInsOld,
     ];
 }

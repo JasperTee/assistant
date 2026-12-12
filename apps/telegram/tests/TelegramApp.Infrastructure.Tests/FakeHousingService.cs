@@ -58,6 +58,12 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
             Given.Add(id);
             answer = answer is Person ? new Person { Id = id } : new Document { Id = id };
         }
+        else if (answer is TakenIn)
+        {
+            string id = Guid.CreateVersion7().ToString();
+            Given.Add(id);
+            answer = new TakenIn { Lease = new Document { Id = id } };
+        }
 
         return Answer((TResponse)answer);
     }
@@ -78,10 +84,20 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
         new AsyncUnaryCall<TResponse>(Task.FromResult(response), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });
 }
 
-/// <summary>The owner's id kept in memory.</summary>
+/// <summary>The owner's id and move-in rule kept in memory.</summary>
 internal sealed class FakeOwner : IHousingOwner
 {
     public Guid? Id { get; set; }
+
+    public bool MoveInsOn { get; set; }
+
+    public Task<bool> MoveInsOnAsync(CancellationToken cancellationToken) => Task.FromResult(MoveInsOn);
+
+    public Task TurnMoveInsAsync(bool turnedOn, CancellationToken cancellationToken)
+    {
+        MoveInsOn = Id is not null && turnedOn;
+        return Task.CompletedTask;
+    }
 
     public Task<Guid?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Id);
 

@@ -9,13 +9,14 @@ namespace TelegramApp.Application;
 /// <param name="handled">The updates already taken.</param>
 /// <param name="housing">The housing service.</param>
 /// <param name="workbook">The owner's Excel workbook.</param>
+/// <param name="owners">The owner in the housing service, and their move-in rule.</param>
 /// <param name="llm">The LLM, which turns a message into a command or answers it (ADR-58).</param>
 /// <param name="words">What the app says itself.</param>
 /// <param name="memory">The last messages.</param>
 /// <param name="ownerId">The owner's Telegram user id.</param>
 /// <param name="logger">The log; it never gets what a message says or who sent it.</param>
 public sealed partial class HousingBot(
-    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, LimitedLlm llm, Words words, ShortMemory memory, long ownerId,
+    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, IHousingOwner owners, LimitedLlm llm, Words words, ShortMemory memory, long ownerId,
     ILogger<HousingBot> logger)
 {
     /// <summary>This bot's name in the app's database.</summary>
@@ -28,6 +29,7 @@ public sealed partial class HousingBot(
         What you can do today:
         - Say whether everything is running and how much of this month's LLM limit is used: call show_status; the app then writes the answer itself.
         - Read the owner's Excel workbook, where they type their areas, charge types, rooms, own prices and meters: call read_workbook when they ask to read it, save it or bring it up to date. The app lists what changed and the owner saves it with a button.
+        - Turn the move-in rule on or off: call turn_on_move_ins or turn_off_move_ins. The app says what it does and the owner confirms with a button.
         Anything else about rooms, meter readings, invoices, payments, tenants and papers is still being built. When the owner asks for it, say that you cannot do it yet.
         Never say that you did, saved or sent something. Never make up a figure, a date, a code or a name.
 
@@ -40,13 +42,24 @@ public sealed partial class HousingBot(
     private static readonly LlmCommand ReadWorkbook = new LlmCommand(
         "read_workbook", "Read the owner's Excel workbook, list what they changed in it and offer a button to save it; or bring it up to date.");
 
+    private static readonly LlmCommand TurnOnMoveIns = new LlmCommand(
+        "turn_on_move_ins",
+        "Turn the move-in rule on, when the owner says they have finished entering their existing leases and data: from then on a new lease saved from the workbook moves its tenants in, with a deposit and a move-in invoice.");
+
+    private static readonly LlmCommand TurnOffMoveIns = new LlmCommand(
+        "turn_off_move_ins",
+        "Turn the move-in rule off for now, when the owner wants to enter an old lease from the workbook as it is, without a deposit or a move-in invoice.");
+
     private const string SavePrefix = "save:";
+    private const string MoveInsPrefix = "move-ins:";
 
     private long? _lastReceived;
     private string? _language;
 
-    // the last list of changes and its number, which its button brings back: an older button saves nothing
+    // the last button offered and its number, which it brings back: an older button does nothing. A list of changes, or the move-in rule
+    // turned on (true) or off (false); a list is read under the rule as it is, so turning the rule makes it old
     private WorkbookCheck? _offered;
+    private bool? _offeredMoveIns;
     private int _offerNumber;
 
     /// <summary>Wait for messages once and answer them.</summary>
@@ -77,10 +90,10 @@ public sealed partial class HousingBot(
     {
         // what the owner last wrote in; before that, the language of their Telegram
         words.Speak(_language ?? message.Language);
-        (string Text, string? Button) reply;
+        (string Text, (string Label, string Data)? Button) reply;
         try
         {
-            reply = message.Pressed is { } pressed ? (await SaveAsync(pressed, cancellationToken), null) : await ReplyToAsync(message.Text?.Trim(), cancellationToken);
+            reply = message.Pressed is { } pressed ? (await PressedAsync(pressed, cancellationToken), null) : await ReplyToAsync(message.Text?.Trim(), cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -88,9 +101,9 @@ public sealed partial class HousingBot(
             reply = (await words.SayAsync(FixedWords.Failed, cancellationToken), null);
         }
 
-        if (reply.Button is { } data)
+        if (reply.Button is { } button)
         {
-            await telegram.SendAsync(ownerId, reply.Text, await words.SayAsync(FixedWords.Save, cancellationToken), data, cancellationToken);
+            await telegram.SendAsync(ownerId, reply.Text, await words.SayAsync(button.Label, cancellationToken), button.Data, cancellationToken);
         }
         else
         {
@@ -103,7 +116,7 @@ public sealed partial class HousingBot(
         }
     }
 
-    private async Task<(string Text, string? Button)> ReplyToAsync(string? text, CancellationToken cancellationToken) => text switch
+    private async Task<(string Text, (string Label, string Data)? Button)> ReplyToAsync(string? text, CancellationToken cancellationToken) => text switch
     {
         null or "" => (await words.SayAsync(FixedWords.TextOnly, cancellationToken), null),
         "/start" => (await words.SayAsync(FixedWords.Greeting, cancellationToken), null),
@@ -112,9 +125,9 @@ public sealed partial class HousingBot(
         _ => await UnderstandAsync(text, cancellationToken),
     };
 
-    private async Task<(string Text, string? Button)> UnderstandAsync(string text, CancellationToken cancellationToken)
+    private async Task<(string Text, (string Label, string Data)? Button)> UnderstandAsync(string text, CancellationToken cancellationToken)
     {
-        LlmReply? answer = await llm.AskAsync(new LlmRequest(Instructions, memory.Recall(text), [ShowStatus, ReadWorkbook]), cancellationToken);
+        LlmReply? answer = await llm.AskAsync(new LlmRequest(Instructions, memory.Recall(text), [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns]), cancellationToken);
         if (answer is null)
         {
             return (await words.SayAsync(FixedWords.LimitReached, cancellationToken), null);
@@ -139,12 +152,18 @@ public sealed partial class HousingBot(
             return await CheckWorkbookAsync(cancellationToken);
         }
 
+        if (answer.Command == TurnOnMoveIns.Name || answer.Command == TurnOffMoveIns.Name)
+        {
+            memory.Remember("App", answer.Command);
+            return await OfferMoveInsAsync(answer.Command == TurnOnMoveIns.Name, cancellationToken);
+        }
+
         string reply = answer is { Command: null, Text: { } said } ? said : await words.SayAsync(FixedWords.NotUnderstood, cancellationToken);
         memory.Remember("You", reply);
         return (reply, null);
     }
 
-    private async Task<(string Text, string? Button)> CheckWorkbookAsync(CancellationToken cancellationToken)
+    private async Task<(string Text, (string Label, string Data)? Button)> CheckWorkbookAsync(CancellationToken cancellationToken)
     {
         _offered = null;
         WorkbookCheck check = await workbook.CheckAsync(cancellationToken);
@@ -174,7 +193,7 @@ public sealed partial class HousingBot(
                 }
 
                 _offered = check;
-                return (string.Join('\n', lines), $"{SavePrefix}{++_offerNumber}");
+                return (string.Join('\n', lines), (FixedWords.Save, $"{SavePrefix}{++_offerNumber}"));
             case WorkbookAnswer.Written or WorkbookAnswer.OtherSheets:
                 lines.Add(await words.SayAsync(FixedWords.NothingToSave, cancellationToken));
                 lines.Add(await SayWrittenAsync(check.Answer, cancellationToken));
@@ -185,6 +204,40 @@ public sealed partial class HousingBot(
         }
 
         return (string.Join('\n', lines), null);
+    }
+
+    private async Task<(string Text, (string Label, string Data)? Button)> OfferMoveInsAsync(bool on, CancellationToken cancellationToken)
+    {
+        if (await owners.GetAsync(cancellationToken) is null)
+        {
+            return (await words.SayAsync(FixedWords.MoveInsNoOwner, cancellationToken), null);
+        }
+
+        if (await owners.MoveInsOnAsync(cancellationToken) == on)
+        {
+            return (await words.SayAsync(on ? FixedWords.MoveInsAlreadyOn : FixedWords.MoveInsAlreadyOff, cancellationToken), null);
+        }
+
+        _offeredMoveIns = on;
+        return (await words.SayAsync(on ? FixedWords.MoveInsAskOn : FixedWords.MoveInsAskOff, cancellationToken),
+            (on ? FixedWords.TurnOn : FixedWords.TurnOff, $"{MoveInsPrefix}{++_offerNumber}"));
+    }
+
+    private async Task<string> PressedAsync(string pressed, CancellationToken cancellationToken)
+    {
+        if (!pressed.StartsWith(MoveInsPrefix, StringComparison.Ordinal))
+        {
+            return await SaveAsync(pressed, cancellationToken);
+        }
+
+        if (_offeredMoveIns is not { } on || pressed != $"{MoveInsPrefix}{_offerNumber}")
+        {
+            return await words.SayAsync(FixedWords.MoveInsOld, cancellationToken);
+        }
+
+        _offeredMoveIns = null;
+        await owners.TurnMoveInsAsync(on, cancellationToken);
+        return await words.SayAsync(on ? FixedWords.MoveInsTurnedOn : FixedWords.MoveInsTurnedOff, cancellationToken);
     }
 
     private async Task<string> SaveAsync(string pressed, CancellationToken cancellationToken)

@@ -79,9 +79,12 @@ docker compose exec backup backup.sh now
 ## The workbook
 
 The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets you
-edit (your details, areas, charge types, rooms, prices, meters, readings, tenants, residents, ID cards, registrations, a lease's end),
-lists what you changed, and saves it all when you press Save. Then it writes the workbook again from what the service keeps; while a
-new lease waits, it leaves the workbook as it is. Close the file in Excel first: while it is open, the bot changes nothing.
+edit (your details, areas, charge types, rooms, prices, meters, readings, tenants, leases, residents, ID cards, registrations), lists
+what you changed, and saves it all when you press Save. New leases are only recorded while you
+enter your existing data. Once it is all in, tell the bot ("I have entered all my data") and press Turn on: from then on a new lease
+moves its tenants in on its signing day, with the deposit and a move-in draft. To enter an old lease you forgot, ask the bot to turn
+the move-in rule off, save it, then turn the rule on again. Then the bot writes the workbook again from
+what the service keeps; while ID details wait for an ID card or a lease, it leaves the workbook as it is. Close the file in Excel first: while it is open, the bot changes nothing.
 
 Next to it the bot keeps `.housing.last.xlsx`, a hidden copy of what it wrote last. It compares the workbook with that copy, so a
 change made through the chat meanwhile is not undone. Leave the copy alone; without it, only rows that differ from what the service

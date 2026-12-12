@@ -48,6 +48,10 @@ namespace TelegramApp.Infrastructure.Database.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("MoveInsOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("move_ins_on");
+
                     b.HasKey("Id")
                         .HasName("pk_housing_owners");
 

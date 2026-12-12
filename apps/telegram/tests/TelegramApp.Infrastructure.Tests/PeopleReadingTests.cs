@@ -4,7 +4,7 @@ using Housing.Api.Contracts;
 namespace TelegramApp.Infrastructure.Tests;
 
 // tenants, residents, papers, readings and a lease's end read back (APP-004, part 4a); fake people and numbers only
-public sealed class PeopleReadingTests : IDisposable
+public sealed partial class PeopleReadingTests : IDisposable
 {
     private static readonly string OwnerId = Guid.CreateVersion7().ToString();
     private static readonly string FirstId = Guid.CreateVersion7().ToString();
@@ -17,8 +17,11 @@ public sealed class PeopleReadingTests : IDisposable
     private readonly FakeHousingService _housing = new FakeHousingService(Saved());
     private readonly HousingWorkbook _workbook;
 
+    // the owner's data is entered and the move-in rule turned on: a new lease moves its tenants in
+    private readonly FakeOwner _owner = new FakeOwner { Id = Guid.Parse(OwnerId), MoveInsOn = true };
+
     public PeopleReadingTests() => _workbook = new HousingWorkbook(
-        _housing, new FakeOwner { Id = Guid.Parse(OwnerId) }, _file.Folder, TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(7), "test", "test"),
+        _housing, _owner, _file.Folder, TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(7), "test", "test"),
         new FakeTime());
 
     public void Dispose() => _file.Dispose();
@@ -193,23 +196,6 @@ public sealed class PeopleReadingTests : IDisposable
     }
 
     [Fact]
-    public async Task Check_ANewLease_WaitsWithItsResidentsAndTheWorkbookStays()
-    {
-        await WrittenAsync();
-        _file.Type("leases", 2, ("number", "L-003"), ("room", "AT1_P2"), ("tenant", "K2"), ("monthly_rent", 2500000));
-        _file.Type("residents", 2, ("room", "AT1_P2"), ("tenant", "K1"));
-        _file.Type("tenants", 1, ("first_name", "Cuong"));
-        WorkbookCheck check = await CheckAsync();
-        Assert.Equal(["Tenant K2: new name Le Cuong"], Said(check));
-        byte[] before = await File.ReadAllBytesAsync(_file.Path);
-
-        Assert.Equal(new WorkbookSaved(WorkbookAnswer.OtherSheets, 1), await SaveAsync(check));
-
-        Assert.Equal(["Rename"], _housing.Calls.Select(call => call.Name));
-        Assert.Equal(before, await File.ReadAllBytesAsync(_file.Path));
-    }
-
-    [Fact]
     public async Task Save_ANewTenantWhoseIdDetailsWait_ItsIdIsStillWrittenSoItIsNotAddedTwice()
     {
         await WrittenAsync();
@@ -370,13 +356,13 @@ public sealed class PeopleReadingTests : IDisposable
     }
 
     [Fact]
-    public async Task Save_TheOwnersCardWhileALeaseWaits_UnderTheOwnersWordAndItsRowGetsTheId()
+    public async Task Save_TheOwnersCardWhileSomethingWaits_UnderTheOwnersWordAndItsRowGetsTheId()
     {
         await WrittenAsync();
         _file.Type(
             "cards", 1, ("tenant", "ME"), ("number", "001122334455"), ("last_name", "Owner"), ("first_name", "A"), ("birth_date", new DateTime(1980, 1, 2)), ("sex", "M"),
             ("nationality", "VN"), ("place_of_origin", "Town"), ("place_of_residence", "1 River Road"), ("issued_on", new DateTime(2021, 3, 4)));
-        _file.Type("leases", 2, ("number", "L-003"), ("room", "AT1_P2"));
+        _file.TypeOwner(("other_contact", "at work"));
         WorkbookCheck check = await CheckAsync();
         Assert.Equal(["Tenant ME: ID card ********4455"], Said(check));
 
@@ -384,7 +370,7 @@ public sealed class PeopleReadingTests : IDisposable
 
         Assert.Equal(OwnerId, _housing.Request<AddDocumentRequest>("AddDocument").PersonId);
         Assert.Equal([CardId, _housing.Given[0]], _file.Column("cards.id").Take(2));
-        Assert.Equal("L-003", _file.Column("leases.number")[2]);
+        Assert.Equal("at work", _file.Owner("other_contact"));
     }
 
     [Fact]

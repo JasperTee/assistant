@@ -5,7 +5,7 @@ using Cells = System.Collections.Generic.IReadOnlyDictionary<string, string>;
 
 namespace TelegramApp.Infrastructure.Workbook;
 
-// readings, tenants, a lease's end, residents and papers (APP-004, part 4a); new leases wait for part 4b
+// readings, tenants, residents and papers (APP-004, part 4a)
 internal sealed partial class WorkbookChanges
 {
     private const int VisibleDigits = 4;
@@ -20,8 +20,8 @@ internal sealed partial class WorkbookChanges
     // tenants typed in this list, by their code; the service gives their id as they are saved
     private readonly Dictionary<string, string?> _newTenants = [];
 
-    // the rooms of new leases: their residents wait with them
-    private readonly HashSet<string> _waitingRooms = [];
+    // tenants whose typed ID details wait for a new lease, by their code
+    private readonly HashSet<string> _detailsWait = [];
 
     // the tenants the service keeps, by the code the workbook gives them
     private Dictionary<string, string> _tenantIds = [];
@@ -167,7 +167,11 @@ internal sealed partial class WorkbookChanges
                 }
 
                 // kept for the new lease that will name them
-                Waiting |= IdDetails.Any(column => typed[column].Length > 0);
+                if (IdDetails.Any(column => typed[column].Length > 0))
+                {
+                    _detailsWait.Add(code);
+                }
+
                 sheet.Fixed(pair, "other_contact");
                 continue;
             }
@@ -185,9 +189,9 @@ internal sealed partial class WorkbookChanges
                 // these come from their card or lease
                 sheet.Fixed(pair, IdDetails);
             }
-            else
+            else if (IdDetails.Any(column => Sheet.IsChanged(pair, column)))
             {
-                Waiting |= IdDetails.Any(column => Sheet.IsChanged(pair, column));
+                _detailsWait.Add(code);
             }
 
             sheet.Fixed(pair, "other_contact");
@@ -231,38 +235,6 @@ internal sealed partial class WorkbookChanges
         }
     }
 
-    private void ReadLeases()
-    {
-        Sheet sheet = new Sheet(this, "leases", typed => typed["id"], saved => saved["id"], null, saved => saved["ended_on"].Length > 0, "ended_on");
-        foreach (Pair pair in sheet.Pairs)
-        {
-            Cells typed = pair.Typed;
-            if (pair.Saved is not { } saved)
-            {
-                // a new lease: the bot will ask about each one (part 4b); until then nothing of it is lost
-                Waiting = true;
-                _waitingRooms.Add(typed["room"]);
-                continue;
-            }
-
-            if ((Sheet.IsChanged(pair, "ended_on") || Sheet.IsChanged(pair, "end_reason"))
-                && sheet.Filled(pair, "ended_on", "end_reason") & sheet.TryDay(pair, "ended_on", out DateOnly? day))
-            {
-                string reason = typed["end_reason"];
-                Removal(FixedWords.EndLease, [saved["number"], day!.Value, reason], cancellationToken => _rooms.EndLeaseAsync(
-                    new EndLeaseRequest { LeaseId = saved["id"], EndedOn = Text(day.Value), Reason = reason }, Owner, cancellationToken: cancellationToken).ResponseAsync);
-            }
-
-            sheet.Fixed(
-                pair, "number", "room", "tenant", "others", "signed_on", "start_on", "contract_end_on", "monthly_rent", "deposit", "payment_day", "max_occupants", "terms");
-        }
-
-        foreach (Cells gone in sheet.Gone)
-        {
-            _problems.Add(new Phrase(FixedWords.ProblemLeaseGone, _file.Tab("leases"), gone["number"]));
-        }
-    }
-
     private void ReadResidents()
     {
         Sheet sheet = new Sheet(this, "residents", typed => Key(OldRoom(typed["room"]), typed["tenant"]), saved => Key(saved["room"], saved["tenant"]), null, _ => false);
@@ -275,9 +247,9 @@ internal sealed partial class WorkbookChanges
                 continue;
             }
 
-            if (_waitingRooms.Contains(room))
+            if (_takenIn.Contains(Key(room, code)))
             {
-                Waiting = true;
+                // the new lease moves them in
                 continue;
             }
 
