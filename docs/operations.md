@@ -78,9 +78,10 @@ docker compose exec backup backup.sh now
 
 ## The workbook
 
-The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets of
-areas, charge types, rooms, prices, meters and your own details, lists what you changed, and saves it all when you press Save. Then
-it writes the workbook again from what the service keeps. Close the file in Excel first: while it is open, the bot changes nothing.
+The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets you
+edit (your details, areas, charge types, rooms, prices, meters, readings, tenants, residents, ID cards, registrations, a lease's end),
+lists what you changed, and saves it all when you press Save. Then it writes the workbook again from what the service keeps; while a
+new lease waits, it leaves the workbook as it is. Close the file in Excel first: while it is open, the bot changes nothing.
 
 Next to it the bot keeps `.housing.last.xlsx`, a hidden copy of what it wrote last. It compares the workbook with that copy, so a
 change made through the chat meanwhile is not undone. Leave the copy alone; without it, only rows that differ from what the service

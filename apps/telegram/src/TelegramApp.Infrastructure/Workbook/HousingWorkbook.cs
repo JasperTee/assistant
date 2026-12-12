@@ -26,6 +26,9 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
 
     private readonly Queries.QueriesClient _queries = new Queries.QueriesClient(housing);
 
+    // the last list and what was read to make it: the ids the service gives as it is saved go beside the rows they came from
+    private (WorkbookCheck Check, WorkbookChanges Changes)? _listed;
+
     private string Workbook => Path.Combine(folder, FileName);
 
     private string LastWritten => Path.Combine(folder, LastWrittenName);
@@ -53,10 +56,13 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
 
         if (changes.Changes.Count > 0)
         {
-            return new WorkbookCheck(WorkbookAnswer.Changes, [], changes.Changes, before);
+            WorkbookCheck check = new WorkbookCheck(WorkbookAnswer.Changes, [], changes.Changes, before);
+            _listed = (check, changes);
+            return check;
         }
 
-        return new WorkbookCheck(file.HasSameUnread(last) && all is not null ? Write(file, all, before) : WorkbookAnswer.OtherSheets, [], [], before);
+        return new WorkbookCheck(
+            file.HasSameUnread(last) && !changes.Waiting && all is not null ? Write(file, all, before) : WorkbookAnswer.OtherSheets, [], [], before);
     }
 
     /// <inheritdoc/>
@@ -89,9 +95,16 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
         Guid? ownerId = await owners.GetAsync(cancellationToken);
         using WorkbookFile file = new WorkbookFile(Workbook);
         using WorkbookFile? last = File.Exists(LastWritten) ? new WorkbookFile(LastWritten) : null;
-        if (ownerId is not { } id || !file.HasSameUnread(last))
+        WorkbookChanges? listed = _listed is { } pair && ReferenceEquals(pair.Check, check) ? pair.Changes : null;
+        foreach ((string sheet, int row, string given) in listed?.Given ?? [])
         {
-            return new WorkbookSaved(WorkbookAnswer.OtherSheets, check.Changes.Count);
+            file.SetCell(sheet, row, "id", given);
+        }
+
+        if (ownerId is not { } id || listed is null || listed.Waiting || !file.HasSameUnread(last))
+        {
+            // the ids at least, or what was saved from their rows would be saved again next time
+            return new WorkbookSaved(listed?.Given.Count > 0 ? Keep(file, before, WorkbookAnswer.OtherSheets) : WorkbookAnswer.OtherSheets, check.Changes.Count);
         }
 
         return new WorkbookSaved(Write(file, await GetEverythingAsync(id, cancellationToken), before), check.Changes.Count);
@@ -127,6 +140,19 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
             file.Rewrite(sheet, rows.Of(sheet));
         }
 
+        WorkbookAnswer answer = Keep(file, before, WorkbookAnswer.Written);
+        if (answer == WorkbookAnswer.Written)
+        {
+            File.Copy(Workbook, LastWritten, overwrite: true);
+            MakePrivate(LastWritten);
+        }
+
+        return answer;
+    }
+
+    // save the workbook in its place, unless the owner opened or changed it meanwhile
+    private WorkbookAnswer Keep(WorkbookFile file, byte[] before, WorkbookAnswer done)
+    {
         // a name that ends in .xlsx, or the library does not know the format
         string made = Path.Combine(folder, ".housing.new.xlsx");
         file.SaveAs(made);
@@ -143,10 +169,8 @@ public sealed class HousingWorkbook(CallInvoker housing, IHousingOwner owners, s
             return WorkbookAnswer.ChangedSince;
         }
 
-        // the workbook first: if the app stops between the two, the copy is the older one and no change of the owner looks undone
+        // the workbook before its copy: if the app stops between the two, the copy is the older one and no change of the owner looks undone
         File.Move(made, Workbook, overwrite: true);
-        File.Copy(Workbook, LastWritten, overwrite: true);
-        MakePrivate(LastWritten);
-        return WorkbookAnswer.Written;
+        return done;
     }
 }
