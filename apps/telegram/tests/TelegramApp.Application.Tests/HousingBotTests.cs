@@ -12,6 +12,7 @@ public class HousingBotTests
     private readonly FakeHandledUpdates _handled = new FakeHandledUpdates();
     private readonly FakeHousing _housing = new FakeHousing();
     private readonly FakeWorkbook _workbook = new FakeWorkbook();
+    private readonly FakeOwners _owners = new FakeOwners();
     private readonly FakeLlm _llm = new FakeLlm();
     private readonly FakeSpending _spending = new FakeSpending();
     private readonly FakeTranslations _translations = new FakeTranslations();
@@ -22,7 +23,7 @@ public class HousingBotTests
     {
         LimitedLlm llm = new LimitedLlm(_llm, _spending, 10m, _clock);
         Words words = new Words(_translations, llm, _clock, NullLogger<Words>.Instance);
-        return new HousingBot(_telegram, _handled, _housing, _workbook, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
+        return new HousingBot(_telegram, _handled, _housing, _workbook, _owners, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
     }
 
     private static IncomingMessage FromOwner(long updateId, string? text, string? language = null) =>
@@ -397,5 +398,71 @@ public class HousingBotTests
 
         Assert.Single(_telegram.Sent);
         Assert.Empty(_workbook.Saved);
+    }
+
+    [Theory]
+    [InlineData("turn_on_move_ins", false, FixedWords.MoveInsAskOn, "Turn on", FixedWords.MoveInsTurnedOn)]
+    [InlineData("turn_off_move_ins", true, FixedWords.MoveInsAskOff, "Turn off", FixedWords.MoveInsTurnedOff)]
+    public async Task RunOnce_TheOwnerTurnsTheMoveInRule_AskedOnceThenTurnedAtTheButton(string command, bool wasOn, string asked, string label, string done)
+    {
+        _owners.MoveInsOn = wasOn;
+        _llm.Answers("Done.", command);
+        HousingBot bot = Start();
+        _telegram.Deliver(FromOwner(1, "I have entered all my data"));
+        await bot.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(asked, Assert.Single(_telegram.Sent).Text);
+        Assert.Equal((label, "move-ins:1"), _telegram.Buttons[0]);
+        Assert.Empty(_owners.Turned);
+
+        _telegram.Deliver(Pressed(2, "move-ins:1"), Pressed(3, "move-ins:1"));
+        await bot.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal([!wasOn], _owners.Turned);
+        Assert.Equal([done, FixedWords.MoveInsOld], _telegram.Sent.Skip(1).Select(sent => sent.Text));
+        Assert.Contains(_llm.Asked[0].Commands, offered => offered.Name == command);
+    }
+
+    [Theory]
+    [InlineData("turn_on_move_ins", true, FixedWords.MoveInsAlreadyOn)]
+    [InlineData("turn_off_move_ins", false, FixedWords.MoveInsAlreadyOff)]
+    public async Task RunOnce_TheRuleIsAlreadySo_SaysItWithoutAButton(string command, bool on, string expected)
+    {
+        _owners.MoveInsOn = on;
+        _llm.Answers(null, command);
+        _telegram.Deliver(FromOwner(1, "turn it"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(expected, Assert.Single(_telegram.Sent).Text);
+        Assert.Empty(_telegram.Buttons);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheRuleBeforeTheOwnerIsSaved_SaveTheOwnerFirst()
+    {
+        _owners.Id = null;
+        _llm.Answers(null, "turn_on_move_ins");
+        _telegram.Deliver(FromOwner(1, "done entering"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(FixedWords.MoveInsNoOwner, Assert.Single(_telegram.Sent).Text);
+        Assert.Empty(_telegram.Buttons);
+    }
+
+    [Fact]
+    public async Task RunOnce_AListAndTheRuleOfferedInTurn_OnlyTheLastButtonWorks()
+    {
+        Offer(Change(FixedWords.RenameArea, false, [], "AT1", "R"));
+        _llm.Answers(null, "turn_on_move_ins");
+        _telegram.Deliver(FromOwner(1, "/workbook"), FromOwner(2, "done entering"), Pressed(3, "save:1"), FromOwner(4, "/workbook"), Pressed(5, "move-ins:2"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal([("Save", "save:1"), ("Turn on", "move-ins:2"), ("Save", "save:3")], _telegram.Buttons.Values);
+        Assert.Equal(FixedWords.ListOld, _telegram.Sent[2].Text); // the list was read under the rule as it was
+        Assert.Equal(FixedWords.MoveInsOld, _telegram.Sent[4].Text);
+        Assert.Empty(_workbook.Saved);
+        Assert.Empty(_owners.Turned);
     }
 }

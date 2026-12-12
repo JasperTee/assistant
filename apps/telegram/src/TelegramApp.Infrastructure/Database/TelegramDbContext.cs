@@ -13,7 +13,7 @@ public sealed class TelegramDbContext(DbContextOptions<TelegramDbContext> option
     /// <summary>The app's fixed words in other languages.</summary>
     public DbSet<Translation> Translations => Set<Translation>();
 
-    /// <summary>The owner's id in the housing service: one row, once the owner is added.</summary>
+    /// <summary>The owner's id in the housing service and their move-in rule: one row, once the owner is added.</summary>
     public DbSet<HousingOwner> HousingOwners => Set<HousingOwner>();
 
     /// <summary>Point the options at a PostgreSQL database with the naming rules of this repository.</summary>

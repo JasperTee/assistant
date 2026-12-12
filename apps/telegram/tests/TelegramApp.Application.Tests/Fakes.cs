@@ -74,6 +74,33 @@ internal sealed class FakeWorkbook : IWorkbook
     }
 }
 
+/// <summary>The owner kept in memory: saved, with the move-in rule off, until a test says otherwise.</summary>
+internal sealed class FakeOwners : IHousingOwner
+{
+    public Guid? Id { get; set; } = Guid.Parse("018f0000-0000-7000-8000-000000000001");
+
+    public bool MoveInsOn { get; set; }
+
+    public List<bool> Turned { get; } = [];
+
+    public Task<Guid?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Id);
+
+    public Task SaveAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Id = id;
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> MoveInsOnAsync(CancellationToken cancellationToken) => Task.FromResult(MoveInsOn);
+
+    public Task TurnMoveInsAsync(bool turnedOn, CancellationToken cancellationToken)
+    {
+        Turned.Add(turnedOn);
+        MoveInsOn = turnedOn;
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class FakeHandledUpdates : IHandledUpdates
 {
     private readonly HashSet<(string, long)> _taken = [];

@@ -343,7 +343,7 @@ public sealed class HousingWorkbookTests : IDisposable
     [Fact]
     public async Task Update_FilledInBeforeTheFirstTime_WritesNothing()
     {
-        _file.Edit(book => book.Worksheet("leases").Cell(FakeWorkbook.FirstRow, 1).Value = "L-009");
+        _file.TypeOwner(("other_contact", "at work"));
 
         Assert.Equal(WorkbookAnswer.OtherSheets, await UpdateAsync());
     }

@@ -29,8 +29,8 @@ internal static class SheetKeys
     public static IReadOnlyList<string> ReadBack { get; } =
         ["areas", "charge_types", "rooms", "prices", "meters", "readings", Tenants, "leases", "residents", "cards", "registrations"];
 
-    /// <summary>The owner's details the app reads back today; the others are on their leases.</summary>
-    public static IReadOnlyList<string> OwnerReadBack { get; } = ["last_name", "first_name", "phone", "zalo", "email"];
+    /// <summary>The owner's details the app reads back today; the ID details go on their new leases.</summary>
+    public static IReadOnlyList<string> OwnerReadBack { get; } = ["last_name", "first_name", "phone", "zalo", "email", "identity_number", "address", "birth_date"];
 
     /// <summary>The sheets only to look at: written again whole each time.</summary>
     public static IReadOnlyList<string> Shown { get; } = ["invoices", "charges", "payments", "files", "history"];

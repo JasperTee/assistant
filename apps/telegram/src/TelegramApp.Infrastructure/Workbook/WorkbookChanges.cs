@@ -20,7 +20,9 @@ internal sealed partial class WorkbookChanges
     private readonly Rooms.RoomsClient _rooms;
     private readonly Invoices.InvoicesClient _invoices;
     private readonly People.PeopleClient _people;
+    private readonly Tenancy.TenancyClient _tenancy;
     private readonly IHousingOwner _owners;
+    private readonly bool _moveIns;
     private readonly List<Phrase> _problems = [];
     private readonly List<WorkbookChange> _others = [];
     private readonly List<List<WorkbookChange>> _removals = [];
@@ -43,9 +45,10 @@ internal sealed partial class WorkbookChanges
     /// <param name="today">The day a row that is gone is removed on.</param>
     /// <param name="housing">The calls to the service.</param>
     /// <param name="owners">Where the app keeps the owner's id once the service gives it.</param>
+    /// <param name="moveIns">True once the owner turned the move-in rule on: a new lease moves its tenants in; until then it is only recorded.</param>
     /// <param name="zone">The owner's time zone.</param>
     public WorkbookChanges(
-        WorkbookFile file, WorkbookFile? last, Everything? all, Guid? ownerId, DateOnly today, CallInvoker housing, IHousingOwner owners, TimeZoneInfo zone)
+        WorkbookFile file, WorkbookFile? last, Everything? all, Guid? ownerId, DateOnly today, CallInvoker housing, IHousingOwner owners, bool moveIns, TimeZoneInfo zone)
     {
         _file = file;
         _last = last;
@@ -55,7 +58,9 @@ internal sealed partial class WorkbookChanges
         _rooms = new Rooms.RoomsClient(housing);
         _invoices = new Invoices.InvoicesClient(housing);
         _people = new People.PeopleClient(housing);
+        _tenancy = new Tenancy.TenancyClient(housing);
         _owners = owners;
+        _moveIns = moveIns;
         _rows = new WorkbookRows(_all, file.Word, file.TenantCodes(), zone);
         ReadOwner();
         ReadAreas();
@@ -69,6 +74,7 @@ internal sealed partial class WorkbookChanges
         ReadResidents();
         ReadCards();
         ReadRegistrations();
+        Waiting |= _ownerDetailsWait || _detailsWait.Count > 0;
     }
 
     /// <summary>The cells to fix before anything is saved.</summary>
@@ -144,6 +150,7 @@ internal sealed partial class WorkbookChanges
                 }
             }
 
+            _ownerDetailsWait = IdDetails.Any(column => typed[column].Length > 0);
             return;
         }
 
@@ -155,7 +162,7 @@ internal sealed partial class WorkbookChanges
         }
 
         Dictionary<string, object?> saved = _rows.Owner();
-        bool Changed(string column, string? value) => typed[column] != WorkbookFile.TextOf(value) && (before is null || typed[column] != before[column]);
+        bool Changed(string column, object? value) => typed[column] != WorkbookFile.TextOf(value) && (before is null || typed[column] != before[column]);
         if ((Changed("last_name", (string?)saved["last_name"]) || Changed("first_name", (string?)saved["first_name"])) && Filled(["last_name", "first_name"]))
         {
             Change(FixedWords.RenameOwner, [last, first], cancellationToken =>
@@ -186,6 +193,9 @@ internal sealed partial class WorkbookChanges
                     _people.ChangeContactAsync(new ChangeContactRequest { ContactId = document.Id, Value = value }, Owner, cancellationToken: cancellationToken).ResponseAsync);
             }
         }
+
+        // kept for the next new lease, which prints them
+        _ownerDetailsWait = IdDetails.Any(column => Changed(column, saved[column]));
 
         bool Filled(string[] columns)
         {
