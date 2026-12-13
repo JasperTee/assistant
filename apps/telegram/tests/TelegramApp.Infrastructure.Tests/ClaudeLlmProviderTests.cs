@@ -6,6 +6,9 @@ public class ClaudeLlmProviderTests
 {
     private static readonly LlmRequest Question = new LlmRequest("Be short.", "Are you up?", [new LlmCommand("show_status", "Show it.")]);
 
+    private static readonly LlmRequest WithInput = new LlmRequest("Be short.", "P1 1315", [new LlmCommand(
+        "record_readings", "Save them.", """{"properties":{"readings":{"type":"array","items":{"type":"string"}},"read_on":{"type":"string"}},"required":["readings"]}""")]);
+
     // an answer of Claude's API with this content
     private static string Answer(string content, string stopReason = "end_turn") => $$$"""
         {"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{{{content}}}],"stop_reason":"{{{stopReason}}}","stop_sequence":null,
@@ -15,12 +18,12 @@ public class ClaudeLlmProviderTests
     // the words come as an object, as text
     private const string Words = """{"type":"text","text":"{\"language\":\"fr\",\"text\":\"Oui.\\n\"}"}""";
 
-    private static async Task<(LlmReply Reply, JsonElement Asked)> AskAsync(string answer)
+    private static async Task<(LlmReply Reply, JsonElement Asked)> AskAsync(string answer, LlmRequest? request = null)
     {
         using FakeServer server = new FakeServer(answer);
         using HttpClient http = new HttpClient(server);
         using ClaudeLlmProvider claude = new ClaudeLlmProvider("made-up-key", http);
-        LlmReply reply = await claude.AskAsync(Question, CancellationToken.None);
+        LlmReply reply = await claude.AskAsync(request ?? Question, CancellationToken.None);
         return (reply, Assert.Single(server.Calls).Body);
     }
 
@@ -61,7 +64,21 @@ public class ClaudeLlmProviderTests
     {
         (LlmReply reply, _) = await AskAsync(Answer("""{"type":"tool_use","id":"t","name":"show_status","input":{"language":"fr"},"caller":{"type":"direct"}}""", "tool_use"));
 
-        Assert.Equal(new LlmReply(null, "show_status", "fr", 0.018m), reply);
+        Assert.Equal((null, "show_status", "fr", 0.018m), (reply.Text, reply.Command, reply.Language, reply.Cost));
+        Assert.Equal("""{"language":"fr"}""", reply.Input?.GetRawText());
+    }
+
+    [Fact]
+    public async Task Ask_ACommandWithAnInput_ItsSchemaSentWithTheLanguageAndWhatWasFilledInReturned()
+    {
+        (LlmReply reply, JsonElement asked) = await AskAsync(
+            Answer("""{"type":"tool_use","id":"t","name":"record_readings","input":{"language":"en","readings":["P1 1315"]},"caller":{"type":"direct"}}""", "tool_use"), WithInput);
+
+        JsonElement schema = Assert.Single(asked.GetProperty("tools").EnumerateArray()).GetProperty("input_schema");
+        Assert.Equal(["language", "readings", "read_on"], schema.GetProperty("properties").EnumerateObject().Select(property => property.Name));
+        Assert.Equal(["language", "readings"], schema.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal("array", schema.GetProperty("properties").GetProperty("readings").GetProperty("type").GetString());
+        Assert.Equal("P1 1315", reply.Input?.GetProperty("readings")[0].GetString());
     }
 
     [Theory]

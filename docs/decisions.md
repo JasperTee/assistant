@@ -66,6 +66,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [60](#adr-60--charges-by-kind-of-room) | Charges by kind of room | 2026-12-11 |
 | [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
 | [62](#adr-62--the-workbook-stays-in-a-folder) | The workbook stays in a folder | 2026-12-11 |
+| [63](#adr-63--bills-in-chat) | Bills in chat | 2026-12-13 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -887,3 +888,16 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **A tenant's code** ("K1") exists only in the workbook, beside the tenant's hidden id.
 - **Cost:** the file and its copy hold personal data outside the encrypted fields, with ID numbers masked; only the user of the machine can read them. A folder that is synchronised to a cloud takes them there.
 - **Not yet:** the service's reasons are in English.
+
+## ADR-63 — Bills in chat
+
+- **Context:** the owner reads the meters on or around each area's collection day, early or late, and wants to send the numbers in chat and see the invoices before they go out. Every change waited for a button (APP-001); for readings that is one button too many, and the periods of ADR-26 are a detail the owner does not want to think about.
+- **Options:** (a) the readings saved at once and the drafts shown, one button to issue; (b) the readings read back under a Save button, the drafts shown, then a second button to issue; (c) one button once every room is read.
+- **Chosen:** (a).
+  - **Saved at once:** readings sent in chat, such as "P1 1315, P2 1042", are checked by code (the room, a meter in use, a whole number) and saved with the drafts they make (`BillArea`, one call per area and month). The bot shows each draft line by line and the rooms still waiting. A charge put on a room's tab, such as a penalty, is saved at once too.
+  - **The month:** a room is billed for the month after its last issued invoice, whatever the day it is read; with none issued yet, for the period starting on the collection day nearest the day read. Each month is issued once; the invoice carries the day it is issued.
+  - **Corrections:** a reading sent again for a room that has a draft corrects it: the draft is removed, the meter's last reading is removed if the draft used it, the new one is recorded and the draft is made again; a move-in draft stays one. A charge added to a room with a draft makes the draft again with it.
+  - **Issue:** one button under the drafts shown issues exactly those, each with `IssueInvoice`; if one changed or is gone since, nothing is issued and the drafts are shown again. Only the latest button works.
+  - **The bot writes first** on an area's collection day, from 8 o'clock: the rooms lived in to read. Once a day; a restart that day may send it again.
+- **Cost:** a misread number is saved before the owner sees it; the draft shows it, and the right number sent again corrects it before anything is issued. A correction is several calls: if one is refused, what came before it stays done, and the bot says so.
+- **Not yet:** readings from a photo; the service's reasons are in English.

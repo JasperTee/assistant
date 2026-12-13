@@ -101,6 +101,54 @@ internal sealed class FakeOwners : IHousingOwner
     }
 }
 
+/// <summary>Bills that answer what they are told to, and remember what they were given.</summary>
+internal sealed class FakeBilling : IBilling
+{
+    public string Rooms { get; set; } = string.Empty;
+
+    public DraftList Answer { get; set; } = new DraftList([], [], [], []);
+
+    public IssuedList Issuing { get; set; } = new IssuedList([], null);
+
+    public List<(IReadOnlyList<GivenReading> Readings, DateOnly ReadOn)> Recorded { get; } = [];
+
+    public List<(GivenCharge Charge, DateOnly AddedOn)> Added { get; } = [];
+
+    public List<(IReadOnlyList<ShownDraft> Drafts, DateOnly IssuedOn)> Issued { get; } = [];
+
+    public Task<string> RoomsAsync(CancellationToken cancellationToken) => Task.FromResult(Rooms);
+
+    public Task<DraftList> RecordAsync(IReadOnlyList<GivenReading> readings, DateOnly readOn, CancellationToken cancellationToken)
+    {
+        Recorded.Add((readings, readOn));
+        return Task.FromResult(Answer);
+    }
+
+    public Task<DraftList> AddChargeAsync(GivenCharge charge, DateOnly addedOn, CancellationToken cancellationToken)
+    {
+        Added.Add((charge, addedOn));
+        return Task.FromResult(Answer);
+    }
+
+    public Task<DraftList> DraftsAsync(CancellationToken cancellationToken) => Task.FromResult(Answer);
+
+    public List<Phrase> Reminders { get; } = [];
+
+    public List<DateOnly> AskedOn { get; } = [];
+
+    public Task<IReadOnlyList<Phrase>> CollectionDayAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        AskedOn.Add(today);
+        return Task.FromResult<IReadOnlyList<Phrase>>(Reminders);
+    }
+
+    public Task<IssuedList> IssueAsync(IReadOnlyList<ShownDraft> drafts, DateOnly issuedOn, CancellationToken cancellationToken)
+    {
+        Issued.Add((drafts, issuedOn));
+        return Task.FromResult(Issuing);
+    }
+}
+
 internal sealed class FakeHandledUpdates : IHandledUpdates
 {
     private readonly HashSet<(string, long)> _taken = [];
@@ -123,8 +171,8 @@ internal sealed class FakeLlm : ILlmProvider
 
     public List<LlmRequest> Asked { get; } = [];
 
-    public void Answers(string? text = null, string? command = null, decimal cost = 0.01m, string? language = null) =>
-        _replies.Enqueue(new LlmReply(text, command, language, cost));
+    public void Answers(string? text = null, string? command = null, decimal cost = 0.01m, string? language = null, string? input = null) =>
+        _replies.Enqueue(new LlmReply(text, command, language, cost, input is null ? null : System.Text.Json.JsonDocument.Parse(input).RootElement.Clone()));
 
     public Task<LlmReply> AskAsync(LlmRequest request, CancellationToken cancellationToken)
     {
