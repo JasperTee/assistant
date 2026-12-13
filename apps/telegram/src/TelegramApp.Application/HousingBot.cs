@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace TelegramApp.Application;
@@ -9,15 +11,17 @@ namespace TelegramApp.Application;
 /// <param name="handled">The updates already taken.</param>
 /// <param name="housing">The housing service.</param>
 /// <param name="workbook">The owner's Excel workbook.</param>
+/// <param name="billing">The month's bills.</param>
 /// <param name="owners">The owner in the housing service, and their move-in rule.</param>
 /// <param name="llm">The LLM, which turns a message into a command or answers it (ADR-58).</param>
 /// <param name="words">What the app says itself.</param>
 /// <param name="memory">The last messages.</param>
 /// <param name="ownerId">The owner's Telegram user id.</param>
+/// <param name="time">The clock; days are those of the server's time zone, the owner's.</param>
 /// <param name="logger">The log; it never gets what a message says or who sent it.</param>
 public sealed partial class HousingBot(
-    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, IHousingOwner owners, LimitedLlm llm, Words words, ShortMemory memory, long ownerId,
-    ILogger<HousingBot> logger)
+    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, IBilling billing, IHousingOwner owners, LimitedLlm llm, Words words,
+    ShortMemory memory, long ownerId, TimeProvider time, ILogger<HousingBot> logger)
 {
     /// <summary>This bot's name in the app's database.</summary>
     public const string Name = "housing";
@@ -30,10 +34,13 @@ public sealed partial class HousingBot(
         - Say whether everything is running and how much of this month's LLM limit is used: call show_status; the app then writes the answer itself.
         - Read the owner's Excel workbook, where they type their areas, charge types, rooms, own prices and meters: call read_workbook when they ask to read it, save it or bring it up to date. The app lists what changed and the owner saves it with a button.
         - Turn the move-in rule on or off: call turn_on_move_ins or turn_off_move_ins. The app says what it does and the owner confirms with a button.
-        Anything else about rooms, meter readings, invoices, payments, tenants and papers is still being built. When the owner asks for it, say that you cannot do it yet.
+        - Take the meter readings the owner sends, such as "P1 1315, P2 1042": call record_readings with every reading. Name each room by its full code and each meter by its charge type code from the <rooms> list; when a room reads one meter only, that is the one. Copy each reading exactly as written. The app saves them and shows the invoices they make; a reading sent again for a room corrects it.
+        - Put a charge on a room's tab, such as a penalty, a repair or a credit: call add_charge. Copy the amount as written, in digits.
+        - Show the invoices not issued yet: call show_drafts. Only the owner's button issues them.
+        Anything else about rooms, invoices, payments, tenants and papers is still being built. When the owner asks for it, say that you cannot do it yet.
         Never say that you did, saved or sent something. Never make up a figure, a date, a code or a name.
 
-        Between the <earlier> tags is the conversation so far, only to understand what the owner means; "App" lines name a command the app ran. Answer what is between the <message> tags.
+        Between the <rooms> tags are the owner's charge types by area and their rooms in use with the meters each reads. Between the <earlier> tags is the conversation so far, only to understand what the owner means; "App" lines name a command the app ran. Answer what is between the <message> tags.
         """;
 
     private static readonly LlmCommand ShowStatus = new LlmCommand(
@@ -50,16 +57,50 @@ public sealed partial class HousingBot(
         "turn_off_move_ins",
         "Turn the move-in rule off for now, when the owner wants to enter an old lease from the workbook as it is, without a deposit or a move-in invoice.");
 
+    private static readonly LlmCommand RecordReadings = new LlmCommand(
+        "record_readings",
+        "Save the meter readings the owner sends and show the invoices they make.",
+        """
+        {"properties":{
+          "readings":{"type":"array","items":{"type":"object","properties":{
+            "room":{"type":"string","description":"The room's full code from the rooms list, such as AT1_P1."},
+            "charge_type":{"type":"string","description":"The meter's charge type code from the rooms list, such as ELEC."},
+            "value":{"type":"string","description":"The reading exactly as the owner wrote it."}},
+            "required":["room","charge_type","value"]}},
+          "read_on":{"type":"string","description":"The day the meters were read as yyyy-mm-dd, only when the owner names one."}},
+         "required":["readings"]}
+        """);
+
+    private static readonly LlmCommand AddCharge = new LlmCommand(
+        "add_charge",
+        "Put a charge on a room's tab, such as a penalty, a repair or a credit; it goes on the room's next invoice.",
+        """
+        {"properties":{
+          "room":{"type":"string","description":"The room's full code from the rooms list."},
+          "charge_type":{"type":"string","description":"The charge type code from the rooms list, such as PENALTY."},
+          "amount":{"type":"string","description":"The amount as the owner wrote it, in digits, negative for a credit; leave it out when the owner gives none."},
+          "note":{"type":"string","description":"What it is for, in the owner's words."}},
+         "required":["room","charge_type"]}
+        """);
+
+    private static readonly LlmCommand ShowDrafts = new LlmCommand("show_drafts", "Show the invoices not issued yet, with a button to issue them.");
+
     private const string SavePrefix = "save:";
+    private const string IssuePrefix = "issue:";
     private const string MoveInsPrefix = "move-ins:";
 
+    // the bot writes first on a collection day from this hour of the owner's day, once
+    private const int RemindFrom = 8;
+
     private long? _lastReceived;
+    private DateOnly? _remindedOn;
     private string? _language;
 
     // the last button offered and its number, which it brings back: an older button does nothing. A list of changes, or the move-in rule
     // turned on (true) or off (false); a list is read under the rule as it is, so turning the rule makes it old
     private WorkbookCheck? _offered;
     private bool? _offeredMoveIns;
+    private IReadOnlyList<ShownDraft>? _offeredDrafts;
     private int _offerNumber;
 
     /// <summary>Wait for messages once and answer them.</summary>
@@ -67,6 +108,7 @@ public sealed partial class HousingBot(
     /// <returns>A task that completes when every message received has its answer.</returns>
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {
+        await RemindAsync(cancellationToken);
         IReadOnlyList<IncomingMessage> messages = await telegram.ReceiveAsync(_lastReceived, cancellationToken);
         // after an empty answer Telegram keeps nothing older, so ask for everything: the next number may be lower than the last one
         _lastReceived = null;
@@ -85,6 +127,24 @@ public sealed partial class HousingBot(
         }
     }
 
+    // on an area's collection day, which rooms to read; once a day, sent again only after a restart
+    private async Task RemindAsync(CancellationToken cancellationToken)
+    {
+        DateOnly today = Today();
+        if (_remindedOn == today || time.GetLocalNow().Hour < RemindFrom)
+        {
+            return;
+        }
+
+        words.Speak(_language);
+        foreach (Phrase reminder in await billing.CollectionDayAsync(today, cancellationToken))
+        {
+            await telegram.SendAsync(ownerId, await words.SayAsync(reminder, cancellationToken), cancellationToken);
+        }
+
+        _remindedOn = today;
+    }
+
     // an update is taken before it is answered: if the app stops halfway the owner gets no answer and asks again, and nothing is done twice
     private async Task AnswerAsync(IncomingMessage message, CancellationToken cancellationToken)
     {
@@ -93,7 +153,7 @@ public sealed partial class HousingBot(
         (string Text, (string Label, string Data)? Button) reply;
         try
         {
-            reply = message.Pressed is { } pressed ? (await PressedAsync(pressed, cancellationToken), null) : await ReplyToAsync(message.Text?.Trim(), cancellationToken);
+            reply = message.Pressed is { } pressed ? await PressedAsync(pressed, cancellationToken) : await ReplyToAsync(message.Text?.Trim(), cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -127,7 +187,10 @@ public sealed partial class HousingBot(
 
     private async Task<(string Text, (string Label, string Data)? Button)> UnderstandAsync(string text, CancellationToken cancellationToken)
     {
-        LlmReply? answer = await llm.AskAsync(new LlmRequest(Instructions, memory.Recall(text), [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns]), cancellationToken);
+        string rooms = await billing.RoomsAsync(cancellationToken);
+        string asked = rooms.Length > 0 ? $"<rooms>\n{rooms}\n</rooms>\n{memory.Recall(text)}" : memory.Recall(text);
+        LlmReply? answer = await llm.AskAsync(
+            new LlmRequest(Instructions, asked, [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns, RecordReadings, AddCharge, ShowDrafts]), cancellationToken);
         if (answer is null)
         {
             return (await words.SayAsync(FixedWords.LimitReached, cancellationToken), null);
@@ -156,6 +219,26 @@ public sealed partial class HousingBot(
         {
             memory.Remember("App", answer.Command);
             return await OfferMoveInsAsync(answer.Command == TurnOnMoveIns.Name, cancellationToken);
+        }
+
+        // a day the code cannot read is no answer
+        if (answer.Command == RecordReadings.Name && Readings(answer.Input) is { } readings && ReadOn(Field(answer.Input, "read_on")) is { } readOn)
+        {
+            memory.Remember("App", RecordReadings.Name);
+            return await ShowAsync(await billing.RecordAsync(readings, readOn, cancellationToken), cancellationToken);
+        }
+
+        if (answer.Command == AddCharge.Name && Field(answer.Input, "room") is { } room && Field(answer.Input, "charge_type") is { } type)
+        {
+            memory.Remember("App", AddCharge.Name);
+            GivenCharge charge = new GivenCharge(room, type, Field(answer.Input, "amount"), Field(answer.Input, "note"));
+            return await ShowAsync(await billing.AddChargeAsync(charge, Today(), cancellationToken), cancellationToken);
+        }
+
+        if (answer.Command == ShowDrafts.Name)
+        {
+            memory.Remember("App", ShowDrafts.Name);
+            return await ShowAsync(await billing.DraftsAsync(cancellationToken), cancellationToken);
         }
 
         string reply = answer is { Command: null, Text: { } said } ? said : await words.SayAsync(FixedWords.NotUnderstood, cancellationToken);
@@ -223,7 +306,128 @@ public sealed partial class HousingBot(
             (on ? FixedWords.TurnOn : FixedWords.TurnOff, $"{MoveInsPrefix}{++_offerNumber}"));
     }
 
-    private async Task<string> PressedAsync(string pressed, CancellationToken cancellationToken)
+    // the problems, what was done, each draft, the rooms still waiting; the drafts under one Issue button
+    private async Task<(string Text, (string Label, string Data)? Button)> ShowAsync(DraftList list, CancellationToken cancellationToken)
+    {
+        List<string> lines = [.. await ListAsync(list.Problems, cancellationToken)];
+        foreach (Phrase done in list.Done)
+        {
+            lines.Add(await words.SayAsync(done, cancellationToken));
+        }
+
+        foreach (ShownDraft draft in list.Drafts)
+        {
+            if (lines.Count > 0)
+            {
+                lines.Add(string.Empty);
+            }
+
+            lines.Add(await words.SayAsync(draft.Lines[0], cancellationToken));
+            lines.AddRange(await ListAsync(draft.Lines.Skip(1).SkipLast(1), cancellationToken));
+            lines.Add(await words.SayAsync(draft.Lines[^1], cancellationToken));
+        }
+
+        if (list.Waiting.Count > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(await words.SayAsync(new Phrase(FixedWords.StillWaiting, string.Join(", ", list.Waiting)), cancellationToken));
+        }
+
+        if (list.Drafts.Count == 0)
+        {
+            if (lines.Count == 0)
+            {
+                lines.Add(await words.SayAsync(FixedWords.NoDrafts, cancellationToken));
+            }
+
+            return (string.Join('\n', lines), null);
+        }
+
+        lines.Add(string.Empty);
+        lines.Add(await words.SayAsync(new Phrase(FixedWords.DraftsAsk, list.Drafts.Count), cancellationToken));
+        _offeredDrafts = list.Drafts;
+        return (string.Join('\n', lines), (FixedWords.Issue, $"{IssuePrefix}{++_offerNumber}"));
+    }
+
+    private async Task<(string Text, (string Label, string Data)? Button)> IssueAsync(string pressed, CancellationToken cancellationToken)
+    {
+        if (_offeredDrafts is not { } drafts || pressed != $"{IssuePrefix}{_offerNumber}")
+        {
+            return (await words.SayAsync(FixedWords.DraftsOld, cancellationToken), null);
+        }
+
+        _offeredDrafts = null;
+        IssuedList issued = await billing.IssueAsync(drafts, Today(), cancellationToken);
+        List<string> lines = [];
+        if (issued.Issued.Count > 0)
+        {
+            lines.Add(await words.SayAsync(new Phrase(FixedWords.IssuedHeader, issued.Issued.Count), cancellationToken));
+            lines.AddRange(await ListAsync(issued.Issued, cancellationToken));
+        }
+
+        if (issued.Again is not { } again)
+        {
+            return (string.Join('\n', lines), null);
+        }
+
+        if (again.Problems.Count == 0)
+        {
+            lines.Add(await words.SayAsync(FixedWords.DraftsChanged, cancellationToken));
+        }
+
+        (string text, (string Label, string Data)? button) = await ShowAsync(again, cancellationToken);
+        lines.Add(text);
+        return (string.Join('\n', lines), button);
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    private static string? Field(JsonElement? input, string name) =>
+        input is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out JsonElement field)
+            ? field.ValueKind switch
+            {
+                JsonValueKind.String => field.GetString()?.Trim() is { Length: > 0 } text ? text : null,
+                JsonValueKind.Number => field.GetRawText(),
+                _ => null,
+            }
+            : null;
+
+    private DateOnly? ReadOn(string? named) => named is null
+        ? Today()
+        : DateOnly.TryParseExact(named, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) ? day : null;
+
+    private static List<GivenReading>? Readings(JsonElement? input)
+    {
+        if (input is not { ValueKind: JsonValueKind.Object } value || !value.TryGetProperty("readings", out JsonElement list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        List<GivenReading> readings = [];
+        foreach (JsonElement item in list.EnumerateArray())
+        {
+            if (Field(item, "room") is not { } room || Field(item, "charge_type") is not { } type || Field(item, "value") is not { } reading)
+            {
+                return null;
+            }
+
+            readings.Add(new GivenReading(room, type, reading));
+        }
+
+        return readings.Count > 0 ? readings : null;
+    }
+
+    private async Task<(string Text, (string Label, string Data)? Button)> PressedAsync(string pressed, CancellationToken cancellationToken)
+    {
+        if (pressed.StartsWith(IssuePrefix, StringComparison.Ordinal))
+        {
+            return await IssueAsync(pressed, cancellationToken);
+        }
+
+        return (await MoveInsOrSaveAsync(pressed, cancellationToken), null);
+    }
+
+    private async Task<string> MoveInsOrSaveAsync(string pressed, CancellationToken cancellationToken)
     {
         if (!pressed.StartsWith(MoveInsPrefix, StringComparison.Ordinal))
         {

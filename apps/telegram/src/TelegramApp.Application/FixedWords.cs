@@ -285,6 +285,78 @@ public static class FixedWords
     /// <summary>A move-in rule button that is not the last one offered.</summary>
     public const string MoveInsOld = "That question is no longer current. Ask me again to turn the move-in rule on or off.";
 
+    /// <summary>The first line of a draft shown in chat.</summary>
+    public const string DraftHeader = "{0}, invoice for {1}/{2}, not issued yet:";
+
+    /// <summary>The first line of a move-in draft.</summary>
+    public const string DraftMoveInHeader = "{0}, move-in invoice from {1}, not issued yet:";
+
+    /// <summary>A metered line: the charge, the readings, usage, unit, unit price, amount.</summary>
+    public const string ItemMetered = "{0} ({1}): {2} {3} x {4} = {5}";
+
+    /// <summary>A line for some days: the charge, from, to, quantity, unit, unit price, amount.</summary>
+    public const string ItemDays = "{0}, {1} to {2}: {3} {4} x {5} = {6}";
+
+    /// <summary>A line with a note: the charge, the note, the amount.</summary>
+    public const string ItemNoted = "{0} ({1}): {2}";
+
+    /// <summary>A line with only an amount.</summary>
+    public const string ItemPlain = "{0}: {1}";
+
+    /// <summary>The last line of a draft.</summary>
+    public const string DraftTotal = "Total: {0}";
+
+    /// <summary>Under the drafts, before the Issue button.</summary>
+    public const string DraftsAsk = "Press Issue to issue the {0} invoice(s) above as they are. To change one, send the right reading or the charge, and I show it again.";
+
+    /// <summary>Asked for the drafts, there are none.</summary>
+    public const string NoDrafts = "There is no invoice waiting to be issued.";
+
+    /// <summary>Let rooms still without their readings.</summary>
+    public const string StillWaiting = "Still waiting for readings: {0}.";
+
+    /// <summary>A room code that names no room in use.</summary>
+    public const string ProblemNoRoom = "There is no room {0} in use.";
+
+    /// <summary>A charge type the room's area does not have, or a meter the room does not read.</summary>
+    public const string ProblemNoMeter = "{0} has no {1} meter in use.";
+
+    /// <summary>A charge type the area does not have.</summary>
+    public const string ProblemNoChargeType = "The area of {0} has no charge type {1}.";
+
+    /// <summary>A reading that is not a whole number.</summary>
+    public const string ProblemReading = "{0} {1}: \"{2}\" is not a whole number.";
+
+    /// <summary>An amount that is not a number.</summary>
+    public const string ProblemAmount = "{0} {1}: \"{2}\" is not an amount.";
+
+    /// <summary>The housing service refused; nothing more was saved.</summary>
+    public const string BillRefused = "The housing service refused, so nothing more was saved. Its reason, in English: {0}";
+
+    /// <summary>A charge put on a room's tab.</summary>
+    public const string ChargeAdded = "Put on the tab of {0}: {1}, {2}; it goes on the room's next invoice.";
+
+    /// <summary>The Issue button.</summary>
+    public const string Issue = "Issue";
+
+    /// <summary>An invoice issued: room, number, total, due day.</summary>
+    public const string IssuedLine = "{0}: invoice {1}, {2}, due on {3}";
+
+    /// <summary>Before the invoices issued.</summary>
+    public const string IssuedHeader = "Issued {0} invoice(s):";
+
+    /// <summary>A draft changed since it was shown.</summary>
+    public const string DraftsChanged = "An invoice changed since I showed it, so nothing was issued. Here they are as they are now:";
+
+    /// <summary>An Issue button that is not the last one offered.</summary>
+    public const string DraftsOld = "That list is no longer current. Ask me for the invoices waiting to be issued.";
+
+    /// <summary>Before anything about bills, while the owner is not saved.</summary>
+    public const string BillNoOwner = "Save your own details from the owner's sheet first, then send the readings again.";
+
+    /// <summary>What the bot says first on an area's collection day.</summary>
+    public const string CollectionDay = "Today is collection day in {0}. Send me the meter readings of {1}.";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -301,5 +373,8 @@ public static class FixedWords
         MoveIn, MoveOut, MoveTo, AddCard, RemoveCard, AddRegistration, RemoveRegistration, ProblemNotLast, ProblemLeaseGone, ProblemNoTenant,
         SignLease, TakeIn, ProblemNewLeaseEnded, ProblemReadAfter, ProblemParty, ProblemDetail,
         MoveInsAskOn, MoveInsAskOff, TurnOn, TurnOff, MoveInsTurnedOn, MoveInsTurnedOff, MoveInsAlreadyOn, MoveInsAlreadyOff, MoveInsNoOwner, MoveInsOld,
+        DraftHeader, DraftMoveInHeader, ItemMetered, ItemDays, ItemNoted, ItemPlain, DraftTotal, DraftsAsk, NoDrafts, StillWaiting,
+        ProblemNoRoom, ProblemNoMeter, ProblemNoChargeType, ProblemReading, ProblemAmount, BillRefused, ChargeAdded, Issue, IssuedLine,
+        IssuedHeader, DraftsChanged, DraftsOld, BillNoOwner, CollectionDay,
     ];
 }

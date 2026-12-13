@@ -76,6 +76,13 @@ Take a backup now with fresh dumps (before an update, say); it stops at once if 
 docker compose exec backup backup.sh now
 ```
 
+## The month's bills
+
+On an area's collection day the bot asks for the readings. Send them in chat, such as "P1 1315, P2 1042": the bot saves them at once
+and shows each room's invoice, not issued yet, and the rooms still waiting. A wrong number is fixed by sending the right one; a penalty
+or a repair is added in words, such as "P2 fine 300000, paid late". Press Issue under the latest list to issue exactly what it shows.
+Ask "what is waiting to be issued?" to see the list again (move-in invoices included).
+
 ## The workbook
 
 The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets you

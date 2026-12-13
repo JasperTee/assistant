@@ -23,6 +23,9 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
     /// <summary>The id <c>AddOwner</c> gives.</summary>
     public Guid NewOwnerId { get; } = Guid.CreateVersion7();
 
+    /// <summary>What a call answers, made from its request, for the calls a test sets; the others answer an empty message.</summary>
+    public Dictionary<string, Func<object, object>> Answers { get; } = [];
+
     /// <summary>The ids given by the calls that add a person or a paper, in order.</summary>
     public List<string> Given { get; } = [];
 
@@ -48,7 +51,11 @@ internal sealed class FakeHousingService(Everything all) : CallInvoker
         }
 
         object answer = Activator.CreateInstance<TResponse>()!;
-        if (method.Name == "AddOwner")
+        if (Answers.TryGetValue(method.Name, out Func<object, object>? make))
+        {
+            answer = make(request!);
+        }
+        else if (method.Name == "AddOwner")
         {
             answer = new Person { Id = NewOwnerId.ToString() };
         }

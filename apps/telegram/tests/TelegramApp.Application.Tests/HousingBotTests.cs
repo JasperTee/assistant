@@ -13,6 +13,7 @@ public class HousingBotTests
     private readonly FakeHousing _housing = new FakeHousing();
     private readonly FakeWorkbook _workbook = new FakeWorkbook();
     private readonly FakeOwners _owners = new FakeOwners();
+    private readonly FakeBilling _billing = new FakeBilling();
     private readonly FakeLlm _llm = new FakeLlm();
     private readonly FakeSpending _spending = new FakeSpending();
     private readonly FakeTranslations _translations = new FakeTranslations();
@@ -23,7 +24,7 @@ public class HousingBotTests
     {
         LimitedLlm llm = new LimitedLlm(_llm, _spending, 10m, _clock);
         Words words = new Words(_translations, llm, _clock, NullLogger<Words>.Instance);
-        return new HousingBot(_telegram, _handled, _housing, _workbook, _owners, llm, words, new ShortMemory(_clock), OwnerId, NullLogger<HousingBot>.Instance);
+        return new HousingBot(_telegram, _handled, _housing, _workbook, _billing, _owners, llm, words, new ShortMemory(_clock), OwnerId, _clock, NullLogger<HousingBot>.Instance);
     }
 
     private static IncomingMessage FromOwner(long updateId, string? text, string? language = null) =>
@@ -464,5 +465,145 @@ public class HousingBotTests
         Assert.Equal(FixedWords.MoveInsOld, _telegram.Sent[4].Text);
         Assert.Empty(_workbook.Saved);
         Assert.Empty(_owners.Turned);
+    }
+
+    private static readonly DateOnly Today = new DateOnly(2026, 12, 10);
+
+    private static ShownDraft Draft(string room, string fingerprint = "a") => new ShownDraft(
+        room, 2026, 12,
+        [new Phrase(FixedWords.DraftHeader, room, 12, 2026), new Phrase(FixedWords.ItemPlain, "Rent", 2800000m), new Phrase(FixedWords.DraftTotal, 2800000m)],
+        fingerprint);
+
+    private const string Readings = """{"language":"en","readings":[{"room":"AT1_P1","charge_type":"ELEC","value":"1315"},{"room":"AT1_P2","charge_type":"ELEC","value":1042}]}""";
+
+    [Fact]
+    public async Task RunOnce_TheOwnerSendsReadings_SavedAtOnceAndTheDraftsShownUnderAnIssueButton()
+    {
+        _billing.Rooms = "AT1_P1: ELEC\nAT1_P2: ELEC";
+        _billing.Answer = new DraftList([], [], [Draft("AT1_P1"), Draft("AT1_P2")], ["AT1_P3"]);
+        _llm.Answers(null, "record_readings", input: Readings);
+        _telegram.Deliver(FromOwner(1, "P1 1315, P2 1042"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        (IReadOnlyList<GivenReading> readings, DateOnly readOn) = Assert.Single(_billing.Recorded);
+        Assert.Equal([new GivenReading("AT1_P1", "ELEC", "1315"), new GivenReading("AT1_P2", "ELEC", "1042")], readings);
+        Assert.Equal(Today, readOn);
+        Assert.StartsWith("<rooms>\nAT1_P1: ELEC\nAT1_P2: ELEC\n</rooms>\n<message>", _llm.Asked[0].Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "AT1_P1, invoice for 12/2026, not issued yet:\n- Rent: 2,800,000\nTotal: 2,800,000\n\n"
+            + "AT1_P2, invoice for 12/2026, not issued yet:\n- Rent: 2,800,000\nTotal: 2,800,000\n\n"
+            + "Still waiting for readings: AT1_P3.\n\n"
+            + "Press Issue to issue the 2 invoice(s) above as they are. To change one, send the right reading or the charge, and I show it again.",
+            Assert.Single(_telegram.Sent).Text);
+        Assert.Equal(("Issue", "issue:1"), _telegram.Buttons[0]);
+    }
+
+    [Theory]
+    [InlineData("2026-12-08", true)]
+    [InlineData("8 December", false)]
+    public async Task RunOnce_TheOwnerNamesTheDayRead_ThatDayOrNotUnderstood(string day, bool understood)
+    {
+        _llm.Answers(null, "record_readings", input: $$"""{"readings":[{"room":"AT1_P1","charge_type":"ELEC","value":"1315"}],"read_on":"{{day}}"}""");
+        _telegram.Deliver(FromOwner(1, "P1 1315, read on the 8th"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(understood ? [new DateOnly(2026, 12, 8)] : [], _billing.Recorded.Select(recorded => recorded.ReadOn));
+        Assert.Equal(understood ? FixedWords.NoDrafts : FixedWords.NotUnderstood, Assert.Single(_telegram.Sent).Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_ReadingsWithAProblem_ShownWithoutAButton()
+    {
+        _billing.Answer = new DraftList([new Phrase(FixedWords.ProblemNoMeter, "AT1_P1", "GAS")], [], [], []);
+        _llm.Answers(null, "record_readings", input: Readings);
+        _telegram.Deliver(FromOwner(1, "P1 gas 15"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("- AT1_P1 has no GAS meter in use.", Assert.Single(_telegram.Sent).Text);
+        Assert.Empty(_telegram.Buttons);
+    }
+
+    [Fact]
+    public async Task RunOnce_TheOwnerAddsAPenalty_PutOnTheTabAndSaid()
+    {
+        _billing.Answer = new DraftList([], [new Phrase(FixedWords.ChargeAdded, "AT1_P2", "Penalty", 300000m)], [], []);
+        _llm.Answers(null, "add_charge", input: """{"room":"AT1_P2","charge_type":"PENALTY","amount":"300000","note":"late"}""");
+        _telegram.Deliver(FromOwner(1, "P2 paid late, fine 300k"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal((new GivenCharge("AT1_P2", "PENALTY", "300000", "late"), Today), Assert.Single(_billing.Added));
+        Assert.Equal("Put on the tab of AT1_P2: Penalty, 300,000; it goes on the room's next invoice.", Assert.Single(_telegram.Sent).Text);
+        Assert.Empty(_telegram.Buttons);
+    }
+
+    [Fact]
+    public async Task RunOnce_IssuePressed_IssuesWhatWasShownOnce()
+    {
+        ShownDraft shown = Draft("AT1_P1");
+        _billing.Answer = new DraftList([], [], [shown], []);
+        _billing.Issuing = new IssuedList([new Phrase(FixedWords.IssuedLine, "AT1_P1", "2026-12-001", 2800000m, new DateOnly(2026, 12, 15))], null);
+        _llm.Answers(null, "show_drafts");
+        _telegram.Deliver(FromOwner(1, "what is waiting?"), Pressed(2, "issue:1"), Pressed(3, "issue:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        (IReadOnlyList<ShownDraft> drafts, DateOnly issuedOn) = Assert.Single(_billing.Issued);
+        Assert.Same(shown, Assert.Single(drafts));
+        Assert.Equal(Today, issuedOn);
+        Assert.Equal("Issued 1 invoice(s):\n- AT1_P1: invoice 2026-12-001, 2,800,000, due on 12/15/2026", _telegram.Sent[1].Text);
+        Assert.Equal(FixedWords.DraftsOld, _telegram.Sent[2].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_ADraftChangedSinceItWasShown_ShownAgainUnderANewButton()
+    {
+        _billing.Answer = new DraftList([], [], [Draft("AT1_P1")], []);
+        _billing.Issuing = new IssuedList([], new DraftList([], [], [Draft("AT1_P1", "b")], []));
+        _llm.Answers(null, "show_drafts");
+        _telegram.Deliver(FromOwner(1, "show the invoices"), Pressed(2, "issue:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.StartsWith(FixedWords.DraftsChanged + "\nAT1_P1, invoice for 12/2026", _telegram.Sent[1].Text, StringComparison.Ordinal);
+        Assert.Equal(("Issue", "issue:2"), _telegram.Buttons[1]);
+    }
+
+    [Fact]
+    public async Task RunOnce_AnIssueButtonAfterANewerOne_IssuesNothing()
+    {
+        _billing.Answer = new DraftList([], [], [Draft("AT1_P1")], []);
+        _llm.Answers(null, "show_drafts");
+        _llm.Answers(null, "show_drafts");
+        _telegram.Deliver(FromOwner(1, "show"), FromOwner(2, "show again"), Pressed(3, "issue:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(FixedWords.DraftsOld, _telegram.Sent[2].Text);
+        Assert.Empty(_billing.Issued);
+    }
+
+    [Fact]
+    public async Task RunOnce_ACollectionDay_TheBotWritesFirstOnceADayFromEightOClock()
+    {
+        _billing.Reminders.Add(new Phrase(FixedWords.CollectionDay, "AT1", "AT1_P1, AT1_P2"));
+        HousingBot bot = Start();
+        _clock.Now = new DateTimeOffset(2026, 12, 5, 7, 59, 0, TimeSpan.Zero);
+        await bot.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(_telegram.Sent);
+
+        _clock.Now = new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+        await bot.RunOnceAsync(CancellationToken.None);
+        await bot.RunOnceAsync(CancellationToken.None);
+        _clock.Now = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        await bot.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(
+            ["Today is collection day in AT1. Send me the meter readings of AT1_P1, AT1_P2.", "Today is collection day in AT1. Send me the meter readings of AT1_P1, AT1_P2."],
+            _telegram.Sent.Select(sent => sent.Text));
+        Assert.Equal([new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 6)], _billing.AskedOn);
     }
 }

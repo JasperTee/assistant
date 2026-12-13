@@ -38,11 +38,6 @@ public sealed class ClaudeLlmProvider(string apiKey, HttpClient http) : ILlmProv
         },
     };
 
-    private static readonly InputSchema CommandInput = new InputSchema
-    {
-        Properties = new Dictionary<string, JsonElement> { ["language"] = Language },
-        Required = ["language"],
-    };
 
     private readonly AnthropicClient _claude = new AnthropicClient
     {
@@ -63,7 +58,7 @@ public sealed class ClaudeLlmProvider(string apiKey, HttpClient http) : ILlmProv
             OutputConfig = new OutputConfig { Effort = Effort.Low, Format = Words },
             System = new List<TextBlockParam> { new TextBlockParam { Text = request.Instructions, CacheControl = new CacheControlEphemeral() } },
             Tools = request.Commands
-                .Select(command => new ToolUnion(new Tool { Name = command.Name, Description = command.Description, InputSchema = CommandInput }))
+                .Select(command => new ToolUnion(new Tool { Name = command.Name, Description = command.Description, InputSchema = InputOf(command) }))
                 .ToList(),
             Messages = [new UserMessageParam { Content = request.Message }],
         };
@@ -77,7 +72,7 @@ public sealed class ClaudeLlmProvider(string apiKey, HttpClient http) : ILlmProv
 
         if (answer.Content.Select(block => block.Value).OfType<ToolUseBlock>().FirstOrDefault() is { } command)
         {
-            return new LlmReply(null, command.Name, Read(command.Input, "language"), cost);
+            return new LlmReply(null, command.Name, Read(command.Input, "language"), cost, JsonSerializer.SerializeToElement(command.Input));
         }
 
         string said = string.Concat(answer.Content.Select(block => block.Value).OfType<TextBlock>().Select(block => block.Text));
@@ -94,6 +89,28 @@ public sealed class ClaudeLlmProvider(string apiKey, HttpClient http) : ILlmProv
 
     /// <inheritdoc/>
     public void Dispose() => _claude.Dispose();
+
+    // the command's own input, and always the language
+    private static InputSchema InputOf(LlmCommand command)
+    {
+        Dictionary<string, JsonElement> properties = new Dictionary<string, JsonElement> { ["language"] = Language };
+        List<string> required = ["language"];
+        if (command.Input is { } input)
+        {
+            using JsonDocument schema = JsonDocument.Parse(input);
+            foreach (JsonProperty property in schema.RootElement.GetProperty("properties").EnumerateObject())
+            {
+                properties[property.Name] = property.Value.Clone();
+            }
+
+            if (schema.RootElement.TryGetProperty("required", out JsonElement names))
+            {
+                required.AddRange(names.EnumerateArray().Select(name => name.GetString()!));
+            }
+        }
+
+        return new InputSchema { Properties = properties, Required = required };
+    }
 
     private static string? Read(IReadOnlyDictionary<string, JsonElement> answer, string name) =>
         answer.TryGetValue(name, out JsonElement value) && value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text ? text : null;

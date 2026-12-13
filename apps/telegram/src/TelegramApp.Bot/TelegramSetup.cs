@@ -1,4 +1,5 @@
 using Grpc.Net.Client;
+using TelegramApp.Infrastructure.Bills;
 using Microsoft.EntityFrameworkCore;
 
 namespace TelegramApp.Bot;
@@ -60,16 +61,20 @@ public static class TelegramSetup
         services.AddSingleton<IWorkbook>(provider => new HousingWorkbook(
             provider.GetRequiredService<GrpcChannel>().CreateCallInvoker(), provider.GetRequiredService<IHousingOwner>(), folder,
             TimeZoneInfo.Local, provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IBilling>(provider => new HousingBilling(
+            provider.GetRequiredService<GrpcChannel>().CreateCallInvoker(), provider.GetRequiredService<IHousingOwner>()));
         services.AddSingleton(provider => new HousingBot(
             new TelegramClient(token, new HttpClient()),
             provider.GetRequiredService<IHandledUpdates>(),
             provider.GetRequiredService<IHousing>(),
             provider.GetRequiredService<IWorkbook>(),
+            provider.GetRequiredService<IBilling>(),
             provider.GetRequiredService<IHousingOwner>(),
             provider.GetRequiredService<LimitedLlm>(),
             provider.GetRequiredService<Words>(),
             new ShortMemory(provider.GetRequiredService<TimeProvider>()),
             ownerId,
+            provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<HousingBot>>()));
         services.AddHostedService<BotWorker>();
         return services;
