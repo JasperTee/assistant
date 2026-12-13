@@ -118,9 +118,9 @@ public sealed class BillingTests
 
     [Theory]
     [InlineData("2026-12-02", 2026, 12)]
-    [InlineData("2026-12-22", 2027, 1)]
-    [InlineData("2026-11-29", 2026, 12)]
-    public async Task Record_ARoomNeverIssued_ThePeriodStartingOnTheNearestCollectionDay(string readOn, int year, int month)
+    [InlineData("2026-12-28", 2026, 12)]
+    [InlineData("2026-11-29", 2026, 11)]
+    public async Task Record_ARoomNeverIssued_TheMonthItIsReadIn(string readOn, int year, int month)
     {
         await _billing.RecordAsync([new GivenReading("AT1_P2", "WATER", "12")], DateOnly.Parse(readOn, System.Globalization.CultureInfo.InvariantCulture), CancellationToken.None);
 

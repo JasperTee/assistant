@@ -9,7 +9,7 @@ namespace TelegramApp.Infrastructure.Bills;
 
 /// <summary>
 /// The month's bills through the housing service (APP-005, part 1). A room is billed for the month after its last issued invoice; with
-/// none issued yet, for the period that starts on the area's collection day nearest the reading. A room with a draft has it made again.
+/// none issued yet, for the month it is read in. A room with a draft has it made again.
 /// </summary>
 /// <param name="housing">The calls to the housing service.</param>
 /// <param name="owners">The owner's id in the housing service.</param>
@@ -333,7 +333,7 @@ public sealed class HousingBilling(CallInvoker housing, IHousingOwner owners) : 
     private static List<ShownDraft> Drafts(Everything all) =>
         [.. all.Rooms.Where(room => DraftOf(room) is not null).OrderBy(room => room.Code, StringComparer.Ordinal).Select(room => Show(room.Code, DraftOf(room)!))];
 
-    // the month after the room's last issued invoice; with none, the period starting on the collection day nearest the day read
+    // the month after the room's last issued invoice, whatever day it is read; with none yet, the month it is read in (ADR-63)
     private static (string Area, int Year, int Month) MonthOf(Everything all, Room room, DateOnly readOn)
     {
         Area area = AreaOf(all, room);
@@ -343,9 +343,7 @@ public sealed class HousingBilling(CallInvoker housing, IHousingOwner owners) : 
             return (area.Code, next.Year, next.Month);
         }
 
-        DateOnly nearest = Enumerable.Range(-1, 3).Select(shift => readOn.AddMonths(shift)).Select(month => CollectionDay(area, month.Year, month.Month))
-            .MinBy(day => Math.Abs(day.DayNumber - readOn.DayNumber));
-        return (area.Code, nearest.Year, nearest.Month);
+        return (area.Code, readOn.Year, readOn.Month);
     }
 
     private static DateOnly CollectionDay(Area area, int year, int month) => new DateOnly(year, month, Math.Min(area.CollectionDay, DateTime.DaysInMonth(year, month)));
