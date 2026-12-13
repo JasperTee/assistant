@@ -24,4 +24,12 @@ public interface ITelegram
     /// <param name="cancellationToken">Stops the call.</param>
     /// <returns>A task that completes when Telegram has taken it.</returns>
     Task SendAsync(long userId, string text, string label, string data, CancellationToken cancellationToken);
+
+    /// <summary>Send a picture saved on this machine to someone's private chat with the bot.</summary>
+    /// <param name="userId">The Telegram user.</param>
+    /// <param name="path">The picture's whole path.</param>
+    /// <param name="caption">The words under it.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>A task that completes when Telegram has taken it.</returns>
+    Task SendPhotoAsync(long userId, string path, string caption, CancellationToken cancellationToken);
 }

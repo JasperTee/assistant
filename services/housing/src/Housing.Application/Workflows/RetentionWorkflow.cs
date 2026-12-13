@@ -36,7 +36,7 @@ public sealed class RetentionWorkflow(
     /// once all their rooms go;</item>
     /// <item>audit lines older than that.</item>
     /// </list>
-    /// The paths of the deleted files are returned so the app deletes every copy (server, backup, cloud) at the same time.
+    /// The paths of the deleted files, and of the images of the deleted invoices, are returned so the app deletes every copy (server, backup, cloud) at the same time.
     /// </summary>
     /// <param name="ownerId">The owner.</param>
     /// <param name="today">The day it runs; data older than two years before it goes.</param>
@@ -46,6 +46,7 @@ public sealed class RetentionWorkflow(
     {
         DateOnly cutOff = today.AddYears(-2);
         List<string> files = new List<string>();
+        List<string> images = new List<string>();
 
         int invoiceCount = 0;
         foreach (Invoice invoice in await invoices.FindEndedBeforeAsync(ownerId, cutOff, cancellationToken))
@@ -53,6 +54,7 @@ public sealed class RetentionWorkflow(
             if (invoice.Status == InvoiceStatus.Voided || invoice.IsPaid)
             {
                 invoices.Remove(invoice);
+                Forget(invoice, images);
                 invoiceCount++;
             }
         }
@@ -100,6 +102,10 @@ public sealed class RetentionWorkflow(
             {
                 rooms.Remove(room);
                 purged.Add(room.Id);
+                foreach (Invoice invoice in room.Invoices)
+                {
+                    Forget(invoice, images);
+                }
             }
         }
 
@@ -120,7 +126,16 @@ public sealed class RetentionWorkflow(
 
         Audit(ownerId, ownerId);
         await SaveAsync(cancellationToken);
-        return new Purge(invoiceCount, purged.Count, areaCount, tenants.Count, leases.Count, files);
+        return new Purge(invoiceCount, purged.Count, areaCount, tenants.Count, leases.Count, files, images);
+    }
+
+    // note where the app keeps the image of an invoice that goes: "path/file_name"
+    private static void Forget(Invoice invoice, List<string> images)
+    {
+        if (invoice.ImageFileName is not null && invoice.ImagePath is not null && !images.Contains($"{invoice.ImagePath}/{invoice.ImageFileName}"))
+        {
+            images.Add($"{invoice.ImagePath}/{invoice.ImageFileName}");
+        }
     }
 
     // delete a document and note the paths of every copy of its files

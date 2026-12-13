@@ -63,12 +63,15 @@ public static class TelegramSetup
             TimeZoneInfo.Local, provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IBilling>(provider => new HousingBilling(
             provider.GetRequiredService<GrpcChannel>().CreateCallInvoker(), provider.GetRequiredService<IHousingOwner>()));
+        // the invoice images live next to the workbook, in their own folder (ADR-52)
+        services.AddSingleton<IInvoiceImages>(_ => new InvoiceImages(Path.Combine(folder, "invoices")));
         services.AddSingleton(provider => new HousingBot(
             new TelegramClient(token, new HttpClient()),
             provider.GetRequiredService<IHandledUpdates>(),
             provider.GetRequiredService<IHousing>(),
             provider.GetRequiredService<IWorkbook>(),
             provider.GetRequiredService<IBilling>(),
+            provider.GetRequiredService<IInvoiceImages>(),
             provider.GetRequiredService<IHousingOwner>(),
             provider.GetRequiredService<LimitedLlm>(),
             provider.GetRequiredService<Words>(),

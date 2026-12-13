@@ -43,6 +43,15 @@ public class WireTests
         Assert.Throws<ArgumentException>(() => "05/12/2026".Day("read_on"));
     }
 
+    [Fact]
+    public void Purge_TheFilesAndTheInvoiceImages_BothSent()
+    {
+        Contracts.PurgeResult message = new Housing.Application.Workflows.Purge(1, 0, 0, 0, 0, ["/data/docs/lease.pdf"], ["2026-11/2026-11-001.png"]).ToMessage();
+
+        Assert.Equal(["/data/docs/lease.pdf"], message.Files);
+        Assert.Equal(["2026-11/2026-11-001.png"], message.InvoiceImages);
+    }
+
     private static void AssertSame<TDomain, TContract>()
         where TDomain : struct, Enum
         where TContract : struct, Enum

@@ -734,7 +734,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **Document files keep their record in the service:** the bot encrypts each scan, names it after its id (ADR-25), stores it, then records it with `document.AddFile` (type, size, SHA-256) and each copy with `AddLocation`, as before. The purge still returns every copy of each deleted file, and the bot deletes them (ADR-43).
   - **Invoice images belong to the bot alone:** once an invoice is issued, the bot draws it as a PNG from the invoice's data (lines, readings, totals, due day) in the owner's language and stores it. The service does not know the image: not when it was drawn, how often, or which one is current. Drafts may be shown as images in chat; they are not stored.
   - **An invoice image carries no personal data:** the area's name, the room's code, the period, the invoice number, the lines, readings, total and due day, never a person's name or phone. So it may be sent over Telegram, and it is stored unencrypted.
-- **Not yet:** how the bot names its invoice images and deletes them when the purge removes their invoice, decided with the bot's design.
+- **Settled since:** how the bot names its invoice images and deletes them when the purge removes their invoice (ADR-52).
 
 ## ADR-50 — One call at a time for each owner
 
@@ -759,7 +759,12 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Context:** the bot draws and stores the PNG of each issued invoice, and the service knew nothing of it (ADR-49). The owner wants Housing to keep where the saved image is, next to its invoice.
 - **Chosen:** the app draws the issued invoice from Housing's data and saves the PNG in a folder. Once the file is written, it sends the filename and the path to Housing, which stores both on that invoice. The app still stores the image itself; the service never handles its bytes.
 - **Cost:** one more call after the file is written, so a file can exist whose location was never recorded; the app must be able to send it again.
-- **Not yet:** the call itself, the form of the path, and returning the image's path when the purge removes its invoice, decided with the bot's design.
+- **Built with the bot's bills:**
+  - **The call:** `Invoices.RecordImage(number, file_name, path)` keeps both on an issued invoice; sent again, it replaces them, so the image can be drawn and sent again. A draft or a voided invoice is refused (304). The `Invoice` message shows them as `image_file_name` and `image_path`.
+  - **The names:** the file is the invoice's number, such as `2026-12-001.png`, in a folder named after the number's month, such as `2026-12`, inside the app's folder of invoice images: `invoices` next to the workbook (ADR-62). The path Housing keeps is that month folder, so the images can move with their folder.
+  - **What it shows:** the area's name, the room's code and the invoice's number, the day it was issued and the day it is due, each line and the total, in the owner's language; no person's name or phone and no bank details.
+  - **In chat:** once issued at the button, each invoice is drawn, recorded and sent to the owner as a picture. If one fails, the invoice stays issued and the bot says so; "send me invoice 2026-12-001" (or a room, for its last one) draws and sends it again.
+  - **The purge** returns the images of the invoices it deletes as `invoice_images` ("2026-12/2026-12-001.png"), for the app to delete.
 
 ## ADR-53 — Leaving a room
 

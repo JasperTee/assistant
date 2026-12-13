@@ -228,17 +228,18 @@ public sealed class HousingBilling(CallInvoker housing, IHousingOwner owners) : 
         ArgumentNullException.ThrowIfNull(drafts);
         if (await owners.GetAsync(cancellationToken) is not { } ownerId)
         {
-            return new IssuedList([], Problem(new Phrase(FixedWords.BillNoOwner)));
+            return new IssuedList([], Problem(new Phrase(FixedWords.BillNoOwner)), []);
         }
 
         Everything all = await EverythingAsync(ownerId, cancellationToken);
         Dictionary<string, ShownDraft> now = Drafts(all).ToDictionary(draft => draft.Room);
         if (drafts.Any(draft => !now.TryGetValue(draft.Room, out ShownDraft? current) || current.Fingerprint != draft.Fingerprint))
         {
-            return new IssuedList([], new DraftList([], [], [.. now.Values.OrderBy(draft => draft.Room, StringComparer.Ordinal)], []));
+            return new IssuedList([], new DraftList([], [], [.. now.Values.OrderBy(draft => draft.Room, StringComparer.Ordinal)], []), []);
         }
 
         List<Phrase> issued = [];
+        List<IssuedInvoice> invoices = [];
         try
         {
             foreach (ShownDraft draft in drafts.OrderBy(draft => draft.Room, StringComparer.Ordinal))
@@ -246,14 +247,56 @@ public sealed class HousingBilling(CallInvoker housing, IHousingOwner owners) : 
                 Invoice invoice = await _invoices.IssueInvoiceAsync(
                     new IssueInvoiceRequest { Room = draft.Room, Year = draft.Year, Month = draft.Month, IssuedOn = Text(issuedOn) }, Owner(ownerId), cancellationToken: cancellationToken);
                 issued.Add(new Phrase(FixedWords.IssuedLine, draft.Room, invoice.Number, Number(invoice.Total), Day(invoice.DueOn)));
+                invoices.Add(Printed(all, draft.Room, invoice));
             }
         }
         catch (RpcException refused) when (!cancellationToken.IsCancellationRequested)
         {
-            return new IssuedList(issued, Problem(new Phrase(FixedWords.BillRefused, refused.Status.Detail)));
+            return new IssuedList(issued, Problem(new Phrase(FixedWords.BillRefused, refused.Status.Detail)), invoices);
         }
 
-        return new IssuedList(issued, null);
+        return new IssuedList(issued, null, invoices);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IssuedInvoice?> InvoiceAsync(string numberOrRoom, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(numberOrRoom);
+        if (await owners.GetAsync(cancellationToken) is not { } ownerId)
+        {
+            return null;
+        }
+
+        Everything all = await EverythingAsync(ownerId, cancellationToken);
+        string wanted = numberOrRoom.Trim();
+        (Room Room, Invoice Invoice)? found = all.Rooms
+            .SelectMany(room => room.Invoices.Where(invoice => invoice.Status == InvoiceStatus.Issued).Select(invoice => (Room: room, Invoice: invoice)))
+            .Where(pair => pair.Invoice.Number == wanted || string.Equals(pair.Room.Code, wanted, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(pair => pair.Invoice.IssuedOn, StringComparer.Ordinal).ThenByDescending(pair => pair.Invoice.Number, StringComparer.Ordinal)
+            .Select(pair => ((Room, Invoice)?)pair).FirstOrDefault();
+        return found is { } pair ? Printed(all, pair.Room.Code, pair.Invoice) : null;
+    }
+
+    /// <inheritdoc/>
+    public async Task RecordImageAsync(string number, SavedImage image, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        Guid ownerId = await owners.GetAsync(cancellationToken) ?? throw new InvalidOperationException("The owner is not added yet.");
+        await _invoices.RecordImageAsync(new RecordImageRequest { Number = number, FileName = image.FileName, Path = image.Path }, Owner(ownerId), cancellationToken: cancellationToken);
+    }
+
+    // what the image shows: the area's name, the room and number, the days, each item and the total; no person, no bank details
+    private static IssuedInvoice Printed(Everything all, string room, Invoice invoice)
+    {
+        string title = all.Areas.FirstOrDefault(area => area.Code == AreaCode(room))?.Name is { Length: > 0 } name ? name : AreaCode(room);
+        List<Phrase> lines =
+        [
+            new Phrase(FixedWords.ImageRoom, room, invoice.Number),
+            new Phrase(FixedWords.ImageDays, Day(invoice.IssuedOn), Day(invoice.DueOn)),
+            .. invoice.Items.Select(Item),
+            new Phrase(FixedWords.DraftTotal, Number(invoice.Total)),
+        ];
+        return new IssuedInvoice(invoice.Number, title, lines);
     }
 
     private static DraftList Problem(params Phrase[] problems) => new DraftList(problems, [], [], []);

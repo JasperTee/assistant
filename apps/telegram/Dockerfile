@@ -17,6 +17,8 @@ COPY apps/telegram/src apps/telegram/src
 RUN dotnet publish apps/telegram/src/TelegramApp.Bot/TelegramApp.Bot.csproj --configuration Release --no-restore --output /app
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0
+# a font with every letter of Vietnamese, for the invoice images (ADR-52)
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .
 USER $APP_UID

@@ -12,6 +12,7 @@ namespace TelegramApp.Application;
 /// <param name="housing">The housing service.</param>
 /// <param name="workbook">The owner's Excel workbook.</param>
 /// <param name="billing">The month's bills.</param>
+/// <param name="images">Draws and saves the images of issued invoices.</param>
 /// <param name="owners">The owner in the housing service, and their move-in rule.</param>
 /// <param name="llm">The LLM, which turns a message into a command or answers it (ADR-58).</param>
 /// <param name="words">What the app says itself.</param>
@@ -20,7 +21,7 @@ namespace TelegramApp.Application;
 /// <param name="time">The clock; days are those of the server's time zone, the owner's.</param>
 /// <param name="logger">The log; it never gets what a message says or who sent it.</param>
 public sealed partial class HousingBot(
-    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, IBilling billing, IHousingOwner owners, LimitedLlm llm, Words words,
+    ITelegram telegram, IHandledUpdates handled, IHousing housing, IWorkbook workbook, IBilling billing, IInvoiceImages images, IHousingOwner owners, LimitedLlm llm, Words words,
     ShortMemory memory, long ownerId, TimeProvider time, ILogger<HousingBot> logger)
 {
     /// <summary>This bot's name in the app's database.</summary>
@@ -36,7 +37,8 @@ public sealed partial class HousingBot(
         - Turn the move-in rule on or off: call turn_on_move_ins or turn_off_move_ins. The app says what it does and the owner confirms with a button.
         - Take the meter readings the owner sends, such as "P1 1315, P2 1042": call record_readings with every reading. Name each room by its full code and each meter by its charge type code from the <rooms> list; when a room reads one meter only, that is the one. Copy each reading exactly as written. The app saves them and shows the invoices they make; a reading sent again for a room corrects it.
         - Put a charge on a room's tab, such as a penalty, a repair or a credit: call add_charge. Copy the amount as written, in digits.
-        - Show the invoices not issued yet: call show_drafts. Only the owner's button issues them.
+        - Show the invoices not issued yet: call show_drafts. Only the owner's button issues them; the app then sends each invoice's image.
+        - Send the image of an issued invoice again: call send_invoice with its number, such as 2026-12-001, or a room's full code for the room's last one.
         Anything else about rooms, invoices, payments, tenants and papers is still being built. When the owner asks for it, say that you cannot do it yet.
         Never say that you did, saved or sent something. Never make up a figure, a date, a code or a name.
 
@@ -85,6 +87,15 @@ public sealed partial class HousingBot(
 
     private static readonly LlmCommand ShowDrafts = new LlmCommand("show_drafts", "Show the invoices not issued yet, with a button to issue them.");
 
+    private static readonly LlmCommand SendInvoice = new LlmCommand(
+        "send_invoice",
+        "Draw and send again the image of an issued invoice.",
+        """
+        {"properties":{
+          "invoice":{"type":"string","description":"The invoice's number, such as 2026-12-001, or a room's full code for the room's last issued invoice."}},
+         "required":["invoice"]}
+        """);
+
     private const string SavePrefix = "save:";
     private const string IssuePrefix = "issue:";
     private const string MoveInsPrefix = "move-ins:";
@@ -102,6 +113,9 @@ public sealed partial class HousingBot(
     private bool? _offeredMoveIns;
     private IReadOnlyList<ShownDraft>? _offeredDrafts;
     private int _offerNumber;
+
+    // the invoices whose images go out after the answer
+    private IReadOnlyList<IssuedInvoice> _toSend = [];
 
     /// <summary>Wait for messages once and answer them.</summary>
     /// <param name="cancellationToken">Stops the bot.</param>
@@ -150,6 +164,7 @@ public sealed partial class HousingBot(
     {
         // what the owner last wrote in; before that, the language of their Telegram
         words.Speak(_language ?? message.Language);
+        _toSend = [];
         (string Text, (string Label, string Data)? Button) reply;
         try
         {
@@ -165,14 +180,41 @@ public sealed partial class HousingBot(
         {
             await telegram.SendAsync(ownerId, reply.Text, await words.SayAsync(button.Label, cancellationToken), button.Data, cancellationToken);
         }
-        else
+        else if (reply.Text.Length > 0)
         {
             await telegram.SendAsync(ownerId, reply.Text, cancellationToken);
+        }
+
+        foreach (IssuedInvoice invoice in _toSend)
+        {
+            await SendImageAsync(invoice, cancellationToken);
         }
 
         if (llm.TakeWarning())
         {
             await telegram.SendAsync(ownerId, await SpendingAsync(FixedWords.LimitNear, cancellationToken), cancellationToken);
+        }
+    }
+
+    // draw, keep where it is, send; a failure is told and the owner asks again
+    private async Task SendImageAsync(IssuedInvoice invoice, CancellationToken cancellationToken)
+    {
+        try
+        {
+            List<string> lines = [invoice.Title];
+            foreach (Phrase line in invoice.Lines)
+            {
+                lines.Add(await words.SayAsync(line, cancellationToken));
+            }
+
+            SavedImage saved = await images.SaveAsync(invoice.Number, lines, cancellationToken);
+            await billing.RecordImageAsync(invoice.Number, saved, cancellationToken);
+            await telegram.SendPhotoAsync(ownerId, saved.FullPath, lines[1], cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogFailed(logger, exception);
+            await telegram.SendAsync(ownerId, await words.SayAsync(new Phrase(FixedWords.ImageFailed, invoice.Number), cancellationToken), cancellationToken);
         }
     }
 
@@ -190,7 +232,7 @@ public sealed partial class HousingBot(
         string rooms = await billing.RoomsAsync(cancellationToken);
         string asked = rooms.Length > 0 ? $"<rooms>\n{rooms}\n</rooms>\n{memory.Recall(text)}" : memory.Recall(text);
         LlmReply? answer = await llm.AskAsync(
-            new LlmRequest(Instructions, asked, [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns, RecordReadings, AddCharge, ShowDrafts]), cancellationToken);
+            new LlmRequest(Instructions, asked, [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns, RecordReadings, AddCharge, ShowDrafts, SendInvoice]), cancellationToken);
         if (answer is null)
         {
             return (await words.SayAsync(FixedWords.LimitReached, cancellationToken), null);
@@ -239,6 +281,18 @@ public sealed partial class HousingBot(
         {
             memory.Remember("App", ShowDrafts.Name);
             return await ShowAsync(await billing.DraftsAsync(cancellationToken), cancellationToken);
+        }
+
+        if (answer.Command == SendInvoice.Name && Field(answer.Input, "invoice") is { } wanted)
+        {
+            memory.Remember("App", SendInvoice.Name);
+            if (await billing.InvoiceAsync(wanted, cancellationToken) is not { } invoice)
+            {
+                return (await words.SayAsync(new Phrase(FixedWords.NoInvoice, wanted), cancellationToken), null);
+            }
+
+            _toSend = [invoice];
+            return (string.Empty, null);
         }
 
         string reply = answer is { Command: null, Text: { } said } ? said : await words.SayAsync(FixedWords.NotUnderstood, cancellationToken);
@@ -358,6 +412,7 @@ public sealed partial class HousingBot(
 
         _offeredDrafts = null;
         IssuedList issued = await billing.IssueAsync(drafts, Today(), cancellationToken);
+        _toSend = issued.Invoices;
         List<string> lines = [];
         if (issued.Issued.Count > 0)
         {

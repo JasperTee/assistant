@@ -31,7 +31,8 @@ public sealed record AreaBill(
 /// <param name="Tenants">Tenants gone for more than two years.</param>
 /// <param name="Leases">Leases ended more than two years ago.</param>
 /// <param name="Files">The paths of every copy of the deleted files (server, backup, cloud), for the app to delete at the same time.</param>
-public sealed record Purge(int Invoices, int Rooms, int Areas, int Tenants, int Leases, IReadOnlyList<string> Files);
+/// <param name="InvoiceImages">The app's images of the deleted invoices, as "path/file_name" (ADR-52), for the app to delete.</param>
+public sealed record Purge(int Invoices, int Rooms, int Areas, int Tenants, int Leases, IReadOnlyList<string> Files, IReadOnlyList<string> InvoiceImages);
 
 /// <summary>A new tenant who arrives with a lease (ADR-44).</summary>
 /// <param name="LastName">The family name.</param>

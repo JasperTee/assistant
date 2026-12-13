@@ -179,6 +179,20 @@ public class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task RecordImage_ThroughTheContract_ShownOnTheInvoice()
+    {
+        Metadata owner = await AddOwnerAsync();
+        await SetUpAreaAsync(owner);
+        await TakeInAsync(owner, "AT1_P1", "L-001", "B");
+        Invoice issued = await _invoices.IssueInvoiceAsync(new IssueInvoiceRequest { Room = "AT1_P1", Year = 2026, Month = 11, IssuedOn = "2026-11-20" }, owner);
+
+        await _invoices.RecordImageAsync(new RecordImageRequest { Number = issued.Number, FileName = $"{issued.Number}.png", Path = "2026-11" }, owner);
+        Invoice shown = await _queries.GetInvoiceAsync(new GetInvoiceRequest { Number = issued.Number }, owner);
+
+        Assert.Equal(($"{issued.Number}.png", "2026-11"), (shown.ImageFileName, shown.ImagePath));
+    }
+
+    [Fact]
     public async Task GetEverything_AfterARoomsWholeLife_LeavesNothingOut()
     {
         Metadata owner = await AddOwnerAsync();

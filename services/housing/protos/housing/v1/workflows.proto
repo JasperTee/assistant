@@ -135,6 +135,8 @@ message PurgeResult {
   int32 leases = 5;
   // every copy of the deleted files, for the app to delete
   repeated string files = 6;
+  // the images of the deleted invoices, as "path/file_name" inside the app's folder of invoice images, for the app to delete
+  repeated string invoice_images = 7;
 }
 
 message AreaList {

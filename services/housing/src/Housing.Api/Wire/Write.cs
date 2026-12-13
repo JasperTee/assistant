@@ -216,6 +216,12 @@ public static class Write
             message.Note = invoice.Note;
         }
 
+        if (invoice.ImageFileName is not null && invoice.ImagePath is not null)
+        {
+            message.ImageFileName = invoice.ImageFileName;
+            message.ImagePath = invoice.ImagePath;
+        }
+
         if (invoice.VoidReason is not null)
         {
             message.VoidReason = invoice.VoidReason;
@@ -320,6 +326,7 @@ public static class Write
             Leases = purge.Leases,
         };
         message.Files.Add(purge.Files);
+        message.InvoiceImages.Add(purge.InvoiceImages);
         return message;
     }
 

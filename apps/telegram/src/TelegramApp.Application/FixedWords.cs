@@ -357,6 +357,18 @@ public static class FixedWords
     /// <summary>What the bot says first on an area's collection day.</summary>
     public const string CollectionDay = "Today is collection day in {0}. Send me the meter readings of {1}.";
 
+    /// <summary>On an invoice's image, under the area's name.</summary>
+    public const string ImageRoom = "Room {0}, invoice {1}";
+
+    /// <summary>On an invoice's image: the day it was issued and the day it is due.</summary>
+    public const string ImageDays = "Issued on {0}, due on {1}";
+
+    /// <summary>An image that could not be made or sent.</summary>
+    public const string ImageFailed = "I could not make or send the image of invoice {0}. Ask me to send it again.";
+
+    /// <summary>Asked for an invoice that is not issued.</summary>
+    public const string NoInvoice = "There is no issued invoice {0}.";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -375,6 +387,6 @@ public static class FixedWords
         MoveInsAskOn, MoveInsAskOff, TurnOn, TurnOff, MoveInsTurnedOn, MoveInsTurnedOff, MoveInsAlreadyOn, MoveInsAlreadyOff, MoveInsNoOwner, MoveInsOld,
         DraftHeader, DraftMoveInHeader, ItemMetered, ItemDays, ItemNoted, ItemPlain, DraftTotal, DraftsAsk, NoDrafts, StillWaiting,
         ProblemNoRoom, ProblemNoMeter, ProblemNoChargeType, ProblemReading, ProblemAmount, BillRefused, ChargeAdded, Issue, IssuedLine,
-        IssuedHeader, DraftsChanged, DraftsOld, BillNoOwner, CollectionDay,
+        IssuedHeader, DraftsChanged, DraftsOld, BillNoOwner, CollectionDay, ImageRoom, ImageDays, ImageFailed, NoInvoice,
     ];
 }

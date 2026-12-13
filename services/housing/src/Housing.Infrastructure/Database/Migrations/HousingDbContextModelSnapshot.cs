@@ -196,6 +196,14 @@ namespace Housing.Infrastructure.Database.Migrations
                         .HasColumnType("date")
                         .HasColumnName("due_on");
 
+                    b.Property<string>("ImageFileName")
+                        .HasColumnType("text")
+                        .HasColumnName("image_file_name");
+
+                    b.Property<string>("ImagePath")
+                        .HasColumnType("text")
+                        .HasColumnName("image_path");
+
                     b.Property<DateOnly?>("IssuedOn")
                         .HasColumnType("date")
                         .HasColumnName("issued_on");

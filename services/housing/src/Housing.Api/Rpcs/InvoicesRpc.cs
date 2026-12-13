@@ -161,6 +161,13 @@ public sealed class InvoicesRpc(InvoiceService invoices) : Contracts.Invoices.In
         return new Empty();
     }
 
+    public override async Task<Empty> RecordImage(Contracts.RecordImageRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await invoices.RecordImageAsync(context.OwnerId(), request.Number, request.FileName, request.Path, context.CancellationToken);
+        return new Empty();
+    }
+
     public override async Task<Empty> WriteNote(Contracts.WriteNoteRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
