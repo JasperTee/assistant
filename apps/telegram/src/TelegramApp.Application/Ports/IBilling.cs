@@ -40,6 +40,19 @@ public interface IBilling
     /// <returns>The drafts.</returns>
     Task<DraftList> DraftsAsync(CancellationToken cancellationToken);
 
+    /// <summary>An issued invoice, to draw it again.</summary>
+    /// <param name="numberOrRoom">The invoice's number, such as "2026-12-001", or a room's full code for its last issued invoice.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>What its image shows; null when there is no such issued invoice.</returns>
+    Task<IssuedInvoice?> InvoiceAsync(string numberOrRoom, CancellationToken cancellationToken);
+
+    /// <summary>Tell the housing service where an issued invoice's image is saved (ADR-52).</summary>
+    /// <param name="number">The invoice's number.</param>
+    /// <param name="image">Where its image is.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>A task that completes when it is kept.</returns>
+    Task RecordImageAsync(string number, SavedImage image, CancellationToken cancellationToken);
+
     /// <summary>Issue the drafts shown, unless one of them changed or is gone since: then nothing is issued.</summary>
     /// <param name="drafts">The drafts as they were shown.</param>
     /// <param name="issuedOn">The day they are issued.</param>
@@ -79,4 +92,11 @@ public sealed record DraftList(IReadOnlyList<Phrase> Problems, IReadOnlyList<Phr
 /// <summary>What came of issuing.</summary>
 /// <param name="Issued">One line per invoice issued: its room, number, total and due day; empty when nothing was issued.</param>
 /// <param name="Again">When a draft changed or is gone since it was shown: the drafts as they are now; otherwise null.</param>
-public sealed record IssuedList(IReadOnlyList<Phrase> Issued, DraftList? Again);
+/// <param name="Invoices">The invoices issued, to draw.</param>
+public sealed record IssuedList(IReadOnlyList<Phrase> Issued, DraftList? Again, IReadOnlyList<IssuedInvoice> Invoices);
+
+/// <summary>What the image of an issued invoice shows: no person's name or phone, no bank details (ADR-49, APP-001 G).</summary>
+/// <param name="Number">Its number, such as "2026-12-001".</param>
+/// <param name="Title">The area's name, as the owner wrote it.</param>
+/// <param name="Lines">The room and number, the day it was issued and is due, each item, the total.</param>
+public sealed record IssuedInvoice(string Number, string Title, IReadOnlyList<Phrase> Lines);

@@ -83,6 +83,12 @@ public sealed class Invoice
     /// <summary>The owner's note on the invoice, or null.</summary>
     public string? Note { get; private set; }
 
+    /// <summary>The name of the app's image of the issued invoice, such as "2026-12-001.png", or null (ADR-52).</summary>
+    public string? ImageFileName { get; private set; }
+
+    /// <summary>The folder of that image inside the app's folder of invoice images, such as "2026-12", or null.</summary>
+    public string? ImagePath { get; private set; }
+
     /// <summary>Issue the draft after the owner confirms it; its items leave the room's tab, and nothing on it can change after this.</summary>
     /// <param name="number">The printed number, such as "2026-11-001".</param>
     /// <param name="issuedOn">The day it is issued.</param>
@@ -176,6 +182,26 @@ public sealed class Invoice
     /// </summary>
     /// <param name="note">The note, or null or blank to remove it.</param>
     public void WriteNote(string? note) => Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+    /// <summary>
+    /// Keep where the app saved its image of the invoice (ADR-52); the service never reads the file. Kept again, it replaces the one kept,
+    /// so the app can send it again after a failure.
+    /// </summary>
+    /// <param name="fileName">The file's name, such as "2026-12-001.png".</param>
+    /// <param name="path">Its folder inside the app's folder of invoice images, such as "2026-12".</param>
+    /// <exception cref="InvoiceException">The invoice is a draft or voided (<see cref="InvoiceException.InvoiceNotIssued"/>).</exception>
+    public void RecordImage(string fileName, string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (Status != InvoiceStatus.Issued)
+        {
+            throw new InvoiceException(InvoiceException.InvoiceNotIssued);
+        }
+
+        ImageFileName = fileName.Trim();
+        ImagePath = path.Trim();
+    }
 
     internal void RemoveItem(Charge item)
     {

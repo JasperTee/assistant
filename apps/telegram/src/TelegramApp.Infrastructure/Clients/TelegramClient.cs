@@ -67,6 +67,13 @@ public sealed class TelegramClient(string token, HttpClient http) : ITelegram
         }
     }
 
+    /// <inheritdoc/>
+    public async Task SendPhotoAsync(long userId, string path, string caption, CancellationToken cancellationToken)
+    {
+        await using FileStream file = File.OpenRead(path);
+        await _bot.SendPhoto(userId, InputFile.FromStream(file, Path.GetFileName(path)), caption: caption, cancellationToken: cancellationToken);
+    }
+
     // Telegram shows the button waiting until the bot says it has the press; a press too old to answer is still taken
     private async Task StopWaitingAsync(CallbackQuery press, CancellationToken cancellationToken)
     {

@@ -131,4 +131,21 @@ public class PaymentTests
         invoice.WriteNote(" ");
         Assert.Null(invoice.Note);
     }
+
+    [Fact]
+    public void RecordImage_OnlyAnIssuedInvoice_KeptAndReplaced()
+    {
+        (Room room, ChargeType _, ChargeType _) = Fake.RentedRoom(Rent);
+        Invoice draft = room.CreateInvoice(2026, 11);
+        Expect.Rule<InvoiceException>(InvoiceException.InvoiceNotIssued, () => draft.RecordImage("2026-11-001.png", "2026-11"));
+        draft.Issue("2026-11-001", Nov5);
+
+        draft.RecordImage("old.png", "2026-11");
+        draft.RecordImage(" 2026-11-001.png ", " 2026-11 ");
+
+        Assert.Equal(("2026-11-001.png", "2026-11"), (draft.ImageFileName, draft.ImagePath));
+        Assert.Throws<ArgumentException>(() => draft.RecordImage(" ", "2026-11"));
+        draft.Void("Wrong rent");
+        Expect.Rule<InvoiceException>(InvoiceException.InvoiceNotIssued, () => draft.RecordImage("2026-11-001.png", "2026-11"));
+    }
 }

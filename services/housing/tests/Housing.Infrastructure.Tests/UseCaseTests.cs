@@ -253,6 +253,7 @@ public class UseCaseTests(PostgresFixture postgres)
         await RunAsync(u => u.Invoices.CreateInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
         Invoice november = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, MoveInDay, None));
         await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, november.Number!, november.Total, MoveInDay, None));
+        await RunAsync(u => u.Invoices.RecordImageAsync(m.OwnerId, november.Number!, $"{november.Number}.png", "2026-11", None));
         Charge waived = await RunAsync(u => u.Rooms.AddChargeAsync(m.OwnerId, Room1, "LATE", 50_000m, new DateOnly(2026, 11, 28), null, None));
         await RunAsync(u => u.Rooms.CancelChargeAsync(m.OwnerId, Room1, waived.Id, "Waived", None));
         Dictionary<string, IReadOnlyList<BillLine>> lines = new Dictionary<string, IReadOnlyList<BillLine>> { ["P1"] = [new BillLine("ELEC", 190)] };
@@ -283,6 +284,7 @@ public class UseCaseTests(PostgresFixture postgres)
 
         Assert.Equal((1, 2, 1, 1, 1), (purge.Invoices, purge.Rooms, purge.Areas, purge.Tenants, purge.Leases));
         Assert.Equal(["/data/docs/lease-p3.pdf"], purge.Files);
+        Assert.Equal(["2026-11/2026-11-001.png"], purge.InvoiceImages);
         await using HousingDbContext check = postgres.NewDb();
         Assert.False(await check.Invoices.AnyAsync(invoice => invoice.Id == november.Id));
         Assert.True(await check.Invoices.AnyAsync(invoice => invoice.Id == december.Id));
@@ -638,6 +640,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Invoice finalIssued = await RunAsync(u => u.Invoices.IssueInvoiceAsync(m.OwnerId, Room1, 2026, 11, lastDay, None));
         await RunAsync(u => u.Invoices.PayAsync(m.OwnerId, finalIssued.Number!, final.Total, lastDay, None));
         await RunAsync(u => u.Invoices.WriteNoteAsync(m.OwnerId, "2026-11-002", "Deposit sent back by bank transfer", None));
+        await RunAsync(u => u.Invoices.RecordImageAsync(m.OwnerId, "2026-11-002", "2026-11-002.png", "2026-11", None));
         await RunAsync(u => u.Rooms.MoveOutAsync(m.OwnerId, m.TenantId, None));
         await RunAsync(u => u.Rooms.EndLeaseAsync(m.OwnerId, m.LeaseId, lastDay, "Moved out", None));
 
@@ -648,6 +651,7 @@ public class UseCaseTests(PostgresFixture postgres)
         Assert.True(stored.IsPaid);
         Assert.Equal(-2_720_000m, stored.Payments.Single().Amount);
         Assert.Equal("Deposit sent back by bank transfer", stored.Note);
+        Assert.Equal(("2026-11-002.png", "2026-11"), (stored.ImageFileName, stored.ImagePath));
         Person tenant = await check.People.OfType<Tenant>().SingleAsync(person => person.Id == m.TenantId);
         Document lease = await check.Documents.OfType<Lease>().SingleAsync(document => document.Id == m.LeaseId);
         Assert.Null(((Tenant)tenant).RoomId);

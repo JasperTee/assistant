@@ -44,6 +44,35 @@ internal sealed class FakeTelegram : ITelegram
         await SendAsync(userId, text, cancellationToken);
         Buttons[Sent.Count - 1] = (label, data);
     }
+
+    /// <summary>The pictures sent: to whom, the file and the words under it.</summary>
+    public List<(long UserId, string Path, string Caption)> Photos { get; } = [];
+
+    public Task SendPhotoAsync(long userId, string path, string caption, CancellationToken cancellationToken)
+    {
+        Photos.Add((userId, path, caption));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Invoice images that are not drawn: what each would show is remembered.</summary>
+internal sealed class FakeInvoiceImages : IInvoiceImages
+{
+    public List<(string Number, IReadOnlyList<string> Lines)> Saved { get; } = [];
+
+    /// <summary>True to fail every image.</summary>
+    public bool Fails { get; set; }
+
+    public Task<SavedImage> SaveAsync(string number, IReadOnlyList<string> lines, CancellationToken cancellationToken)
+    {
+        if (Fails)
+        {
+            throw new IOException("disk full");
+        }
+
+        Saved.Add((number, lines));
+        return Task.FromResult(new SavedImage($"{number}.png", number[..7], $"/invoices/{number[..7]}/{number}.png"));
+    }
 }
 
 /// <summary>A workbook that answers what it is told to, and remembers what it saved.</summary>
@@ -108,7 +137,11 @@ internal sealed class FakeBilling : IBilling
 
     public DraftList Answer { get; set; } = new DraftList([], [], [], []);
 
-    public IssuedList Issuing { get; set; } = new IssuedList([], null);
+    public IssuedList Issuing { get; set; } = new IssuedList([], null, []);
+
+    public List<IssuedInvoice> Invoices { get; } = [];
+
+    public List<(string Number, SavedImage Image)> Images { get; } = [];
 
     public List<(IReadOnlyList<GivenReading> Readings, DateOnly ReadOn)> Recorded { get; } = [];
 
@@ -140,6 +173,15 @@ internal sealed class FakeBilling : IBilling
     {
         AskedOn.Add(today);
         return Task.FromResult<IReadOnlyList<Phrase>>(Reminders);
+    }
+
+    public Task<IssuedInvoice?> InvoiceAsync(string numberOrRoom, CancellationToken cancellationToken) =>
+        Task.FromResult(Invoices.FirstOrDefault(invoice => invoice.Number == numberOrRoom));
+
+    public Task RecordImageAsync(string number, SavedImage image, CancellationToken cancellationToken)
+    {
+        Images.Add((number, image));
+        return Task.CompletedTask;
     }
 
     public Task<IssuedList> IssueAsync(IReadOnlyList<ShownDraft> drafts, DateOnly issuedOn, CancellationToken cancellationToken)

@@ -5,7 +5,7 @@ public sealed class InvoiceException : HousingException
 {
     public static readonly HousingError MoveInOutsidePeriod = new HousingError(302, "A move-in day must be inside the invoice's period, from the collection day to the day before the next one.");
     public static readonly HousingError InvoiceNotDraft = new HousingError(303, "Only a draft invoice can be issued or removed; issued invoices never change, a wrong one is voided.");
-    public static readonly HousingError InvoiceNotIssued = new HousingError(304, "Only an issued invoice can be paid or voided.");
+    public static readonly HousingError InvoiceNotIssued = new HousingError(304, "Only an issued invoice can be paid, voided or given its image.");
     public static readonly HousingError InvoiceHasPayments = new HousingError(305, "An invoice that has payments cannot be voided.");
     public static readonly HousingError PaymentOverBalance = new HousingError(306, "A payment goes the way the balance does and is never more than it: the tenant pays what is owed, the owner pays back what the tenant is owed.");
     public static readonly HousingError ChargeNotOnTab = new HousingError(307, "Only an item waiting on the tab or on a draft can be cancelled; an issued item is fixed by voiding its invoice.");

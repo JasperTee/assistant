@@ -352,6 +352,20 @@ public sealed class InvoiceService(
         await SaveAsync(ownerId, invoice.Id, cancellationToken);
     }
 
+    /// <summary>Keep where the app saved the image of one of the owner's issued invoices (ADR-52).</summary>
+    /// <param name="ownerId">The owner.</param>
+    /// <param name="number">The invoice's number, such as "2026-12-001".</param>
+    /// <param name="fileName">The image's file name, such as "2026-12-001.png".</param>
+    /// <param name="path">Its folder inside the app's folder of invoice images, such as "2026-12".</param>
+    /// <param name="cancellationToken">Stops the command.</param>
+    /// <returns>A task that completes when it is kept.</returns>
+    public async Task RecordImageAsync(Guid ownerId, string number, string fileName, string path, CancellationToken cancellationToken)
+    {
+        Invoice invoice = await invoices.GetAsync(ownerId, number, cancellationToken);
+        invoice.RecordImage(fileName, path);
+        await SaveAsync(ownerId, invoice.Id, cancellationToken);
+    }
+
     /// <summary>The step behind <see cref="RecordReadingAsync"/>, for a room already found; a workflow calls it too (ADR-42).</summary>
     /// <param name="room">The room.</param>
     /// <param name="typeCode">The metered charge type, such as "ELEC".</param>

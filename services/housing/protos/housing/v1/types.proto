@@ -167,6 +167,10 @@ message Invoice {
   optional string void_reason = 13;
   // for a move-in invoice, the move-in day
   optional string moved_in_on = 14;
+  // the app's image of the issued invoice (ADR-52): the file's name, such as "2026-12-001.png", and the folder it is in, inside the
+  // app's folder of invoice images, such as "2026-12"
+  optional string image_file_name = 15;
+  optional string image_path = 16;
 }
 
 // An invoice with the full code of its room.

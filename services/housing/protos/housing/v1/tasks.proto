@@ -51,6 +51,8 @@ service Invoices {
   rpc Pay(PayRequest) returns (Payment);
   rpc RemovePayment(RemovePaymentRequest) returns (google.protobuf.Empty);
   rpc WriteNote(WriteNoteRequest) returns (google.protobuf.Empty);
+  // Keep where the app saved the image of an issued invoice (ADR-52); sent again, it replaces the one kept.
+  rpc RecordImage(RecordImageRequest) returns (google.protobuf.Empty);
 }
 
 // Owners, tenants and their papers.
@@ -283,6 +285,14 @@ message PayRequest {
 message RemovePaymentRequest {
   string number = 1;
   string payment_id = 2;
+}
+
+message RecordImageRequest {
+  string number = 1;
+  // such as "2026-12-001.png"
+  string file_name = 2;
+  // the folder inside the app's folder of invoice images, such as "2026-12"
+  string path = 3;
 }
 
 message WriteNoteRequest {

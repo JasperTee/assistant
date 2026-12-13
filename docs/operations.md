@@ -83,6 +83,10 @@ and shows each room's invoice, not issued yet, and the rooms still waiting. A wr
 or a repair is added in words, such as "P2 fine 300000, paid late". Press Issue under the latest list to issue exactly what it shows.
 Ask "what is waiting to be issued?" to see the list again (move-in invoices included).
 
+Each invoice issued comes back as a picture to forward to the tenant. The pictures are kept in `invoices` inside `WORKBOOK_DIR`, one
+folder per month, such as `invoices/2026-12/2026-12-001.png`. Ask "send me invoice 2026-12-001" (or "the last invoice of P1") to get
+one again.
+
 ## The workbook
 
 The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets you

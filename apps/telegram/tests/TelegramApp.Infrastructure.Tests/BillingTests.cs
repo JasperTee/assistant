@@ -28,6 +28,7 @@ public sealed class BillingTests
             new Area
             {
                 Code = "AT1",
+                Name = "Area 1",
                 CollectionDay = 5,
                 DueDays = 5,
                 ChargeTypes =
@@ -268,7 +269,14 @@ public sealed class BillingTests
         moveIn.MovedInOn = "2026-11-20";
         P2.Invoices.Add(moveIn);
         IReadOnlyList<ShownDraft> shown = (await _billing.DraftsAsync(CancellationToken.None)).Drafts;
-        _housing.Answers["IssueInvoice"] = request => new Invoice { Number = $"2026-12-00{_housing.Calls.Count}", Total = "2800000", DueOn = "2026-12-11" };
+        _housing.Answers["IssueInvoice"] = request => new Invoice
+        {
+            Number = $"2026-12-00{_housing.Calls.Count}",
+            Total = "2800000",
+            IssuedOn = "2026-12-06",
+            DueOn = "2026-12-11",
+            Items = { new Charge { Id = "c1", Name = "Rent", Amount = "2800000" } },
+        };
 
         IssuedList issued = await _billing.IssueAsync([.. shown.Reverse()], Today, CancellationToken.None);
 
@@ -277,6 +285,37 @@ public sealed class BillingTests
         Assert.Equal(["AT1_P1: invoice 2026-12-001, 2800000, due on 12/11/2026", "AT1_P2: invoice 2026-12-002, 2800000, due on 12/11/2026"],
             issued.Issued.Select(phrase => string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), phrase.English, [.. phrase.Values])));
         Assert.Null(issued.Again);
+        Assert.Equal(["2026-12-001", "2026-12-002"], issued.Invoices.Select(invoice => invoice.Number));
+        Assert.Equal("Area 1", issued.Invoices[0].Title);
+        Assert.Equal(["Room AT1_P1, invoice 2026-12-001", "Issued on 12/06/2026, due on 12/11/2026", "Rent: 2800000", "Total: 2800000"],
+            English(issued.Invoices[0].Lines));
+    }
+
+    [Theory]
+    [InlineData("2026-11-001", "2026-11-001")]
+    [InlineData(" at1_p1 ", "2026-12-002")]
+    [InlineData("2026-12-001", null)]
+    [InlineData("AT1_P2", null)]
+    public async Task Invoice_ByNumberOrRoom_AnIssuedOneOnlyTheRoomsLast(string asked, string? expected)
+    {
+        P1.Invoices[0].IssuedOn = "2026-11-05";
+        P1.Invoices[0].DueOn = "2026-11-10";
+        P1.Invoices.Add(new Invoice { Number = "2026-12-002", Year = 2026, Month = 12, Status = InvoiceStatus.Issued, Total = "100", IssuedOn = "2026-12-05", DueOn = "2026-12-10" });
+        P1.Invoices.Add(new Invoice { Number = "2026-12-001", Year = 2026, Month = 12, Status = InvoiceStatus.Voided, Total = "100", IssuedOn = "2026-12-06", DueOn = "2026-12-11" });
+        P2.Invoices.Add(Draft());
+
+        IssuedInvoice? found = await _billing.InvoiceAsync(asked, CancellationToken.None);
+
+        Assert.Equal(expected, found?.Number);
+    }
+
+    [Fact]
+    public async Task RecordImage_WhereItIs_ToldToTheService()
+    {
+        await _billing.RecordImageAsync("2026-12-001", new SavedImage("2026-12-001.png", "2026-12", "/invoices/2026-12/2026-12-001.png"), CancellationToken.None);
+
+        RecordImageRequest request = Assert.Single(_housing.Requests<RecordImageRequest>("RecordImage"));
+        Assert.Equal(("2026-12-001", "2026-12-001.png", "2026-12"), (request.Number, request.FileName, request.Path));
     }
 
     [Theory]

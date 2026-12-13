@@ -114,4 +114,27 @@ public class TelegramClientTests
         JsonElement button = server.Calls[1].Body.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][0];
         Assert.Equal(("Save", "save:3"), (button.GetProperty("text").GetString(), button.GetProperty("callback_data").GetString()));
     }
+
+    [Fact]
+    public async Task SendPhoto_AFileOnDisk_SentAsAFormWithItsCaption()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.CreateVersion7()}.png");
+        await File.WriteAllBytesAsync(path, [137, 80, 78, 71]);
+        using FakeServer server = Telegram("""{"message_id":1,"date":0,"chat":{"id":1001,"type":"private"},"photo":[]}""");
+        using HttpClient http = new HttpClient(server);
+
+        try
+        {
+            await new TelegramClient(Token, http).SendPhotoAsync(1001, path, "Room AT1_P1, invoice 2026-12-001", CancellationToken.None);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        (string called, JsonElement form) = Assert.Single(server.Calls);
+        Assert.EndsWith("/sendPhoto", called, StringComparison.Ordinal);
+        Assert.Contains("Room AT1_P1, invoice 2026-12-001", form.GetString(), StringComparison.Ordinal);
+        Assert.Contains(Path.GetFileName(path), form.GetString(), StringComparison.Ordinal);
+    }
 }

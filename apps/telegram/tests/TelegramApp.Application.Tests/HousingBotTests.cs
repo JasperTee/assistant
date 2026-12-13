@@ -14,6 +14,7 @@ public class HousingBotTests
     private readonly FakeWorkbook _workbook = new FakeWorkbook();
     private readonly FakeOwners _owners = new FakeOwners();
     private readonly FakeBilling _billing = new FakeBilling();
+    private readonly FakeInvoiceImages _images = new FakeInvoiceImages();
     private readonly FakeLlm _llm = new FakeLlm();
     private readonly FakeSpending _spending = new FakeSpending();
     private readonly FakeTranslations _translations = new FakeTranslations();
@@ -24,7 +25,7 @@ public class HousingBotTests
     {
         LimitedLlm llm = new LimitedLlm(_llm, _spending, 10m, _clock);
         Words words = new Words(_translations, llm, _clock, NullLogger<Words>.Instance);
-        return new HousingBot(_telegram, _handled, _housing, _workbook, _billing, _owners, llm, words, new ShortMemory(_clock), OwnerId, _clock, NullLogger<HousingBot>.Instance);
+        return new HousingBot(_telegram, _handled, _housing, _workbook, _billing, _images, _owners, llm, words, new ShortMemory(_clock), OwnerId, _clock, NullLogger<HousingBot>.Instance);
     }
 
     private static IncomingMessage FromOwner(long updateId, string? text, string? language = null) =>
@@ -545,7 +546,7 @@ public class HousingBotTests
     {
         ShownDraft shown = Draft("AT1_P1");
         _billing.Answer = new DraftList([], [], [shown], []);
-        _billing.Issuing = new IssuedList([new Phrase(FixedWords.IssuedLine, "AT1_P1", "2026-12-001", 2800000m, new DateOnly(2026, 12, 15))], null);
+        _billing.Issuing = new IssuedList([new Phrase(FixedWords.IssuedLine, "AT1_P1", "2026-12-001", 2800000m, new DateOnly(2026, 12, 15))], null, [Printed("2026-12-001")]);
         _llm.Answers(null, "show_drafts");
         _telegram.Deliver(FromOwner(1, "what is waiting?"), Pressed(2, "issue:1"), Pressed(3, "issue:1"));
 
@@ -556,13 +557,56 @@ public class HousingBotTests
         Assert.Equal(Today, issuedOn);
         Assert.Equal("Issued 1 invoice(s):\n- AT1_P1: invoice 2026-12-001, 2,800,000, due on 12/15/2026", _telegram.Sent[1].Text);
         Assert.Equal(FixedWords.DraftsOld, _telegram.Sent[2].Text);
+        Assert.Equal(["Area 1", "Room AT1_P1, invoice 2026-12-001", "Issued on 12/10/2026, due on 12/15/2026", "Rent: 2,800,000", "Total: 2,800,000"],
+            Assert.Single(_images.Saved).Lines);
+        Assert.Equal(("2026-12-001", new SavedImage("2026-12-001.png", "2026-12", "/invoices/2026-12/2026-12-001.png")), Assert.Single(_billing.Images));
+        Assert.Equal((OwnerId, "/invoices/2026-12/2026-12-001.png", "Room AT1_P1, invoice 2026-12-001"), Assert.Single(_telegram.Photos));
+    }
+
+    private static IssuedInvoice Printed(string number) => new IssuedInvoice(number, "Area 1",
+    [
+        new Phrase(FixedWords.ImageRoom, "AT1_P1", number), new Phrase(FixedWords.ImageDays, Today, new DateOnly(2026, 12, 15)),
+        new Phrase(FixedWords.ItemPlain, "Rent", 2800000m), new Phrase(FixedWords.DraftTotal, 2800000m),
+    ]);
+
+    [Fact]
+    public async Task RunOnce_AnImageFails_TheInvoiceStaysIssuedAndTheOwnerIsTold()
+    {
+        _images.Fails = true;
+        _billing.Answer = new DraftList([], [], [Draft("AT1_P1")], []);
+        _billing.Issuing = new IssuedList([new Phrase(FixedWords.IssuedLine, "AT1_P1", "2026-12-001", 2800000m, new DateOnly(2026, 12, 15))], null, [Printed("2026-12-001")]);
+        _llm.Answers(null, "show_drafts");
+        _telegram.Deliver(FromOwner(1, "show"), Pressed(2, "issue:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.StartsWith("Issued 1 invoice(s):", _telegram.Sent[1].Text, StringComparison.Ordinal);
+        Assert.Equal("I could not make or send the image of invoice 2026-12-001. Ask me to send it again.", _telegram.Sent[2].Text);
+        Assert.Empty(_billing.Images);
+        Assert.Empty(_telegram.Photos);
+    }
+
+    [Theory]
+    [InlineData("2026-12-001", true)]
+    [InlineData("2026-12-009", false)]
+    public async Task RunOnce_TheOwnerAsksForAnInvoiceAgain_ItsImageAloneOrNoSuchInvoice(string asked, bool found)
+    {
+        _billing.Invoices.Add(Printed("2026-12-001"));
+        _llm.Answers(null, "send_invoice", input: $$"""{"invoice":"{{asked}}"}""");
+        _telegram.Deliver(FromOwner(1, "send me the invoice " + asked));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(found ? [] : [$"There is no issued invoice {asked}."], _telegram.Sent.Select(sent => sent.Text));
+        Assert.Equal(found ? ["/invoices/2026-12/2026-12-001.png"] : [], _telegram.Photos.Select(photo => photo.Path));
+        Assert.Equal(found ? 1 : 0, _billing.Images.Count);
     }
 
     [Fact]
     public async Task RunOnce_ADraftChangedSinceItWasShown_ShownAgainUnderANewButton()
     {
         _billing.Answer = new DraftList([], [], [Draft("AT1_P1")], []);
-        _billing.Issuing = new IssuedList([], new DraftList([], [], [Draft("AT1_P1", "b")], []));
+        _billing.Issuing = new IssuedList([], new DraftList([], [], [Draft("AT1_P1", "b")], []), []);
         _llm.Answers(null, "show_drafts");
         _telegram.Deliver(FromOwner(1, "show the invoices"), Pressed(2, "issue:1"));
 

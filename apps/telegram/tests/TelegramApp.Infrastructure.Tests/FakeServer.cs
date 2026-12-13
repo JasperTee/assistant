@@ -16,7 +16,8 @@ internal sealed class FakeServer(string answer) : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         string body = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(cancellationToken);
-        Calls.Add((request.RequestUri!.AbsolutePath, JsonElement.Parse(body)));
+        // a file goes as a form, not JSON: its text is kept as a JSON string
+        Calls.Add((request.RequestUri!.AbsolutePath, body.StartsWith('{') ? JsonElement.Parse(body) : JsonSerializer.SerializeToElement(body)));
         string reply = Answers.FirstOrDefault(pair => request.RequestUri.AbsolutePath.EndsWith(pair.Key, StringComparison.OrdinalIgnoreCase)).Value ?? answer;
         return new HttpResponseMessage(reply.Contains("\"ok\":false", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : HttpStatusCode.OK)
         {
