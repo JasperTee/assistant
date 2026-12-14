@@ -630,6 +630,90 @@ public class HousingBotTests
         Assert.Empty(_billing.Issued);
     }
 
+    private static PaymentPlan Plan(params Phrase[] problems) => new PaymentPlan(
+        problems,
+        [new Phrase(FixedWords.PaymentHeader, "AT1_P3", 2000000m, Today), new Phrase(FixedWords.PaymentPart, "2026-11-003", 1000000m, 0m),
+            new Phrase(FixedWords.PaymentPart, "2026-12-003", 1000000m, 1800000m)],
+        "AT1_P3", Today, [new PaymentPart("2026-11-003", 1000000m, 1000000m), new PaymentPart("2026-12-003", 1000000m, 2800000m)], null);
+
+    [Fact]
+    public async Task RunOnce_APaymentReadBack_RecordedOnceAtTheButton()
+    {
+        _billing.Plan = Plan();
+        _llm.Answers(null, "record_payment", input: """{"room":"AT1_P3","amount":"2000000","paid_on":"2026-12-09"}""");
+        _telegram.Deliver(FromOwner(1, "P3 paid 2 million on the 9th"), Pressed(2, "pay:1"), Pressed(3, "pay:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal((new GivenPayment("AT1_P3", "2000000"), new DateOnly(2026, 12, 9)), Assert.Single(_billing.Planned));
+        Assert.Equal(
+            "AT1_P3 paid 2,000,000 on 12/10/2026:\n- Invoice 2026-11-003: 1,000,000; balance after it: 0\n"
+            + "- Invoice 2026-12-003: 1,000,000; balance after it: 1,800,000\nPress Record to record it.",
+            _telegram.Sent[0].Text);
+        Assert.Equal(("Record", "pay:1"), _telegram.Buttons[0]);
+        Assert.Same(_billing.Plan, Assert.Single(_billing.Paid));
+        Assert.Equal("Recorded.\n- Invoice 2026-11-003: 1,000,000; balance after it: 0\n- Invoice 2026-12-003: 1,000,000; balance after it: 1,800,000",
+            _telegram.Sent[1].Text);
+        Assert.Equal(FixedWords.PaymentOld, _telegram.Sent[2].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_APaymentWithARestToName_AskedWithoutAButtonThenTheTypeNamed()
+    {
+        _billing.Plan = Plan(new Phrase(FixedWords.PaymentRestAsk, "AT1_P3", 200000m, "RENT (Rent)"));
+        _llm.Answers(null, "record_payment", input: """{"room":"AT1_P3","amount":"4000000"}""");
+        _llm.Answers(null, "put_rest_as", input: """{"charge_type":"RENT"}""");
+        _llm.Answers(null, "put_rest_as", input: """{"charge_type":"RENT"}""");
+        _telegram.Deliver(FromOwner(1, "P3 paid 4 million"));
+        HousingBot bot = Start();
+
+        await bot.RunOnceAsync(CancellationToken.None);
+        _billing.Plan = Plan();
+        _telegram.Deliver(FromOwner(2, "take it off the rent"), FromOwner(3, "the rent"));
+        await bot.RunOnceAsync(CancellationToken.None);
+
+        Assert.EndsWith("AT1_P3 gets 200,000 more than its invoices. Tell me which charge type to put it on the tab as: RENT (Rent).", _telegram.Sent[0].Text, StringComparison.Ordinal);
+        Assert.False(_telegram.Buttons.ContainsKey(0));
+        Assert.Equal(
+            [(new GivenPayment("AT1_P3", "4000000"), Today), (new GivenPayment("AT1_P3", "4000000", "RENT"), Today)],
+            _billing.Planned);
+        Assert.Contains("App: asked which charge type the rest of the payment goes on the tab as", _llm.Asked[1].Message, StringComparison.Ordinal);
+        Assert.Equal(("Record", "pay:1"), _telegram.Buttons[1]);
+        // once it is planned without a question, a type named again is too late
+        Assert.Equal(FixedWords.PaymentOld, _telegram.Sent[^1].Text);
+    }
+
+    [Fact]
+    public async Task RunOnce_ARecordButtonAfterANewerOne_RecordsNothing()
+    {
+        _billing.Plan = Plan();
+        _billing.Answer = new DraftList([], [], [Draft("AT1_P1")], []);
+        _llm.Answers(null, "record_payment", input: """{"room":"AT1_P3","amount":"2000000"}""");
+        _llm.Answers(null, "show_drafts");
+        _telegram.Deliver(FromOwner(1, "P3 paid 2 million"), FromOwner(2, "show"), Pressed(3, "pay:1"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(FixedWords.PaymentOld, _telegram.Sent[2].Text);
+        Assert.Empty(_billing.Paid);
+    }
+
+    [Theory]
+    [InlineData("""{"late_only":true}""", true)]
+    [InlineData("""{"late_only":false}""", false)]
+    [InlineData("""{}""", false)]
+    public async Task RunOnce_WhoOwesWhat_TheListOrOnlyTheLate(string input, bool lateOnly)
+    {
+        _billing.Unpaid.AddRange([new Phrase(FixedWords.LateLine, "AT1_P3", "2026-11-003", 1000000m, 34), new Phrase(FixedWords.UnpaidTotal, 1000000m)]);
+        _llm.Answers(null, "show_unpaid", input: input);
+        _telegram.Deliver(FromOwner(1, "who is late?"));
+
+        await Start().RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal([lateOnly], _billing.AskedUnpaid);
+        Assert.Equal("- AT1_P3: invoice 2026-11-003, 1,000,000 owed, 34 day(s) late\n- Owed in all: 1,000,000", Assert.Single(_telegram.Sent).Text);
+    }
+
     [Fact]
     public async Task RunOnce_ACollectionDay_TheBotWritesFirstOnceADayFromEightOClock()
     {

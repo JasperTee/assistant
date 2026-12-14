@@ -67,6 +67,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
 | [62](#adr-62--the-workbook-stays-in-a-folder) | The workbook stays in a folder | 2026-12-11 |
 | [63](#adr-63--bills-in-chat) | Bills in chat | 2026-12-13 |
+| [64](#adr-64--payments-in-chat) | Payments in chat | 2026-12-14 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -906,3 +907,15 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The bot writes first** on an area's collection day, from 8 o'clock: the rooms lived in to read. Once a day; a restart that day may send it again.
 - **Cost:** a misread number is saved before the owner sees it; the draft shows it, and the right number sent again corrects it before anything is issued. A correction is several calls: if one is refused, what came before it stays done, and the bot says so.
 - **Not yet:** readings from a photo; the service's reasons are in English.
+
+## ADR-64 — Payments in chat
+
+- **Context:** the owner is told "P3 paid 2 million" or pays a deposit back, and wants it on the invoices without working out which. The service records one payment on one invoice; choosing the invoices and asking about an overpayment belong to the app (requirements, "Who does what").
+- **Options:** (a) the payment read back, recorded at a button; (b) recorded at once, like the readings (ADR-63), and removed if wrong. For a payment beyond what is owed: (a) put on the tab as a CREDIT charge type the owner adds; (b) taken off the rent; (c) the owner names the charge type each time.
+- **Chosen:** (a) and (c), by the owner.
+  - **Oldest first:** money from a tenant goes to the room's issued invoices the tenant owes, oldest month first, each up to its balance; money paid back goes the same way to the invoices the owner owes (a negative balance, such as a deposit given back). The bot reads it back, one line per invoice with its balance after, under a Record button. Recording checks that no balance changed since; if one did, nothing is recorded and the owner sends it again.
+  - **The rest:** what is paid beyond those invoices, also a payment when nothing is owed, goes on the room's tab for its next invoice, as the charge type the owner names: the bot asks each time and lists the area's types. The bot keeps the payment while it waits; the LLM only names the type. The rest is a credit (negative) when the tenant paid more.
+  - **Who owes what:** every issued invoice not paid in full, or only those past their due day with the days late, what the owner still has to give back, and the total owed.
+- **Cost:** a payment of several invoices is several calls; if one is refused, those before it stay recorded and the bot says so.
+- **Not yet:** removing a payment recorded by mistake; voiding an invoice in chat (HOUSE-11).
+

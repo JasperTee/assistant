@@ -175,6 +175,34 @@ internal sealed class FakeBilling : IBilling
         return Task.FromResult<IReadOnlyList<Phrase>>(Reminders);
     }
 
+    public PaymentPlan Plan { get; set; } = new PaymentPlan([], [], "AT1_P3", new DateOnly(2026, 12, 10), [], null);
+
+    public List<(GivenPayment Payment, DateOnly PaidOn)> Planned { get; } = [];
+
+    public List<PaymentPlan> Paid { get; } = [];
+
+    public List<Phrase> Unpaid { get; } = [];
+
+    public List<bool> AskedUnpaid { get; } = [];
+
+    public Task<PaymentPlan> PlanPaymentAsync(GivenPayment payment, DateOnly paidOn, CancellationToken cancellationToken)
+    {
+        Planned.Add((payment, paidOn));
+        return Task.FromResult(Plan);
+    }
+
+    public Task<IReadOnlyList<Phrase>> PayAsync(PaymentPlan plan, CancellationToken cancellationToken)
+    {
+        Paid.Add(plan);
+        return Task.FromResult<IReadOnlyList<Phrase>>([new Phrase(FixedWords.PaymentRecorded), .. plan.Lines.Skip(1)]);
+    }
+
+    public Task<IReadOnlyList<Phrase>> UnpaidAsync(bool lateOnly, DateOnly today, CancellationToken cancellationToken)
+    {
+        AskedUnpaid.Add(lateOnly);
+        return Task.FromResult<IReadOnlyList<Phrase>>(Unpaid);
+    }
+
     public Task<IssuedInvoice?> InvoiceAsync(string numberOrRoom, CancellationToken cancellationToken) =>
         Task.FromResult(Invoices.FirstOrDefault(invoice => invoice.Number == numberOrRoom));
 

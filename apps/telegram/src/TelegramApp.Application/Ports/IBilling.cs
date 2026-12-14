@@ -53,6 +53,29 @@ public interface IBilling
     /// <returns>A task that completes when it is kept.</returns>
     Task RecordImageAsync(string number, SavedImage image, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Work out a payment: the room's invoices it pays, oldest first; money paid back to the tenant goes to the invoices the owner owes.
+    /// What is paid beyond them goes on the room's tab, as the charge type the owner names, for the next invoice. Nothing is saved.
+    /// </summary>
+    /// <param name="payment">What the owner said.</param>
+    /// <param name="paidOn">The day it was paid.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>The plan, to read back under a button; its problems, such as a rest whose charge type is not named yet.</returns>
+    Task<PaymentPlan> PlanPaymentAsync(GivenPayment payment, DateOnly paidOn, CancellationToken cancellationToken);
+
+    /// <summary>Record a payment as planned, unless a balance it pays changed since: then nothing is recorded.</summary>
+    /// <param name="plan">The plan read back.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>What was recorded, or why not.</returns>
+    Task<IReadOnlyList<Phrase>> PayAsync(PaymentPlan plan, CancellationToken cancellationToken);
+
+    /// <summary>Who owes what: every issued invoice not paid in full, and what the owner still has to give back.</summary>
+    /// <param name="lateOnly">Only the invoices past their due day.</param>
+    /// <param name="today">The owner's today.</param>
+    /// <param name="cancellationToken">Stops the call.</param>
+    /// <returns>One line per invoice, then the total owed; one line when there is none.</returns>
+    Task<IReadOnlyList<Phrase>> UnpaidAsync(bool lateOnly, DateOnly today, CancellationToken cancellationToken);
+
     /// <summary>Issue the drafts shown, unless one of them changed or is gone since: then nothing is issued.</summary>
     /// <param name="drafts">The drafts as they were shown.</param>
     /// <param name="issuedOn">The day they are issued.</param>
@@ -94,6 +117,28 @@ public sealed record DraftList(IReadOnlyList<Phrase> Problems, IReadOnlyList<Phr
 /// <param name="Again">When a draft changed or is gone since it was shown: the drafts as they are now; otherwise null.</param>
 /// <param name="Invoices">The invoices issued, to draw.</param>
 public sealed record IssuedList(IReadOnlyList<Phrase> Issued, DraftList? Again, IReadOnlyList<IssuedInvoice> Invoices);
+
+/// <summary>A payment as the owner said it.</summary>
+/// <param name="Room">The room's full code.</param>
+/// <param name="Amount">The amount as written in digits; negative when the owner paid money back to the tenant.</param>
+/// <param name="RestAs">The charge type code to put what is paid beyond the invoices on the tab as, when the owner named one.</param>
+public sealed record GivenPayment(string Room, string Amount, string? RestAs = null);
+
+/// <summary>A payment worked out, not saved.</summary>
+/// <param name="Problems">Why it cannot be recorded as it is, or what the owner must say first; empty when it can.</param>
+/// <param name="Lines">What it does, to read back: who paid what, each invoice paid, the rest on the tab.</param>
+/// <param name="Room">The room's full code.</param>
+/// <param name="PaidOn">The day it was paid.</param>
+/// <param name="Parts">What goes to each invoice, with its balance before, to see that nothing changed.</param>
+/// <param name="Rest">The charge put on the tab for what is paid beyond the invoices: its type code and amount (negative, a credit); null when none.</param>
+public sealed record PaymentPlan(
+    IReadOnlyList<Phrase> Problems, IReadOnlyList<Phrase> Lines, string Room, DateOnly PaidOn, IReadOnlyList<PaymentPart> Parts, (string Type, decimal Amount)? Rest);
+
+/// <summary>What a payment gives one invoice.</summary>
+/// <param name="Number">The invoice's number.</param>
+/// <param name="Amount">What it gives: positive from the tenant, negative back to the tenant.</param>
+/// <param name="Before">The invoice's balance when the plan was made.</param>
+public sealed record PaymentPart(string Number, decimal Amount, decimal Before);
 
 /// <summary>What the image of an issued invoice shows: no person's name or phone, no bank details (ADR-49, APP-001 G).</summary>
 /// <param name="Number">Its number, such as "2026-12-001".</param>

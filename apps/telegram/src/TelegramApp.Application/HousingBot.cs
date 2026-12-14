@@ -38,6 +38,8 @@ public sealed partial class HousingBot(
         - Take the meter readings the owner sends, such as "P1 1315, P2 1042": call record_readings with every reading. Name each room by its full code and each meter by its charge type code from the <rooms> list; when a room reads one meter only, that is the one. Copy each reading exactly as written. The app saves them and shows the invoices they make; a reading sent again for a room corrects it.
         - Put a charge on a room's tab, such as a penalty, a repair or a credit: call add_charge. Copy the amount as written, in digits.
         - Show the invoices not issued yet: call show_drafts. Only the owner's button issues them; the app then sends each invoice's image.
+        - Record a payment, such as "P3 paid 2 million", or money the owner paid back to a tenant: call record_payment with the amount in digits, negative when paid back. The app reads it back with a button. When the app asked which charge type the rest goes on the tab as and the owner names one, call put_rest_as.
+        - Say who owes what, or only who is late: call show_unpaid.
         - Send the image of an issued invoice again: call send_invoice with its number, such as 2026-12-001, or a room's full code for the room's last one.
         Anything else about rooms, invoices, payments, tenants and papers is still being built. When the owner asks for it, say that you cannot do it yet.
         Never say that you did, saved or sent something. Never make up a figure, a date, a code or a name.
@@ -232,7 +234,7 @@ public sealed partial class HousingBot(
         string rooms = await billing.RoomsAsync(cancellationToken);
         string asked = rooms.Length > 0 ? $"<rooms>\n{rooms}\n</rooms>\n{memory.Recall(text)}" : memory.Recall(text);
         LlmReply? answer = await llm.AskAsync(
-            new LlmRequest(Instructions, asked, [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns, RecordReadings, AddCharge, ShowDrafts, SendInvoice]), cancellationToken);
+            new LlmRequest(Instructions, asked, [ShowStatus, ReadWorkbook, TurnOnMoveIns, TurnOffMoveIns, RecordReadings, AddCharge, ShowDrafts, SendInvoice, RecordPayment, PutRestAs, ShowUnpaid]), cancellationToken);
         if (answer is null)
         {
             return (await words.SayAsync(FixedWords.LimitReached, cancellationToken), null);
@@ -281,6 +283,11 @@ public sealed partial class HousingBot(
         {
             memory.Remember("App", ShowDrafts.Name);
             return await ShowAsync(await billing.DraftsAsync(cancellationToken), cancellationToken);
+        }
+
+        if (await PaymentAsync(answer, cancellationToken) is { } paymentReply)
+        {
+            return paymentReply;
         }
 
         if (answer.Command == SendInvoice.Name && Field(answer.Input, "invoice") is { } wanted)
@@ -477,6 +484,11 @@ public sealed partial class HousingBot(
         if (pressed.StartsWith(IssuePrefix, StringComparison.Ordinal))
         {
             return await IssueAsync(pressed, cancellationToken);
+        }
+
+        if (pressed.StartsWith(PayPrefix, StringComparison.Ordinal))
+        {
+            return (await PayAsync(pressed, cancellationToken), null);
         }
 
         return (await MoveInsOrSaveAsync(pressed, cancellationToken), null);
