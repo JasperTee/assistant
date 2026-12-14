@@ -13,7 +13,7 @@ namespace TelegramApp.Infrastructure.Bills;
 /// </summary>
 /// <param name="housing">The calls to the housing service.</param>
 /// <param name="owners">The owner's id in the housing service.</param>
-public sealed class HousingBilling(CallInvoker housing, IHousingOwner owners) : IBilling
+public sealed partial class HousingBilling(CallInvoker housing, IHousingOwner owners) : IBilling
 {
     private readonly Queries.QueriesClient _queries = new Queries.QueriesClient(housing);
     private readonly Billing.BillingClient _billing = new Billing.BillingClient(housing);

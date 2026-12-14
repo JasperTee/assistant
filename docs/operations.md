@@ -87,6 +87,12 @@ Each invoice issued comes back as a picture to forward to the tenant. The pictur
 folder per month, such as `invoices/2026-12/2026-12-001.png`. Ask "send me invoice 2026-12-001" (or "the last invoice of P1") to get
 one again.
 
+## Payments
+
+Tell the bot "P3 paid 2000000" (or "I gave P1 its deposit back"). It reads back which invoices the money pays, oldest first, and
+the balance left on each; press Record. If the money is more than the room owes, the bot asks which charge type to put the rest on
+the tab as, such as the rent, and it comes off the room's next invoice. Ask "who owes what?" or "who is late?" for the list.
+
 ## The workbook
 
 The Housing bot keeps `housing.xlsx` in `WORKBOOK_DIR`. Send `/workbook` (or ask in your own words): the bot reads the sheets you

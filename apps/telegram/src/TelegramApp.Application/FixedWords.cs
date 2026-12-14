@@ -369,6 +369,57 @@ public static class FixedWords
     /// <summary>Asked for an invoice that is not issued.</summary>
     public const string NoInvoice = "There is no issued invoice {0}.";
 
+    /// <summary>A payment read back: the room, the amount and the day.</summary>
+    public const string PaymentHeader = "{0} paid {1} on {2}:";
+
+    /// <summary>Money paid back to a tenant, read back: the room, the amount and the day.</summary>
+    public const string PaymentBackHeader = "Paid back to {0}: {1} on {2}:";
+
+    /// <summary>What a payment gives one invoice, and its balance after.</summary>
+    public const string PaymentPart = "Invoice {0}: {1}; balance after it: {2}";
+
+    /// <summary>What is paid beyond the invoices, put on the tab.</summary>
+    public const string PaymentRest = "{0} beyond the invoices goes on the tab of {1} as {2}: {3}, for its next invoice.";
+
+    /// <summary>What is paid beyond the invoices, before the owner names its charge type: the room, the rest, and the types to choose from.</summary>
+    public const string PaymentRestAsk = "{0} gets {1} more than its invoices. Tell me which charge type to put it on the tab as: {2}.";
+
+    /// <summary>Under a payment read back.</summary>
+    public const string PaymentAsk = "Press Record to record it.";
+
+    /// <summary>The button that records a payment.</summary>
+    public const string Record = "Record";
+
+    /// <summary>A payment recorded.</summary>
+    public const string PaymentRecorded = "Recorded.";
+
+    /// <summary>A balance changed since the payment was read back.</summary>
+    public const string PaymentChanged = "A balance changed since I read the payment back, so nothing was recorded. Send the payment again.";
+
+    /// <summary>An older Record button, or one already pressed.</summary>
+    public const string PaymentOld = "That payment is not the latest one I read back; nothing was recorded.";
+
+    /// <summary>A payment amount that cannot be read.</summary>
+    public const string ProblemPayment = "{0}: a payment of {1} cannot be recorded; send it in digits.";
+
+    /// <summary>An invoice not paid in full, not yet due.</summary>
+    public const string UnpaidLine = "{0}: invoice {1}, {2} owed, due on {3}";
+
+    /// <summary>An invoice past its due day.</summary>
+    public const string LateLine = "{0}: invoice {1}, {2} owed, {3} day(s) late";
+
+    /// <summary>Money the owner still has to give back.</summary>
+    public const string OwedBackLine = "{0}: invoice {1}, {2} to give back";
+
+    /// <summary>The total owed.</summary>
+    public const string UnpaidTotal = "Owed in all: {0}";
+
+    /// <summary>Nothing is owed.</summary>
+    public const string NothingUnpaid = "Every invoice is paid.";
+
+    /// <summary>Nothing is late.</summary>
+    public const string NothingLate = "Nobody is late.";
+
     /// <summary>All of them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -387,6 +438,6 @@ public static class FixedWords
         MoveInsAskOn, MoveInsAskOff, TurnOn, TurnOff, MoveInsTurnedOn, MoveInsTurnedOff, MoveInsAlreadyOn, MoveInsAlreadyOff, MoveInsNoOwner, MoveInsOld,
         DraftHeader, DraftMoveInHeader, ItemMetered, ItemDays, ItemNoted, ItemPlain, DraftTotal, DraftsAsk, NoDrafts, StillWaiting,
         ProblemNoRoom, ProblemNoMeter, ProblemNoChargeType, ProblemReading, ProblemAmount, BillRefused, ChargeAdded, Issue, IssuedLine,
-        IssuedHeader, DraftsChanged, DraftsOld, BillNoOwner, CollectionDay, ImageRoom, ImageDays, ImageFailed, NoInvoice,
+        IssuedHeader, DraftsChanged, DraftsOld, BillNoOwner, CollectionDay, ImageRoom, ImageDays, ImageFailed, NoInvoice, PaymentHeader, PaymentBackHeader, PaymentPart, PaymentRest, PaymentRestAsk, PaymentAsk, Record, PaymentRecorded, PaymentChanged, PaymentOld, ProblemPayment, UnpaidLine, LateLine, OwedBackLine, UnpaidTotal, NothingUnpaid, NothingLate,
     ];
 }
