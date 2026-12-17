@@ -1,10 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Assistant.Domain/Assistant.Domain.csproj" />
     <Project Path="src/Assistant.Application/Assistant.Application.csproj" />
     <Project Path="src/Assistant.Infrastructure/Assistant.Infrastructure.csproj" />
     <Project Path="src/Assistant.Telegram/Assistant.Telegram.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Assistant.Domain.Tests/Assistant.Domain.Tests.csproj" />
     <Project Path="tests/Assistant.Tests/Assistant.Tests.csproj" />
   </Folder>
 </Solution>
