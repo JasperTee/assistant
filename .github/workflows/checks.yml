@@ -41,3 +41,17 @@ jobs:
       - run: dotnet format --verify-no-changes
       - run: dotnet build
       - run: dotnet test --no-build
+
+  assistant:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/assistant
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet format --verify-no-changes
+      - run: dotnet build
+      - run: dotnet test --no-build
