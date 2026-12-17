@@ -67,6 +67,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
 | [62](#adr-62--the-workbook-stays-in-a-folder) | The workbook stays in a folder | 2026-12-11 |
 | [63](#adr-63--bills-in-chat) | Bills in chat | 2026-12-13 |
+| [78](#adr-78--a-new-assistant-around-the-existing-housing-service) | A new assistant around the existing Housing service | 2026-12-17 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -906,3 +907,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
   - **The bot writes first** on an area's collection day, from 8 o'clock: the rooms lived in to read. Once a day; a restart that day may send it again.
 - **Cost:** a misread number is saved before the owner sees it; the draft shows it, and the right number sent again corrects it before anything is issued. A correction is several calls: if one is refused, what came before it stays done, and the bot says so.
 - **Not yet:** readings from a photo; the service's reasons are in English.
+
+## ADR-78 — A new assistant around the existing Housing service
+
+- **Context** — The assistant will serve multiple channels while keeping existing Housing capabilities and access to legacy data.
+- **Options** — Extend the Telegram app or build a channel-independent application with fresh adapters.
+- **Chosen** — Build the application afresh. Preserve the Housing service, its tests and its gRPC contracts. Start with an authorized invoice query using the service's own figures. Keep the old runtime until compatibility and recovery have been demonstrated. This supersedes the Telegram-only application direction in ADR-03 and ADR-56 for the replacement. Deployment topology remains open.
+- **Logical architecture approved on 2026-12-17** — Interfaces use controlled ingress and delivery adapters. Shared Application / Orchestration owns deterministic execution, optional supervisor and specialist reasoning, fixed tools, retrieval and bounded RLM. The orchestrator checks authorization, confirmation and budgets. Business services own their workflows and transactions behind gRPC. Typed queries can bypass models entirely.
+- **Cost** — Two implementations coexist while old behavior and data compatibility are verified. Only one writer and poller can be active at switchover.
