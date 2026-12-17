@@ -69,6 +69,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [63](#adr-63--bills-in-chat) | Bills in chat | 2026-12-13 |
 | [78](#adr-78--a-new-assistant-around-the-existing-housing-service) | A new assistant around the existing Housing service | 2026-12-17 |
 | [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules | 2026-12-18 |
+| [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery | 2026-12-18 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -924,3 +925,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen** — Model them in `Assistant.Domain` within the shared orchestration layer. The execution task owns step transitions, exact approvals, bounded attempts and the task budget. Current grants must still match the original operation and policy version at dispatch. A disclosure policy controls where a fragment may be used. A schedule produces a stable occurrence key.
 - **Scope** — Start with explicit expiry and single-use confirmation for WriteSelf and External. Forbidden operations stay blocked. The new domain enables no Housing writes. ADR-63 continues to describe the existing app. The Owner must settle immediate recording exceptions before enabling those operations in the replacement.
 - **Cost** — In-memory checks govern one task instance. The future host must authenticate input, supply trusted current facts and persist decisions, claims, reservations and outcomes atomically. Verify service idempotency, reconciliation after lost replies and restart safety before switching traffic.
+
+## ADR-80 — Assistant context and tool discovery
+
+- **Context** — Several delivery channels and model providers can serve the same owner. Remembered information and visible tool schemas can become stale or reach an unintended audience.
+- **Options** — Let each adapter select context and describe tools independently, or share the rules behind provider-independent contracts in the assistant domain.
+- **Chosen** — Use `IContextSource` to resolve opaque references for a specific audience and time. `Message` and `MemoryItem` inherit the common checks from `ContextSource`. Bind token estimates to exact revisions. Evaluate tool visibility against a trusted role, channel, input kind, current grant and explicit permission to disclose the schema. ADR-79 still governs dispatch.
+- **Scope** — Retain the ADR-58 ceiling for recent messages. In this implementation, each memory revision requires evidence, an explicit expiry and owner confirmation. Keep all content, provider selection, token measurement and persistent storage outside the domain. This change enables no live retention.
+- **Cost** — Recheck the revision and disclosure when resolving actual content. The host must invalidate derived data on correction or forgetting and serialize competing updates across processes. A returned reference alone conveys no authority.

@@ -8,5 +8,8 @@
     <Using Include="Assistant.Domain.Scheduling" />
     <Using Include="Assistant.Domain.Intelligence" />
     <Using Include="Assistant.Domain.Context" />
+    <Using Include="Assistant.Domain.Conversations" />
+    <Using Include="Assistant.Domain.Memory" />
+    <Using Include="Assistant.Domain.Tools" />
   </ItemGroup>
 </Project>

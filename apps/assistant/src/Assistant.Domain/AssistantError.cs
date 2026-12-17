@@ -12,4 +12,10 @@ public enum AssistantError
     AnalysisLimit = 301,
     InsufficientBudget = 302,
     InvalidSettlement = 303,
+    InvalidContext = 401,
+    ContextUnavailable = 402,
+    InvalidMessage = 403,
+    StaleRevision = 404,
+    InvalidMemory = 405,
+    InvalidCapability = 406,
 }

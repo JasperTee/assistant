@@ -31,10 +31,13 @@ public sealed class ActionScope
 
     public Guid OwnerId { get; }
 
+    internal bool Allows(ActionPolicy? policy) =>
+        policy is { IsAllowed: true }
+        && _grants.TryGetValue(policy.Operation, out ActionPolicy? granted) && granted == policy;
+
     internal ActionPolicy Require(string operation)
     {
-        if (!_grants.TryGetValue(operation, out ActionPolicy? policy)
-            || policy.Risk is not (RiskLevel.Read or RiskLevel.WriteSelf or RiskLevel.External))
+        if (!_grants.TryGetValue(operation, out ActionPolicy? policy) || !policy.IsAllowed)
         {
             throw new AssistantException(AssistantError.AccessDenied);
         }

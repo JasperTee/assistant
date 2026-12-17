@@ -10,12 +10,15 @@ public sealed class DisclosurePolicy
     public DisclosurePolicy(Guid ownerId, IEnumerable<ContextScope> audiences)
     {
         ArgumentNullException.ThrowIfNull(audiences);
+        OwnerId = ownerId;
         _allowed = audiences.ToFrozenSet();
         if (ownerId == Guid.Empty || _allowed.Any(item => item is not { IsValid: true } || item.OwnerId != ownerId))
         {
             throw new AssistantException(AssistantError.AccessDenied);
         }
     }
+
+    public Guid OwnerId { get; }
 
     public bool Allows(ContextScope? request) => request is not null && _allowed.Contains(request);
 }

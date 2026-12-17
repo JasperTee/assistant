@@ -434,3 +434,17 @@ flowchart TD
 - **Recovery** retains verified step outcomes when cancellation or failure interrupts a plan. Inspect a step to read its latest attempt and retry time. Reconcile an ambiguous result against authoritative evidence. Retry only after a verified absence of effects. A write retry needs a fresh approval.
 - **Scheduling and disclosure** are independent rules. Schedule ID and intended UTC instant identify an occurrence. The original time zone stays with the schedule. An occurrence grants no authority. Each context fragment has explicit allowed combinations of owner, role, recipient and purpose.
 - **Integration still required** includes authenticating the owner, loading registered policies, canonicalizing action references, providing trusted time and enforcing a durable unique occurrence key. Test simultaneous workers, recovery after dispatch, atomic consumption of approvals and budget, provider settlement and service-side deduplication when storage and execution adapters exist.
+
+### Conversation, memory and tool discovery
+
+[ADR-80](decisions.md#adr-80--assistant-context-and-tool-discovery) covers the inputs to a single assistant call. The host supplies trusted identities, current time, source objects, estimates and registrations. The domain holds opaque references to approved projections.
+
+| Model | Rule |
+| --- | --- |
+| `Conversation` and `Message` | Keep up to 20 turns for at most 24 hours per owner and conversation. Reject out-of-order deliveries and duplicates in the active window. Eviction and closure invalidate held messages. |
+| `MemoryItem` | Propose a preference, decision or project note with provenance. Confirm the exact revision before recall. Correction replaces the revision and returns it to proposed. Forgetting ends recall permanently for that instance. |
+| `IContextSource` and `ContextSource` | Resolve references only within the validity interval and for an explicitly allowed owner, role, recipient and purpose. Expiry is exclusive. |
+| `ContextBudget` | Reserve output and safety space within total capacity, apply the input limit and subtract fixed input. Recheck each measured revision. Require all essentials to fit, then take optional items in caller priority order. |
+| `AgentRole`, `Capability` and `ToolPolicy` | Match the exact operation, version, risk, channel and input kind. Require a current owner grant and schema disclosure. Dispatch still checks current authority and approval. |
+
+Locks protect mutations on a single object. The application must revalidate snapshots before use, coordinate across workers and remove stale content from stores and caches. No model, channel or storage adapter is wired to these rules yet.
