@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Assistant.Application/Assistant.Application.csproj" />
+    <PackageReference Include="Telegram.Bot" Version="22.10.5.1" />
+  </ItemGroup>
+</Project>
