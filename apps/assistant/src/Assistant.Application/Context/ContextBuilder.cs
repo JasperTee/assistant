@@ -45,7 +45,9 @@ public sealed class ContextBuilder(IContextReader reader, TimeProvider clock, in
         {
             cancellationToken.ThrowIfCancellationRequested();
             ContextCandidate item = byRevision[revision];
-            IContextReader.Projection? projection = await reader.ReadRevisionAsync(revision, audience, cancellationToken);
+            IContextReader.Projection? projection = item.Source.Resolve(audience, clock.GetUtcNow()) == revision
+                ? await reader.ReadRevisionAsync(revision, audience, cancellationToken)
+                : null;
             if (projection is null || projection.Revision != revision || string.IsNullOrWhiteSpace(projection.Text)
                 || item.Source.Resolve(audience, clock.GetUtcNow()) != revision)
             {

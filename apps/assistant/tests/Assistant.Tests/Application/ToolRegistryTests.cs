@@ -3,6 +3,7 @@ using Assistant.Application.Tools;
 using Assistant.Contracts;
 using Assistant.Domain.Authorization;
 using Assistant.Domain.Intelligence;
+using Housing.Contracts.V1;
 using static Assistant.Tests.Application.ReadScenario;
 
 namespace Assistant.Tests.Application;
@@ -21,7 +22,7 @@ public class ToolRegistryTests
     public async Task List_UnregisteredToolsAreHidden()
     {
         ReadScenario s = new ReadScenario { Listed = [Schema, Schema with { Policy = Read with { Operation = "other" } }] };
-        Assert.IsType<OutgoingMessage.Data<InvoiceView>>(await s.RunAsync(s.Text()));
+        Assert.IsType<OutgoingMessage.Data<Invoice>>(await s.RunAsync(s.Text()));
         AgentContext.Tool visible = Assert.Single(Assert.Single(s.Prompts).Tools);
         Assert.Equal(new AgentContext.Tool(Read.Operation, Read.Version, Schema.InputSchema), visible);
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Grpc.Core;
+using Housing.Contracts.V1;
 using Wire = Housing.Api.Contracts;
 
 namespace Assistant.Tests;
@@ -32,7 +33,7 @@ public class GrpcInvoiceReaderTests
             Metadata.Entry header = Assert.Single(options.Headers!);
             Assert.Equal("owner-id", header.Key);
             Assert.Equal(_owner.ToString("D"), header.Value);
-            Assert.Equal(new InvoiceView(RecordingCallInvoker.Number, 2026, 12, InvoiceStatus.Issued,
+            Assert.Equal(new Invoice(RecordingCallInvoker.Number, 2026, 12, InvoiceStatus.Issued,
                 -125.25m, -25m, -100.25000000000000000000000001m, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 10)), result.Invoice);
         }
         finally
@@ -50,7 +51,7 @@ public class GrpcInvoiceReaderTests
 
         InvoiceResult.Found result = Assert.IsType<InvoiceResult.Found>(await ReadAsync());
 
-        Assert.Equal(new InvoiceView(RecordingCallInvoker.Number, 2026, 12, InvoiceStatus.Voided,
+        Assert.Equal(new Invoice(RecordingCallInvoker.Number, 2026, 12, InvoiceStatus.Voided,
             decimal.MaxValue, 0.0000000000000000000000000001m, -100.25m, null, null), result.Invoice);
     }
 

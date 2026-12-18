@@ -70,6 +70,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [78](#adr-78--a-new-assistant-around-the-existing-housing-service) | A new assistant around the existing Housing service | 2026-12-17 |
 | [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules | 2026-12-18 |
 | [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery | 2026-12-18 |
+| [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts | 2026-12-18 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -933,3 +934,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen** — Use `IContextSource` to resolve opaque references for a specific audience and time. `Message` and `MemoryItem` inherit the common checks from `ContextSource`. Bind token estimates to exact revisions. Evaluate tool visibility against a trusted role, channel, input kind, current grant and explicit permission to disclose the schema. ADR-79 still governs dispatch.
 - **Scope** — Retain the ADR-58 ceiling for recent messages. In this implementation, each memory revision requires evidence, an explicit expiry and owner confirmation. Keep all content, provider selection, token measurement and persistent storage outside the domain. This change enables no live retention.
 - **Cost** — Recheck the revision and disclosure when resolving actual content. The host must invalidate derived data on correction or forgetting and serialize competing updates across processes. A returned reference alone conveys no authority.
+
+## ADR-81 — MCP and generated business contracts
+
+- **Context** — Fixed requests and AI-assisted requests need the same authorized business capabilities. C# and Python consumers need consistent types, precision and field visibility.
+- **Options** — Maintain separate gRPC and MCP application routes or use MCP with versioned schemas and generated bindings for fixed consumers.
+- **Chosen** — Use MCP for all layer 3 to layer 4 business calls, including direct commands, validated proposals and scheduled work. Keep gRPC and gRPC-Web above that boundary where applicable. Co-hosted delivery can use the application interface. Each service owns its JSON Schemas under `contracts/`. Generate C# and Python models from those schemas. The Housing invoice read replaces the Assistant-local view with one generated contract.
+- **Scope** — Supersede the application-to-business transport in ADR-78. Preserve the existing Housing gRPC contract and private command during migration. Discovery grants no authority. Validate service identity, approved schemas, scope, result and recipient. SYS-004 verifies the read contract offline. Live MCP routing and cutover remain separate.
+- **Cost** — Both bindings need reproducible generation, drift checks and compatibility tests. Fixed consumers migrate explicitly when a breaking contract changes.

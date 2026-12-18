@@ -1,0 +1,50 @@
+# Shared contracts
+
+Housing owns the [request](housing/v1/get-invoice-request.schema.json) and
+[successful result](housing/v1/invoice.schema.json) for `invoice.get` v1.
+These JSON Schemas define the public fields for both languages. The Assistant
+owns the [message envelopes](Assistant). Its host supplies the authenticated
+owner and execution context separately.
+
+## Generate and verify
+
+Run these commands from the repository root with Python 3.13. Generation uses
+only the standard library and local inputs. The generator supports the closed
+object shapes in these two schemas and the local amount reference.
+
+```sh
+python3 -B contracts/generate.py
+python3 -B contracts/generate.py --check
+python3 -B -m unittest discover -s contracts/housing/tests
+```
+
+Commit the schemas and generated files together. CI runs the read-only
+`--check` on the checkout before any regeneration. It fails for missing,
+edited or extra generated files. Review obsolete files explicitly when
+changing the output set. Both test suites use the [same fixtures](housing/fixtures).
+Run the C# suite with `dotnet test` from `apps/assistant`.
+
+## Use the bindings
+
+- Reference [Housing.Contracts.csproj](housing/Housing.Contracts.csproj) for
+  `Housing.Contracts.V1`. Use `FromJson` and `ToJson` on the generated records.
+- Add `contracts/housing/generated/python` to the Python import path and import
+  `GetInvoiceRequest`, `Invoice` and `InvoiceStatus` from `housing_contracts.v1`.
+  Use `from_json` and `to_json` on the frozen dataclasses.
+
+The request contains only the invoice number. Decode a successful MCP
+`structuredContent` object and check its number against the authorized lookup.
+The codecs reject duplicate or extra fields. Amounts are fixed-point strings
+with a maximum scale of 28 and a 96-bit unsigned coefficient after removing
+redundant fractional zeros. Dates use `yyyy-MM-dd`. Omit absent dates.
+
+## Compatibility
+
+Publish incompatible changes under a new version and migrate consumers
+explicitly. Keep v1 available until its consumers have switched. Discovery
+must match both approved schemas and the registered service.
+
+The private Telegram command still uses the existing Housing gRPC API.
+`GrpcInvoiceReader` projects that response into the generated invoice.
+The shared read uses an offline MCP substitute in tests and has no gRPC
+fallback. See [ADR-81](../docs/decisions.md#adr-81--mcp-and-generated-business-contracts).

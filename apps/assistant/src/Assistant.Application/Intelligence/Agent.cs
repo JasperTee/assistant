@@ -40,6 +40,8 @@ public abstract class Agent : IAgent
             throw new AssistantException(AssistantError.AccessDenied);
         }
 
+        // Building context may have consumed the remaining time or invalidated access.
+        await revalidate(cancellationToken);
         Guid id = Guid.CreateVersion7();
         if (!await _ledger.ReserveAsync(ownerId, taskId, id, Limit, cancellationToken))
         {

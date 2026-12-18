@@ -3,6 +3,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../contracts/housing/Housing.Contracts.csproj" />
+    <None Include="../../../../contracts/housing/v1/*.json" Link="v1/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../contracts/housing/fixtures/*" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Assistant.Application/Assistant.Application.csproj" />
     <ProjectReference Include="../../src/Assistant.Infrastructure/Assistant.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Assistant.Telegram/Assistant.Telegram.csproj" />

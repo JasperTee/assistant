@@ -1,5 +1,6 @@
 using Assistant.Contracts;
 using Assistant.Domain.Context;
+using Housing.Contracts.V1;
 
 namespace Assistant.Tests.Application;
 
@@ -9,7 +10,7 @@ public class ContextBuilderTests
     public async Task Build_OnlyPermittedDataReachesModel()
     {
         ReadScenario s = new ReadScenario();
-        Assert.IsType<OutgoingMessage.Data<InvoiceView>>(await s.RunAsync(s.Text()));
+        Assert.IsType<OutgoingMessage.Data<Invoice>>(await s.RunAsync(s.Text()));
         Assert.Equal("short replies", Assert.Single(Assert.Single(s.Prompts).Evidence));
         Assert.Equal(s.Audience("supervisor"), Assert.Single(s.Audiences));
     }
@@ -42,7 +43,7 @@ public class ContextBuilderTests
         }
         else
         {
-            Assert.IsType<OutgoingMessage.Data<InvoiceView>>(result);
+            Assert.IsType<OutgoingMessage.Data<Invoice>>(result);
             Assert.Empty(Assert.Single(s.Prompts).Evidence);
         }
     }
@@ -79,5 +80,37 @@ public class ContextBuilderTests
         Assert.Empty(s.Audiences);
         Assert.Empty(s.Prompts);
         Assert.Equal(0, s.Invocations);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Build_SecondSourceRevokedBeforeRead_NeverRequestsIt(bool required)
+    {
+        ReadScenario s = new ReadScenario { Required = required };
+        ReadScenario first = new ReadScenario { Access = s.Access };
+        s.ExtraCandidate = new ContextCandidate(first, first.Revision!, 5, true);
+        int reads = 0;
+        s.OnRead = () =>
+        {
+            reads++;
+            s.Revision = null;
+        };
+
+        OutgoingMessage result = await s.RunAsync(s.Text());
+        Assert.Equal(1, reads);
+        if (required)
+        {
+            Assert.IsType<OutgoingMessage.Failed>(result);
+            Assert.Empty(s.Prompts);
+            Assert.Equal(0, s.Reservations);
+            Assert.Equal(0, s.Invocations);
+        }
+        else
+        {
+            Assert.IsType<OutgoingMessage.Data<Invoice>>(result);
+            Assert.Single(Assert.Single(s.Prompts).Evidence);
+            Assert.Equal(1, s.Invocations);
+        }
     }
 }

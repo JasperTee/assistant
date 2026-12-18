@@ -9,7 +9,11 @@ public abstract record OutgoingMessage
     public sealed record Clarification(string Field) : OutgoingMessage;
     public sealed record Violation(int Code, string Subject);
     public sealed record Failed(Failure Reason, int? RuleCode = null,
-        IReadOnlyList<Violation>? Violations = null) : OutgoingMessage;
+        IReadOnlyList<Violation>? Violations = null) : OutgoingMessage
+    {
+        public IReadOnlyList<Violation>? Violations { get; } =
+            Violations is null ? null : Array.AsReadOnly(Violations.ToArray());
+    }
 
     public enum Failure
     {

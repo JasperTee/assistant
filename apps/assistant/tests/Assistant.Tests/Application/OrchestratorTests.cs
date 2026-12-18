@@ -1,6 +1,7 @@
 using Assistant.Application.Intelligence;
 using Assistant.Contracts;
 using Assistant.Domain.Budget;
+using Housing.Contracts.V1;
 using static Assistant.Tests.Application.ReadScenario;
 
 namespace Assistant.Tests.Application;
@@ -13,7 +14,7 @@ public class OrchestratorTests
         ReadScenario s = new ReadScenario { Funded = false, Infer = _ => throw new TimeoutException() };
         s.Access = s.Access with { ModelAccess = new Domain.Context.DisclosurePolicy(s.Request.Delivery.OwnerId, []) };
         OutgoingMessage reply = await s.RunAsync(s.Command() with { Key = " INV-017 " });
-        Assert.Equal(Invoice, Assert.IsType<OutgoingMessage.Data<InvoiceView>>(reply).Value);
+        Assert.Equal(SampleInvoice, Assert.IsType<OutgoingMessage.Data<Invoice>>(reply).Value);
         Assert.Empty(s.Prompts);
         Assert.Empty(s.Audiences);
         Assert.Equal(0, s.Reservations);
@@ -38,7 +39,7 @@ public class OrchestratorTests
     public async Task Text_QuotedKey_IsAnExactReference()
     {
         ReadScenario s = new ReadScenario();
-        Assert.IsType<OutgoingMessage.Data<InvoiceView>>(await s.RunAsync(s.Text("Read 'INV-017'.")));
+        Assert.IsType<OutgoingMessage.Data<Invoice>>(await s.RunAsync(s.Text("Read 'INV-017'.")));
         Assert.Equal(1, s.Invocations);
     }
 
@@ -50,7 +51,7 @@ public class OrchestratorTests
             Infer = context => new ModelResult(context.Role == "supervisor"
             ? new AgentReply.Assignment("specialist") : new AgentReply.Propose(Lookup), Usage)
         };
-        Assert.IsType<OutgoingMessage.Data<InvoiceView>>(await s.RunAsync(s.Text()));
+        Assert.IsType<OutgoingMessage.Data<Invoice>>(await s.RunAsync(s.Text()));
         Assert.Equal([s.Audience("supervisor"), s.Audience("specialist")], s.Audiences);
         Assert.Equal(2, s.Charges.Count);
         Assert.Equal(1, s.Invocations);
