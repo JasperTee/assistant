@@ -407,3 +407,44 @@ The fixed words go through `Words`, which translates them once. The app's tables
 | `handled_updates` | the bot, Telegram's number and when it was taken; kept three days |
 | `llm_spending` | what the LLM has cost, one line a month |
 | `translations` | the fixed words in each language the owner has written in |
+
+## 7. Shared assistant domain
+
+[ADR-79](decisions.md#adr-79--shared-assistant-execution-rules) describes the shared rules in `apps/assistant/src/Assistant.Domain`. The solution builds the library and tests it in isolation. The earlier Telegram invoice query still uses its existing read path.
+
+```mermaid
+flowchart TD
+    Scope["Original action scope"] --> Plan["ExecutionPlan"]
+    Limits["AnalysisLimits"] --> Plan
+    Plan --> Task["ExecutionTask"]
+    Task --> Step["Step progress and dependencies"]
+    Action["Current scope and action binding"] --> Task
+    Task --> Approval["One exact approval for a write or external action"]
+    Task --> Budget["Shared execution budget"]
+    Step --> Attempt["Attempt with stable operation identity"]
+    Attempt --> Outcome{"Outcome"}
+    Outcome -->|Verified success| Release["Release dependent steps"]
+    Outcome -->|Known safe to retry| Retry["Check deadline, limits and fresh authority"]
+    Outcome -->|Uncertain| Reconcile["Reconcile before new work"]
+    Outcome -->|Failed| Stop["Cancel pending work and keep verified effects"]
+```
+
+- **Plans** may contain independent steps. A running bounded analysis may add a read-only child within the task scope, depth and step limits. New steps depend on their parent. Expansion increments the plan version and invalidates outstanding approvals.
+- **Dispatch** checks current authority, prerequisites, time, concurrency, approval and the available reservation under one task lock. A failed reservation leaves the approval usable until expiry. Attempts share the task and step identity across retries. Actual usage settles a reservation once after the attempt stops. An unresolved charge keeps its full reservation.
+- **Recovery** retains verified step outcomes when cancellation or failure interrupts a plan. Inspect a step to read its latest attempt and retry time. Reconcile an ambiguous result against authoritative evidence. Retry only after a verified absence of effects. A write retry needs a fresh approval.
+- **Scheduling and disclosure** are independent rules. Schedule ID and intended UTC instant identify an occurrence. The original time zone stays with the schedule. An occurrence grants no authority. Each context fragment has explicit allowed combinations of owner, role, recipient and purpose.
+- **Integration still required** includes authenticating the owner, loading registered policies, canonicalizing action references, providing trusted time and enforcing a durable unique occurrence key. Test simultaneous workers, recovery after dispatch, atomic consumption of approvals and budget, provider settlement and service-side deduplication when storage and execution adapters exist.
+
+### Conversation, memory and tool discovery
+
+[ADR-80](decisions.md#adr-80--assistant-context-and-tool-discovery) covers the inputs to a single assistant call. The host supplies trusted identities, current time, source objects, estimates and registrations. The domain holds opaque references to approved projections.
+
+| Model | Rule |
+| --- | --- |
+| `Conversation` and `Message` | Keep up to 20 turns for at most 24 hours per owner and conversation. Reject out-of-order deliveries and duplicates in the active window. Eviction and closure invalidate held messages. |
+| `MemoryItem` | Propose a preference, decision or project note with provenance. Confirm the exact revision before recall. Correction replaces the revision and returns it to proposed. Forgetting ends recall permanently for that instance. |
+| `IContextSource` and `ContextSource` | Resolve references only within the validity interval and for an explicitly allowed owner, role, recipient and purpose. Expiry is exclusive. |
+| `ContextBudget` | Reserve output and safety space within total capacity, apply the input limit and subtract fixed input. Recheck each measured revision. Require all essentials to fit, then take optional items in caller priority order. |
+| `AgentRole`, `Capability` and `ToolPolicy` | Match the exact operation, version, risk, channel and input kind. Require a current owner grant and schema disclosure. Dispatch still checks current authority and approval. |
+
+Locks protect mutations on a single object. The application must revalidate snapshots before use, coordinate across workers and remove stale content from stores and caches. No model, channel or storage adapter is wired to these rules yet.
