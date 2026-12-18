@@ -410,7 +410,7 @@ The fixed words go through `Words`, which translates them once. The app's tables
 
 ## 7. Shared assistant domain
 
-[ADR-79](decisions.md#adr-79--shared-assistant-execution-rules) describes the shared rules in `apps/assistant/src/Assistant.Domain`. The solution builds the library and tests it in isolation. The earlier Telegram invoice query still uses its existing read path.
+[ADR-79](decisions.md#adr-79--shared-assistant-execution-rules) describes the shared rules in `apps/assistant/src/Assistant.Domain`. The application uses these rules for the shared read path below. The domain also has its own test suite. The earlier Telegram invoice query still uses its existing read path.
 
 ```mermaid
 flowchart TD
@@ -448,3 +448,14 @@ flowchart TD
 | `AgentRole`, `Capability` and `ToolPolicy` | Match the exact operation, version, risk, channel and input kind. Require a current owner grant and schema disclosure. Dispatch still checks current authority and approval. |
 
 Locks protect mutations on a single object. The application must revalidate snapshots before use, coordinate across workers and remove stale content from stores and caches. No model, channel or storage adapter is wired to these rules yet.
+
+## 8. Shared assistant reads
+
+[Assistant.Application](../apps/assistant/src/Assistant.Application) accepts an [IncomingMessage](../contracts/Assistant/IncomingMessage.cs) through `IAssistant`. The host supplies an authenticated `RequestContext` separately. The caller cannot grant access through message content.
+
+1. `Orchestrator` checks the conversation, deadline and current access. A command supplies an operation, version and lookup key and skips inference.
+2. For text, `ContextBuilder` selects authorized, current projections within the token budget. The supervisor can delegate once to a specialist with a fresh context and at most the same tools. Each agent reserves usage before inference. Unknown usage stays reserved for reconciliation.
+3. A proposed key must be unambiguous in both the original request and the text shown to the agent. Missing or conflicting keys lead to a clarification before a service read.
+4. Both paths use `ToolRegistry` to match approved read operations, service identity and schemas. `ToolExecutor` rechecks access and executes one bound attempt. `ResponseComposer` checks the receipt and applies the registered payload validator. The executor checks access again before returning the result.
+
+[Application tests](../apps/assistant/tests/Assistant.Tests/Application) use invoice data and substitute ports. The existing private invoice query and Housing service remain unchanged. Live delivery still needs transport adapters, durable deduplication, atomic usage accounting, recovery and service-side idempotency. This path performs no writes or external sends.
