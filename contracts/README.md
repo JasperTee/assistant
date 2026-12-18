@@ -34,6 +34,10 @@ Run the C# suite with `dotnet test` from `apps/assistant`.
 
 The request contains only the invoice number. Decode a successful MCP
 `structuredContent` object and check its number against the authorized lookup.
+Both codecs reject empty numbers and numbers made up entirely of Unicode
+whitespace or the separators U+001C through U+001F. They preserve all characters
+in a nonblank number. The application checks the lookup format separately.
+
 The codecs reject duplicate or extra fields. Amounts are fixed-point strings
 with a maximum scale of 28 and a 96-bit unsigned coefficient after removing
 redundant fractional zeros. Dates use `yyyy-MM-dd`. Omit absent dates.

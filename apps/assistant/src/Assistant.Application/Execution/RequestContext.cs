@@ -12,6 +12,15 @@ public sealed record RequestContext(Guid PrincipalId, Guid ConversationId, Guid 
         public override string ToString() => nameof(Access);
     }
 
+    internal void CheckTime(TimeProvider clock, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (clock.GetUtcNow() >= Deadline)
+        {
+            throw new AssistantException(AssistantError.DeadlineReached);
+        }
+    }
+
     internal void Require(Access? access, Access? original = null)
     {
         if (access is null || access.RevisionId == Guid.Empty || access.PrincipalId != PrincipalId

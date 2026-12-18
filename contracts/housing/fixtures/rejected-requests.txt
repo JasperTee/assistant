@@ -6,3 +6,8 @@
 {"number":"INV-017","number":"INV-017"}
 {"number":"INV-017","owner":"private"}
 ["INV-017"]
+{"number":"\u001c"}
+{"number":"\u001d"}
+{"number":"\u001e"}
+{"number":"\u001f"}
+{"number":" \u001c\t\u00a0\u001f"}

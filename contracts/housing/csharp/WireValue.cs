@@ -41,7 +41,8 @@ internal static partial class WireValue
     {
         try
         {
-            if (value.ValueKind == JsonValueKind.String && value.GetString() is string text && !string.IsNullOrWhiteSpace(text))
+            if (value.ValueKind == JsonValueKind.String && value.GetString() is string text
+                && text.Any(character => !char.IsWhiteSpace(character) && character is not (>= '\u001c' and <= '\u001f')))
             {
                 return text;
             }

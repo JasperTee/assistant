@@ -12,9 +12,9 @@ public sealed class ToolExecutor(ToolRegistry registry, IAccessResolver resolver
     internal async Task<RequestContext.Access> RefreshAsync(RequestContext request, RequestContext.Access? original,
         CancellationToken cancellationToken)
     {
-        CheckTime(request, cancellationToken);
+        request.CheckTime(clock, cancellationToken);
         RequestContext.Access? access = await resolver.ResolveAsync(request, cancellationToken);
-        CheckTime(request, cancellationToken);
+        request.CheckTime(clock, cancellationToken);
         request.Require(access, original);
         return access!;
     }
@@ -22,9 +22,9 @@ public sealed class ToolExecutor(ToolRegistry registry, IAccessResolver resolver
     internal async Task<IReadOnlyList<ToolDefinition>> ListAsync(Scope scope, RequestContext.Access access,
         CancellationToken cancellationToken)
     {
-        CheckTime(scope.Request, cancellationToken);
+        scope.Request.CheckTime(clock, cancellationToken);
         IReadOnlyList<ToolDefinition> available = await registry.AvailableAsync(scope, access, cancellationToken);
-        CheckTime(scope.Request, cancellationToken);
+        scope.Request.CheckTime(clock, cancellationToken);
         if (available.Count == 0)
         {
             throw new AssistantException(AssistantError.AccessDenied);
@@ -79,14 +79,5 @@ public sealed class ToolExecutor(ToolRegistry registry, IAccessResolver resolver
         }
 
         return response;
-    }
-
-    private void CheckTime(RequestContext request, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (clock.GetUtcNow() >= request.Deadline)
-        {
-            throw new AssistantException(AssistantError.DeadlineReached);
-        }
     }
 }

@@ -15,11 +15,12 @@ public sealed class ContextBuilder(IContextReader reader, TimeProvider clock, in
         }
     }
 
-    internal async Task<Selection> BuildAsync(IncomingMessage.Text message, ContextScope audience, IAgent agent,
-        IReadOnlyList<ToolDefinition> allowed, CancellationToken cancellationToken)
+    internal async Task<Selection> BuildAsync(IncomingMessage.Text message, RequestContext request, ContextScope audience,
+        IAgent agent, IReadOnlyList<ToolDefinition> allowed, CancellationToken cancellationToken)
     {
         IReadOnlyList<AgentContext.Tool> tools = Array.AsReadOnly(allowed.Select(tool =>
             new AgentContext.Tool(tool.Contract.Policy.Operation, tool.Contract.Policy.Version, tool.Contract.InputSchema)).ToArray());
+        request.CheckTime(clock, cancellationToken);
         IContextReader.Input input = await reader.ListCandidatesAsync(message, audience, tools, cancellationToken);
         if (string.IsNullOrWhiteSpace(input.Text) || input.FixedTokens <= 0)
         {
@@ -43,11 +44,15 @@ public sealed class ContextBuilder(IContextReader reader, TimeProvider clock, in
         List<ContextCandidate> included = [];
         foreach (ContextReference revision in selected)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            request.CheckTime(clock, cancellationToken);
             ContextCandidate item = byRevision[revision];
-            IContextReader.Projection? projection = item.Source.Resolve(audience, clock.GetUtcNow()) == revision
-                ? await reader.ReadRevisionAsync(revision, audience, cancellationToken)
-                : null;
+            IContextReader.Projection? projection = null;
+            if (item.Source.Resolve(audience, clock.GetUtcNow()) == revision)
+            {
+                request.CheckTime(clock, cancellationToken);
+                projection = await reader.ReadRevisionAsync(revision, audience, cancellationToken);
+            }
+
             if (projection is null || projection.Revision != revision || string.IsNullOrWhiteSpace(projection.Text)
                 || item.Source.Resolve(audience, clock.GetUtcNow()) != revision)
             {
