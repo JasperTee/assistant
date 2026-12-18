@@ -10,19 +10,23 @@ using Assistant.Domain.Context;
 using Assistant.Domain.Intelligence;
 using Assistant.Domain.Reliability;
 using Assistant.Domain.Tools;
+using Housing.Contracts.V1;
 
 namespace Assistant.Tests.Application;
 
 internal sealed class ReadScenario : TimeProvider, IAccessResolver, IContextReader, IModelGateway, IToolProvider, IUsageLedger, IContextSource
 {
     internal static readonly ActionPolicy Read = new ActionPolicy("invoice.get", 1, RiskLevel.Read);
-    internal static readonly ToolDefinition.Schema Schema = new ToolDefinition.Schema("service", Read, "number", "invoice");
+    internal static readonly ToolDefinition.Schema Schema = new ToolDefinition.Schema("service", Read,
+        InvoiceToolProvider.LocalSchema("get-invoice-request"), InvoiceToolProvider.LocalSchema("invoice"));
     internal static readonly ToolCall Lookup = new ToolCall(Read.Operation, 1, "INV-017");
-    internal static readonly InvoiceView Invoice = new InvoiceView("INV-017", 2026, 1, InvoiceStatus.Issued,
+    internal static readonly Invoice SampleInvoice = new Invoice("INV-017", 2026, 1, InvoiceStatus.Issued,
         120.13m, 20.10m, 100.03m, new DateOnly(2026, 1, 4), null);
-    internal static readonly ToolDefinition Registration = ToolDefinition.Read<InvoiceView>(Schema,
+    internal static readonly ToolDefinition Registration = ToolDefinition.Read<Invoice>(Schema,
         "(INV-[0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{3})", (key, value) =>
-            key == value.Number && Enum.IsDefined(value.Status) && value.Month is >= 1 and <= 12);
+            key == value.Number && Enum.IsDefined(value.Status) && value.Month is >= 1 and <= 12,
+        error => error.Reason == OutgoingMessage.Failure.Refused && error.RuleCode is null or > 0
+            && (error.Violations is null || error.Violations.All(item => item is { Code: > 0, Subject: "area" or "room" })));
     internal static readonly ResourceUsage Limit = new ResourceUsage(100, 1, 10);
     internal static readonly ModelResult.Usage Usage = new ModelResult.Usage(34, 5, 6, 4);
 
@@ -98,7 +102,7 @@ internal sealed class ReadScenario : TimeProvider, IAccessResolver, IContextRead
             throw new InvalidOperationException("Wrong dispatch.");
         }
 
-        return Task.FromResult(Respond?.Invoke(attempt) ?? new ToolResult.Data<InvoiceView>(Schema, serviceOwnerId, attempt.Id, Invoice));
+        return Task.FromResult(Respond?.Invoke(attempt) ?? new ToolResult.Data<Invoice>(Schema, serviceOwnerId, attempt.Id, SampleInvoice));
     }
 
     public ContextReference? Resolve(ContextScope audience, DateTimeOffset now) =>

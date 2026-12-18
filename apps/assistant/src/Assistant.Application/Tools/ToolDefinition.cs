@@ -30,12 +30,24 @@ public sealed record ToolDefinition
 
     public Schema Contract { get; }
 
-    public static ToolDefinition Read<T>(Schema contract, string keyPattern, Func<string, T, bool> validate)
+    private Func<OutgoingMessage.Failed, bool>? AllowDetails { get; init; }
+
+    public static ToolDefinition Read<T>(Schema contract, string keyPattern, Func<string, T, bool> validate,
+        Func<OutgoingMessage.Failed, bool>? allowDetails = null)
     {
         ArgumentNullException.ThrowIfNull(validate);
         return new ToolDefinition(contract, keyPattern, (key, result) =>
             result is ToolResult.Data<T> data && data.Value is not null && validate(key, data.Value)
-                ? new OutgoingMessage.Data<T>(data.Value) : null);
+                ? new OutgoingMessage.Data<T>(data.Value) : null)
+        {
+            AllowDetails = allowDetails,
+        };
+    }
+
+    internal OutgoingMessage.Failed ProjectFailure(OutgoingMessage.Failed error)
+    {
+        // A known status alone does not authorize service-supplied details.
+        return AllowDetails?.Invoke(error) == true ? error : new OutgoingMessage.Failed(error.Reason);
     }
 
     internal bool IsValidKey(string key) =>

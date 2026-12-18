@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../../contracts/housing/Housing.Contracts.csproj" />
     <ProjectReference Include="../Assistant.Domain/Assistant.Domain.csproj" />
     <ProjectReference Include="../../../../contracts/Assistant/Assistant.Contracts.csproj" />
     <Using Include="Assistant.Contracts" />

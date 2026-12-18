@@ -2,6 +2,7 @@ using System.Globalization;
 using Assistant.Application.Housing;
 using Assistant.Application.Ports;
 using Grpc.Core;
+using Housing.Contracts.V1;
 using Wire = Housing.Api.Contracts;
 
 namespace Assistant.Infrastructure.Housing;
@@ -45,7 +46,7 @@ public sealed class GrpcInvoiceReader(CallInvoker invoker) : IInvoiceReader
         }
 
         InvoiceStatus status = invoice.Status == Wire.InvoiceStatus.Issued ? InvoiceStatus.Issued : InvoiceStatus.Voided;
-        return new InvoiceResult.Found(new InvoiceView(number, invoice.Year, invoice.Month, status, total, paid, balance, issuedOn, dueOn));
+        return new InvoiceResult.Found(new Invoice(number, invoice.Year, invoice.Month, status, total, paid, balance, issuedOn, dueOn));
     }
 
     private static bool Amount(string text, out decimal value)

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:housing:v1:invoice",
+  "title": "Invoice",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["number", "year", "month", "status", "total", "paid", "balance"],
+  "properties": {
+    "number": { "type": "string", "pattern": "\\S" },
+    "year": { "type": "integer", "minimum": 1, "maximum": 9999 },
+    "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+    "status": { "title": "InvoiceStatus", "type": "string", "enum": ["Issued", "Voided"] },
+    "total": { "$ref": "#/$defs/amount" },
+    "paid": { "$ref": "#/$defs/amount" },
+    "balance": { "$ref": "#/$defs/amount" },
+    "issuedOn": { "type": "string", "format": "date" },
+    "dueOn": { "type": "string", "format": "date" }
+  },
+  "$defs": {
+    "amount": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+      "description": "Exact decimal in fixed-point notation within the System.Decimal value range and scale."
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:housing:v1:get-invoice-request",
+  "title": "GetInvoiceRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["number"],
+  "properties": {
+    "number": { "type": "string", "pattern": "\\S" }
+  }
+}

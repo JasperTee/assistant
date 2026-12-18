@@ -11,7 +11,7 @@ internal static class ResponseComposer
 
         if (result is ToolResult.Failure { Error: { } error } && Enum.IsDefined(error.Reason))
         {
-            return error with { Violations = error.Violations?.ToArray() };
+            return tool.ProjectFailure(error);
         }
 
         return tool.Project(key, result) ?? new OutgoingMessage.Failed(OutgoingMessage.Failure.InvalidResponse);

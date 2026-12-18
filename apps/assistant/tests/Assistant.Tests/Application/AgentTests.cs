@@ -1,6 +1,7 @@
 using Assistant.Application.Intelligence;
 using Assistant.Contracts;
 using Assistant.Domain.Budget;
+using Housing.Contracts.V1;
 using static Assistant.Tests.Application.ReadScenario;
 
 namespace Assistant.Tests.Application;
@@ -11,7 +12,7 @@ public class AgentTests
     public async Task Propose_SettlesVerifiedUsageOnce()
     {
         ReadScenario s = new ReadScenario();
-        Assert.IsType<OutgoingMessage.Data<InvoiceView>>(await s.RunAsync(s.Text()));
+        Assert.IsType<OutgoingMessage.Data<Invoice>>(await s.RunAsync(s.Text()));
         Assert.Equal(new ResourceUsage(40, 1, 4), Assert.Single(s.Charges).Value);
         Assert.Equal(1, s.Reservations);
         Assert.Equal(1, s.Invocations);
@@ -74,6 +75,18 @@ public class AgentTests
         ReadScenario s = new ReadScenario { Infer = _ => new ModelResult(new AgentReply.Assignment("specialist"), Usage) };
         Assert.IsType<OutgoingMessage.Failed>(await s.RunAsync(s.Text()));
         Assert.Equal(2, s.Prompts.Count);
+        Assert.Equal(0, s.Invocations);
+    }
+
+    [Fact]
+    public async Task Propose_ContextReadReachedDeadline_DoesNotReserve()
+    {
+        ReadScenario s = new ReadScenario();
+        s.OnRead = () => s.Now = s.Request.Deadline;
+        Assert.Equal(new OutgoingMessage.Failed(OutgoingMessage.Failure.LimitReached), await s.RunAsync(s.Text()));
+        Assert.Equal(0, s.Reservations);
+        Assert.Empty(s.Charges);
+        Assert.Empty(s.Prompts);
         Assert.Equal(0, s.Invocations);
     }
 }

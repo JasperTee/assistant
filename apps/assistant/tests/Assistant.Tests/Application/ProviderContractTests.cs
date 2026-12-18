@@ -4,6 +4,7 @@ using Assistant.Application.Tools;
 using Assistant.Contracts;
 using Assistant.Domain.Budget;
 using Assistant.Domain.Reliability;
+using Housing.Contracts.V1;
 using static Assistant.Tests.Application.ReadScenario;
 
 namespace Assistant.Tests.Application;
@@ -22,7 +23,7 @@ public class ProviderContractTests
         AlternateProvider tools = new AlternateProvider();
         OutgoingMessage reply = await s.Create(swapModel ? model : s, swapTools ? tools : s)
             .HandleAsync(s.Text(), s.Request, CancellationToken.None);
-        Assert.Equal(Invoice, Assert.IsType<OutgoingMessage.Data<InvoiceView>>(reply).Value);
+        Assert.Equal(SampleInvoice, Assert.IsType<OutgoingMessage.Data<Invoice>>(reply).Value);
         Assert.Equal(1, s.Invocations + tools.Calls);
         Assert.Equal(1, s.Prompts.Count + model.Calls);
         Assert.Single(s.Charges);
@@ -48,7 +49,7 @@ public class ProviderContractTests
         {
             Calls++;
             AgentContext.Tool tool = context.Tools.Single();
-            ToolCall proposal = new ToolCall(tool.Operation, tool.Version, Invoice.Number);
+            ToolCall proposal = new ToolCall(tool.Operation, tool.Version, SampleInvoice.Number);
             return Task.FromResult(new ModelResult(new AgentReply.Propose(proposal), Usage));
         }
     }
@@ -64,8 +65,8 @@ public class ProviderContractTests
             Attempt attempt, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult<ToolResult>(new ToolResult.Data<InvoiceView>(expected, serviceOwnerId,
-                attempt.Id, Invoice with { Number = proposal.Key }));
+            return Task.FromResult<ToolResult>(new ToolResult.Data<Invoice>(expected, serviceOwnerId,
+                attempt.Id, SampleInvoice with { Number = proposal.Key }));
         }
     }
 }

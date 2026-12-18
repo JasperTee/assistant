@@ -1,5 +1,6 @@
 using System.Globalization;
 using Assistant.Application.Housing;
+using Housing.Contracts.V1;
 
 namespace Assistant.Telegram;
 
@@ -17,7 +18,7 @@ internal static class InvoiceText
         _ => "Unable to read the invoice.",
     };
 
-    private static string Format(InvoiceView invoice)
+    private static string Format(Invoice invoice)
     {
         string text = string.Create(CultureInfo.InvariantCulture, $"""
             Invoice: {invoice.Number}

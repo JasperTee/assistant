@@ -1,0 +1,4 @@
+{"number":"INV-017","year":2026,"month":1,"status":"Issued","total":"120.13","paid":"20.10","balance":"100.03","issuedOn":"2026-01-04"}
+{"number":"2026-12-001","year":2026,"month":12,"status":"Issued","total":"-125.25","paid":"-25","balance":"-100.25"}
+{"number":"INV-019","year":2024,"month":2,"status":"Voided","total":"79228162514264337593543950335","paid":"0.0000000000000000000000000001","balance":"-79228162514264337593543950335","dueOn":"2024-02-29"}
+{"number":"INV-020","year":1,"month":1,"status":"Issued","total":"0","paid":"0.00","balance":"-0.0000000000000000000000000001","issuedOn":"0001-01-01","dueOn":"9999-12-31"}
