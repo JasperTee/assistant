@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Assistant.Application.Intelligence;
 using Assistant.Application.Ports;
 using Assistant.Application.Tools;
@@ -27,6 +28,32 @@ public class ProviderContractTests
         Assert.Equal(1, s.Invocations + tools.Calls);
         Assert.Equal(1, s.Prompts.Count + model.Calls);
         Assert.Single(s.Charges);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 10000)]
+    [InlineData(true, 10000)]
+    public async Task Handle_InvalidInvoiceYear_BothProvidersRejectOnce(bool text, int year)
+    {
+        ReadScenario typed = new ReadScenario();
+        typed.Respond = attempt => new ToolResult.Data<Invoice>(Schema, typed.Access.ServiceOwnerId,
+            attempt.Id, SampleInvoice with { Year = year });
+        ReadScenario wire = new ReadScenario();
+        JsonObject invoice = JsonNode.Parse(SampleInvoice.ToJson())!.AsObject();
+        invoice["year"] = year;
+        InvoiceToolProvider provider = new InvoiceToolProvider(wire) { Reply = InvoiceToolProvider.Success(invoice.ToJsonString()) };
+
+        OutgoingMessage expected = new OutgoingMessage.Failed(OutgoingMessage.Failure.InvalidResponse);
+        Assert.Equal(expected, await wire.Create(provider: provider).HandleAsync(
+            text ? wire.Text() : wire.Command(), wire.Request, CancellationToken.None));
+        Assert.Single(provider.Calls);
+        Assert.Equal(0, wire.Invocations);
+        Assert.Equal(expected, await typed.RunAsync(text ? typed.Text() : typed.Command()));
+        Assert.Equal(1, typed.Invocations);
+        Assert.Equal(text ? 1 : 0, typed.Prompts.Count);
+        Assert.Equal(typed.Prompts.Count, wire.Prompts.Count);
     }
 
     [Fact]

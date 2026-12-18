@@ -112,7 +112,8 @@ public sealed class Orchestrator : IAssistant
                 }
             }
 
-            ContextBuilder.Selection selection = await _builder.BuildAsync(message, audience, agent, allowed, cancellationToken);
+            ContextBuilder.Selection selection = await _builder.BuildAsync(message, request, audience, agent, allowed,
+                cancellationToken);
             inputs.Add(selection);
             async Task RevalidateAsync(CancellationToken token)
             {

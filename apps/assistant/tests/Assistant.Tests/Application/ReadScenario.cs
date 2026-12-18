@@ -24,7 +24,8 @@ internal sealed class ReadScenario : TimeProvider, IAccessResolver, IContextRead
         120.13m, 20.10m, 100.03m, new DateOnly(2026, 1, 4), null);
     internal static readonly ToolDefinition Registration = ToolDefinition.Read<Invoice>(Schema,
         "(INV-[0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{3})", (key, value) =>
-            key == value.Number && Enum.IsDefined(value.Status) && value.Month is >= 1 and <= 12,
+            key == value.Number && Enum.IsDefined(value.Status)
+            && value.Year is >= 1 and <= 9999 && value.Month is >= 1 and <= 12,
         error => error.Reason == OutgoingMessage.Failure.Refused && error.RuleCode is null or > 0
             && (error.Violations is null || error.Violations.All(item => item is { Code: > 0, Subject: "area" or "room" })));
     internal static readonly ResourceUsage Limit = new ResourceUsage(100, 1, 10);

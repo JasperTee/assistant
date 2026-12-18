@@ -1,4 +1,6 @@
+using Assistant.Application.Intelligence;
 using Assistant.Contracts;
+using Assistant.Domain.Budget;
 using Assistant.Domain.Context;
 using Housing.Contracts.V1;
 
@@ -6,6 +8,34 @@ namespace Assistant.Tests.Application;
 
 public class ContextBuilderTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Build_DeadlineDuringFirstProjection_StopsBeforeNextRead(bool specialist)
+    {
+        ReadScenario s = new ReadScenario { Required = true };
+        ReadScenario first = new ReadScenario { Access = s.Access };
+        s.ExtraCandidate = new ContextCandidate(first, first.Revision!, 5, true);
+        s.Infer = _ => new ModelResult(new AgentReply.Assignment("specialist"), ReadScenario.Usage);
+        int reads = 0;
+        int lastRead = specialist ? 3 : 1;
+        s.OnRead = () =>
+        {
+            if (++reads == lastRead)
+            {
+                s.Now = s.Request.Deadline;
+            }
+        };
+
+        Assert.Equal(new OutgoingMessage.Failed(OutgoingMessage.Failure.LimitReached), await s.RunAsync(s.Text()));
+        Assert.Equal(lastRead, reads);
+        Assert.Equal(specialist ? 1 : 0, s.Reservations);
+        Assert.Equal(s.Reservations, s.Prompts.Count);
+        Assert.Equal(s.Reservations, s.Charges.Count);
+        Assert.All(s.Charges.Values, charge => Assert.Equal(new ResourceUsage(40, 1, 4), charge));
+        Assert.Equal(0, s.Invocations);
+    }
+
     [Fact]
     public async Task Build_OnlyPermittedDataReachesModel()
     {
