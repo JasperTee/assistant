@@ -71,6 +71,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules | 2026-12-18 |
 | [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery | 2026-12-18 |
 | [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts | 2026-12-18 |
+| [82](#adr-82--application-use-cases-for-assistant-reads) | Application use cases for Assistant reads | 2026-12-20 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -942,3 +943,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Chosen** — Use MCP for all layer 3 to layer 4 business calls, including direct commands, validated proposals and scheduled work. Keep gRPC and gRPC-Web above that boundary where applicable. Co-hosted delivery can use the application interface. Each service owns its JSON Schemas under `contracts/`. Generate C# and Python models from those schemas. The Housing invoice read replaces the Assistant-local view with one generated contract.
 - **Scope** — Supersede the application-to-business transport in ADR-78. Preserve the existing Housing gRPC contract and private command during migration. Discovery grants no authority. Validate service identity, approved schemas, scope, result and recipient. SYS-004 verifies the read contract offline. Live MCP routing and cutover remain separate.
 - **Cost** — Both bindings need reproducible generation, drift checks and compatibility tests. Fixed consumers migrate explicitly when a breaking contract changes.
+
+## ADR-82 — Application use cases for Assistant reads
+
+- **Context** — A known invoice number can come from a structured action or from a conversation. Both paths need the same checks on the invoice and its recipient. A fixed query should work without configuring agents.
+- **Options** — Keep every request behind the conversation orchestrator or give each use case a typed entry point with shared execution rules.
+- **Chosen** — Delivery calls an application use case with typed input and a separately authenticated context. A direct query enters `GetInvoice`. `ProcessMessage` uses the orchestrator to interpret text and validate proposals. An invoice proposal enters the same invoice read with its original role, audience, remaining budget and context revisions. The application owns the tool binding. The provider implements the outbound port.
+- **Scope** — Refine the coordination responsibility in ADR-78. Keep orchestration for conversations and coordinated workflows. Preserve ADR-79 through ADR-81, the `IAssistant` envelope interface and the private Telegram migration path. This change enables only the existing invoice read.
+- **Cost** — Each new capability needs an explicit application entry point and a verified mapping for every supported input. Test direct and conversational callers against the same result and authorization rules.

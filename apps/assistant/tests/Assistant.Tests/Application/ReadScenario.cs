@@ -3,6 +3,8 @@ using Assistant.Application.Execution;
 using Assistant.Application.Intelligence;
 using Assistant.Application.Ports;
 using Assistant.Application.Tools;
+using Assistant.Application.UseCases.Conversations;
+using Assistant.Application.UseCases.Housing;
 using Assistant.Contracts;
 using Assistant.Domain.Authorization;
 using Assistant.Domain.Budget;
@@ -65,15 +67,27 @@ internal sealed class ReadScenario : TimeProvider, IAccessResolver, IContextRead
     internal Func<AgentContext, ModelResult> Infer { get; set; } = _ => new ModelResult(new AgentReply.Propose(Lookup), Usage);
     internal Func<Attempt, ToolResult>? Respond { get; set; }
 
-    internal IAssistant Create(IModelGateway? gateway = null, IToolProvider? provider = null)
+    internal GetInvoice Invoices(IToolProvider? provider = null)
     {
         AgentRole direct = new AgentRole("direct", [new Capability(Read, "chat", "command")]);
+        ToolRegistry registry = new ToolRegistry(provider ?? this, [Registration]);
+        return new GetInvoice(new ToolExecutor(registry, this, this), direct);
+    }
+
+    internal ProcessMessage Conversations(GetInvoice invoices, IModelGateway? gateway = null)
+    {
         AgentRole supervisor = new AgentRole("supervisor", [new Capability(Read, "chat", "text")]);
         AgentRole specialist = new AgentRole("specialist", [new Capability(Read, "chat", "text")]);
-        ToolRegistry registry = new ToolRegistry(provider ?? this, [Registration]);
-        return new Orchestrator(new ToolExecutor(registry, this, this), new ContextBuilder(this, this, 80, 10, 10),
-            direct, new SupervisorAgent(supervisor, "model", Limit, gateway ?? this, this),
+        Orchestrator orchestrator = new Orchestrator(new ContextBuilder(this, this, 80, 10, 10),
+            new SupervisorAgent(supervisor, "model", Limit, gateway ?? this, this),
             [new SpecialistAgent(specialist, "model", Limit, gateway ?? this, this)]);
+        return new ProcessMessage(invoices, orchestrator);
+    }
+
+    internal IAssistant Create(IModelGateway? gateway = null, IToolProvider? provider = null)
+    {
+        GetInvoice invoices = Invoices(provider);
+        return new AssistantEndpoint(invoices, Conversations(invoices, gateway));
     }
 
     internal ContextScope Audience(string role) => new ContextScope(Request.Delivery.OwnerId, role, "model", "plan");

@@ -451,12 +451,24 @@ Locks protect mutations on a single object. The application must revalidate snap
 
 ## 8. Shared assistant reads
 
-[Assistant.Application](../apps/assistant/src/Assistant.Application) accepts an [IncomingMessage](../contracts/Assistant/IncomingMessage.cs) through `IAssistant`. The host supplies an authenticated `RequestContext` separately. The caller cannot grant access through message content.
+[Assistant.Application](../apps/assistant/src/Assistant.Application/UseCases) exposes typed use cases under [ADR-82](decisions.md#adr-82--application-use-cases-for-assistant-reads). The host supplies an authenticated `RequestContext` separately. The caller cannot grant access through message content.
 
-1. `Orchestrator` checks the conversation, deadline and current access. A command supplies an operation, version and lookup key and skips inference.
-2. For text, `ContextBuilder` checks each source revision before and after reading its projection within the token budget. The supervisor can delegate once to a specialist with a fresh context and at most the same tools. Each agent rechecks access and time before reserving usage and again before inference. Unknown usage stays reserved for reconciliation.
-3. A proposed key must be unambiguous in both the original request and the text shown to the agent. Missing or conflicting keys lead to a clarification before a service read.
-4. Both paths use `ToolRegistry` to match approved read operations, service identity and schemas. `ToolExecutor` rechecks access and executes one bound attempt. `ResponseComposer` verifies the receipt and applies the registered payload validator. Failures carry only a category unless the trusted registration approves all details. The reply keeps an immutable snapshot of ordered violations. The executor checks access again before returning the result.
+```mermaid
+flowchart TD
+    A["GetInvoice.Query"] --> B["GetInvoice"]
+    C["IncomingMessage.Text"] --> D["ProcessMessage"]
+    D --> E["Orchestrator"]
+    E -->|Validated invoice proposal| B
+    B --> F["ToolExecutor"]
+    F --> G["IToolProvider"]
+    G --> H["ResponseComposer and final access check"]
+    H --> I["OutgoingMessage"]
+```
+
+1. [UseCase](../apps/assistant/src/Assistant.Application/UseCases/UseCase.cs) checks the event, conversation and deadline, links cancellation and resolves current access for either input. [AssistantEndpoint](../apps/assistant/src/Assistant.Application/Execution/AssistantEndpoint.cs) keeps the existing `IAssistant` contract for command and text envelopes.
+2. [GetInvoice](../apps/assistant/src/Assistant.Application/UseCases/Housing/GetInvoice.cs) binds a direct query to `invoice.get` v1. It needs the invoice number and event metadata. No agent or context builder is required.
+3. [ProcessMessage](../apps/assistant/src/Assistant.Application/UseCases/Conversations/ProcessMessage.cs) uses the orchestrator to select authorized context and coordinate the supervisor and at most one specialist. Each agent rechecks access and time before reservation and inference. Unknown usage stays reserved for reconciliation. A proposed number must be unambiguous in both the original message and the text presented to the agent.
+4. An approved invoice proposal continues inside the same request through `GetInvoice`. It retains the proposing role, model audience, evidence revisions and remaining capacity. Both paths use `ToolRegistry` to match the registered service and schemas. `ToolExecutor` rechecks access, executes one bound attempt and verifies the recipient before disclosure. `ResponseComposer` checks the receipt and registered payload validator. Failure details require explicit permission.
 
 Housing owns the [v1 schemas and generated C# and Python bindings](../contracts/README.md). The [offline MCP provider](../apps/assistant/tests/Assistant.Tests/Application/InvoiceToolProvider.cs) checks the service and both schemas from `tools/list` against local registration and repeats the check at invocation. Only the number in `GetInvoiceRequest` travels in `tools/call` arguments. The provider accepts a matching invoice from successful `structuredContent` only. Both routes return `OutgoingMessage.Data<Invoice>` with the number, year, month, status, total, paid, balance and optional issue and due dates.
 
