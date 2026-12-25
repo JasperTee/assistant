@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/contracts/">
-    <Project Path="../../contracts/Assistant/Assistant.Contracts.csproj" />
-    <Project Path="../../contracts/housing/Housing.Contracts.csproj" />
+    <Project Path="contracts/Assistant/Assistant.Contracts.csproj" />
+    <Project Path="contracts/housing/Housing.Contracts.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Assistant.Domain/Assistant.Domain.csproj" />

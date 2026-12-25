@@ -48,6 +48,10 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 # unused usings are errors in the build
 dotnet_diagnostic.IDE0005.severity = warning
 
+[tests/**.cs]
+# test names follow Method_Condition_Result, so underscores are allowed
+dotnet_diagnostic.CA1707.severity = none
+
 [**/tests/**.cs]
 # test names follow Method_Condition_Result, so underscores are allowed
 dotnet_diagnostic.CA1707.severity = none

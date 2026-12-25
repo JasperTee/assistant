@@ -1,6 +1,6 @@
 # Domain map
 
-Diagrams of the Housing service and of the Telegram app that calls it, drawn in Mermaid: GitHub shows them as pictures, and they read as plain text too. They show how the
+Diagrams of the Housing service and the Assistant domain, drawn in Mermaid: GitHub shows them as pictures, and they read as plain text too. They show how the
 pieces fit together; the reasons are in [decisions.md](decisions.md), the rules in [requirements.md](requirements.md).
 
 **Keep it in sync:** a change to the model (a class, a relation, a table, a use case flow) updates this map in the same commit.
@@ -15,10 +15,9 @@ flowchart LR
     Infrastructure["Housing.Infrastructure<br/>HousingDbContext, FieldCipher,<br/>Postgres*Repository"] --> Application
     Application["Housing.Application<br/>Ports + workflows (BillingWorkflow,<br/>TenancyWorkflow, RetentionWorkflow, QueryWorkflow)<br/>+ small tasks (RoomService, PersonService,<br/>InvoiceService)"] --> Domain
     Domain["Housing.Domain<br/>Rooms/, People/, Billing/<br/>(references nothing)"]
-    App["Telegram app<br/>(section 6)"] -. "gRPC + owner-id header" .-> Api
 ```
 
-A command goes: the bot calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
+A Housing client calls an RPC with codes ("AT1_P1", "ELEC", an invoice number), never ids (ADR-41) → a service loads only what it needs through its ports → domain methods change the data and
 check the rules → the service saves the changes and its audit lines together, once. A small task runs one step; a workflow runs
 many, room by room, collects every broken rule and saves nothing if there is one (ADR-42). A question (`QueryWorkflow`) reads
 through the same repositories but has no unit of work, so it changes nothing (ADR-45). One of them, `GetEverything`, returns all the
@@ -262,7 +261,7 @@ erDiagram
 
 ## 4. Flows
 
-The app and its LLM run these flows. Billing an area, taking tenants in, moving out and the monthly purge are workflow calls;
+These diagrams show the intended client interactions with the implemented Housing workflows. The new Assistant has no live client yet. Billing an area, taking tenants in, moving out and the monthly purge are workflow calls;
 everything else is a small task (ADR-42, ADR-44, "who does what" in the requirements).
 
 ### Moving in (one workflow call on the move-in day)
@@ -270,7 +269,7 @@ everything else is a small task (ADR-42, ADR-44, "who does what" in the requirem
 ```mermaid
 sequenceDiagram
     actor Owner
-    participant App as Bot app + LLM
+    participant App as Future Assistant
     participant Tenancy as TenancyWorkflow
 
     Owner->>App: "B and C move into AT1_P2 today, 3,000,000, deposit 3,000,000, power 1200, papers 200k" + ID card photos
@@ -288,7 +287,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor Owner
-    participant App as Bot app + LLM
+    participant App as Future Assistant
     participant Billing as BillingWorkflow
 
     Owner->>App: meter readings (typed or a photo), penalties, repairs
@@ -307,7 +306,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor Owner
-    participant App as Bot app + LLM
+    participant App as Future Assistant
     participant Tenancy as TenancyWorkflow
 
     Owner->>App: "AT1_P2 moves out on 4/1, power 1350, 300k off the deposit for a window"
@@ -323,7 +322,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant App as Bot app (monthly)
+    participant App as Future Assistant (monthly)
     participant Retention as RetentionWorkflow
     participant Files as File copies
 
@@ -353,65 +352,10 @@ flowchart TD
     Tab --> Done["new Draft invoice"]
 ```
 
-## 6. The Telegram app
-
-One program for every bot (ADR-56), in the same rings. For now it has the Housing bot, which understands the owner's words through the LLM
-(ADR-58) and has one command: say whether Housing is up and what the LLM has cost.
-
-```mermaid
-flowchart LR
-    Bot["TelegramApp.Bot<br/>TelegramSetup, BotWorker,<br/>migrations at start"] --> Infrastructure
-    Infrastructure["TelegramApp.Infrastructure<br/>TelegramClient, GrpcHousing,<br/>ClaudeLlmProvider, Postgres*"] --> Application
-    Application["TelegramApp.Application<br/>HousingBot, LimitedLlm, Words,<br/>ShortMemory + Ports (ITelegram, IHousing,<br/>ILlmProvider, ...)"]
-    Infrastructure -. "asks for messages, sends replies" .-> Telegram["Telegram"]
-    Infrastructure -. "gRPC" .-> Housing["Housing.Api"]
-    Infrastructure -. "one message" .-> Claude["Claude's API"]
-    Infrastructure --> Database[("telegram<br/>handled_updates,<br/>llm_spending, translations")]
-```
-
-A message goes:
-
-```mermaid
-sequenceDiagram
-    participant W as BotWorker
-    participant B as HousingBot
-    participant T as Telegram
-    participant D as handled_updates
-    participant L as LimitedLlm
-    loop until the app stops
-        W->>B: RunOnceAsync
-        B->>T: new messages? (waits up to 50 seconds)
-        T-->>B: messages
-        alt not the owner, or not a private chat
-            B->>B: log it, no answer
-        else the owner
-            B->>D: take the update
-            alt taken before
-                B->>B: nothing more to do
-            else /start, /status, not a text
-                B->>T: fixed words
-            else the first time, in the owner's words
-                B->>L: the message, the short memory, the commands
-                L-->>B: words, or a command the code runs, or nothing at the limit
-                B->>T: the reply
-            end
-        end
-        Note over W,B: Telegram or the database fails: log it, wait 10 seconds, go on
-    end
-```
-
-The fixed words go through `Words`, which translates them once. The app's tables:
-
-| Table | Holds |
-| --- | --- |
-| `handled_updates` | the bot, Telegram's number and when it was taken; kept three days |
-| `llm_spending` | what the LLM has cost, one line a month |
-| `translations` | the fixed words in each language the owner has written in |
-
-## 7. Single-user Assistant domain
+## 6. Single-user Assistant domain
 
 [ADR-90](decisions.md#adr-90--single-user-assistant-domain) describes the
-[in-memory domain](../apps/assistant/src/Assistant.Domain). One operator can
+[in-memory domain](../src/Assistant.Domain). One operator can
 manage properties for multiple landlords. Housing keeps its owner IDs.
 
 ```mermaid
@@ -444,11 +388,11 @@ January 27. The assistant keeps the finished schedule with `Task` set to `null`.
 The caller can still complete the steps of the returned task. A monthly
 schedule starting January 31 advances to February 28, then March 28.
 
-## 8. Assistant integration boundaries
+## 7. Assistant integration boundaries
 
 The [message contracts](../contracts/Assistant) and [Housing invoice bindings](../contracts/README.md)
 remain separate from the domain. The C# and Python contract tests share invoice
-fixtures. The independent Telegram app in section 6 still calls Housing directly.
+fixtures. The standalone Telegram app was retired in [ADR-91](decisions.md#adr-91--retire-the-standalone-telegram-app).
 
 The replacement Assistant has no running application or adapters yet. A future
 application must authenticate the operator, check access to the requested
