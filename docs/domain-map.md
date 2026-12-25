@@ -408,58 +408,49 @@ The fixed words go through `Words`, which translates them once. The app's tables
 | `llm_spending` | what the LLM has cost, one line a month |
 | `translations` | the fixed words in each language the owner has written in |
 
-## 7. Shared assistant domain
+## 7. Single-user Assistant domain
 
-[ADR-79](decisions.md#adr-79--shared-assistant-execution-rules) describes the shared rules in `apps/assistant/src/Assistant.Domain`. The application uses these rules for the shared read path below. The domain also has its own test suite. The earlier Telegram invoice query still uses its existing read path.
+[ADR-90](decisions.md#adr-90--single-user-assistant-domain) describes the
+[in-memory domain](../apps/assistant/src/Assistant.Domain). One operator can
+manage properties for multiple landlords. Housing keeps its owner IDs.
 
 ```mermaid
-flowchart TD
-    Scope["Original action scope"] --> Plan["ExecutionPlan"]
-    Limits["AnalysisLimits"] --> Plan
-    Plan --> Task["ExecutionTask"]
-    Task --> Step["Step progress and dependencies"]
-    Action["Current scope and action binding"] --> Task
-    Task --> Approval["One exact approval for a write or external action"]
-    Task --> Budget["Shared execution budget"]
-    Step --> Attempt["Attempt with stable operation identity"]
-    Attempt --> Outcome{"Outcome"}
-    Outcome -->|Verified success| Release["Release dependent steps"]
-    Outcome -->|Known safe to retry| Retry["Check deadline, limits and fresh authority"]
-    Outcome -->|Uncertain| Reconcile["Reconcile before new work"]
-    Outcome -->|Failed| Stop["Cancel pending work and keep verified effects"]
+classDiagram
+    Assistant "1" *-- "0..*" Conversation : Conversations
+    Conversation "1" *-- "0..*" Message : Messages
+    Message --> MessageActor : Actor
+    Assistant "1" *-- "0..*" MemoryItem : Memories
+    Schedule "0..*" --> "1" Assistant : AssistantId
+    Schedule --> ScheduleFrequency : Frequency
+    ExecutionTask "1" *-- "0..*" ExecutionStep : Steps
 ```
 
-- **Plans** may contain independent steps. A running bounded analysis may add a read-only child within the task scope, depth and step limits. New steps depend on their parent. Expansion increments the plan version and invalidates outstanding approvals.
-- **Dispatch** checks current authority, prerequisites, time, concurrency, approval and the available reservation under one task lock. A failed reservation leaves the approval usable until expiry. Attempts share the task and step identity across retries. Actual usage settles a reservation once after the attempt stops. An unresolved charge keeps its full reservation.
-- **Recovery** retains verified step outcomes when cancellation or failure interrupts a plan. Inspect a step to read its latest attempt and retry time. Reconcile an ambiguous result against authoritative evidence. Retry only after a verified absence of effects. A write retry needs a fresh approval.
-- **Scheduling and disclosure** are independent rules. Schedule ID and intended UTC instant identify an occurrence. The original time zone stays with the schedule. An occurrence grants no authority. Each context fragment has explicit allowed combinations of owner, role, recipient and purpose.
-- **Integration still required** includes authenticating the owner, loading registered policies, canonicalizing action references, providing trusted time and enforcing a durable unique occurrence key. Test simultaneous workers, recovery after dispatch, atomic consumption of approvals and budget, provider settlement and service-side deduplication when storage and execution adapters exist.
-
-### Conversation, memory and tool discovery
-
-[ADR-80](decisions.md#adr-80--assistant-context-and-tool-discovery) covers the inputs to a single assistant call. The host supplies trusted identities, current time, source objects, estimates and registrations. The domain holds opaque references to approved projections.
-
-| Model | Rule |
+| Operation | Effect |
 | --- | --- |
-| `Conversation` and `Message` | Keep up to 20 turns for at most 24 hours per owner and conversation. Reject out-of-order deliveries and duplicates in the active window. Eviction and closure invalidate held messages. |
-| `MemoryItem` | Propose a preference, decision or project note with provenance. Confirm the exact revision before recall. Correction replaces the revision and returns it to proposed. Forgetting ends recall permanently for that instance. |
-| `IContextSource` and `ContextSource` | Resolve references only within the validity interval and for an explicitly allowed owner, role, recipient and purpose. Expiry is exclusive. |
-| `ContextBudget` | Reserve output and safety space within total capacity, apply the input limit and subtract fixed input. Recheck each measured revision. Require all essentials to fit, then take optional items in caller priority order. |
-| `AgentRole`, `Capability` and `ToolPolicy` | Match the exact operation, version, risk, channel and input kind. Require a current owner grant and schema disclosure. Dispatch still checks current authority and approval. |
+| `Assistant.CanUse` | Match a tool name exactly against the assistant's own list. Each service declares the [risk level](../contracts/Assistant/RiskLevel.cs) of its tools. |
+| `Assistant.AddConversation` and `Conversation.Append` | Keep conversations separate. Append nonblank user, bot or tool messages in chronological order. Equal timestamps preserve insertion order. |
+| `Assistant.ApplyMemories` | Replace the complete reviewed list atomically on this instance. Reject a stale review, duplicate IDs and repeated text. `MemoryItem.Revise` preserves the ID and creation time. |
+| `ExecutionTask.AddStep` and `ExecutionStep.Complete` | Append one operation at a time. Each step has its own identity and completion flag, even when the same operation repeats. |
+| `Schedule.IsDue` and `Schedule.Advance` | Start at `StartsAt` and consume one due occurrence at a time through the optional inclusive `EndsAt`. Advance from the stored `NextRunAt` using the frequency, interval and time zone. |
 
-Locks protect mutations on a single object. The application must revalidate snapshots before use, coordinate across workers and remove stale content from stores and caches. No model, channel or storage adapter is wired to these rules yet.
+For example, a daily schedule with interval 7 starting January 13, 2027 and
+ending January 31 runs on January 13, 20 and 27. A monthly schedule starting
+January 31 advances to February 28, then March 28. A schedule finishes after
+a one-time run or when its next occurrence exceeds the end or the supported
+date range.
 
-## 8. Shared assistant reads
+## 8. Assistant integration boundaries
 
-[Assistant.Application](../apps/assistant/src/Assistant.Application) accepts an [IncomingMessage](../contracts/Assistant/IncomingMessage.cs) through `IAssistant`. The host supplies an authenticated `RequestContext` separately. The caller cannot grant access through message content.
+The [message contracts](../contracts/Assistant) and [Housing invoice bindings](../contracts/README.md)
+remain separate from the domain. The C# and Python contract tests share invoice
+fixtures. The independent Telegram app in section 6 still calls Housing directly.
 
-1. `Orchestrator` checks the conversation, deadline and current access. A command supplies an operation, version and lookup key and skips inference.
-2. For text, `ContextBuilder` checks each source revision before and after reading its projection within the token budget. The supervisor can delegate once to a specialist with a fresh context and at most the same tools. Each agent rechecks access and time before reserving usage and again before inference. Unknown usage stays reserved for reconciliation.
-3. A proposed key must be unambiguous in both the original request and the text shown to the agent. Missing or conflicting keys lead to a clarification before a service read.
-4. Both paths use `ToolRegistry` to match approved read operations, service identity and schemas. `ToolExecutor` rechecks access and executes one bound attempt. `ResponseComposer` verifies the receipt and applies the registered payload validator. Failures carry only a category unless the trusted registration approves all details. The reply keeps an immutable snapshot of ordered violations. The executor checks access again before returning the result.
+The replacement Assistant has no running application or adapters yet. A future
+application must authenticate the operator, check access to the requested
+landlord's data and confirm actions as required before dispatch through MCP.
+It must also compare all memories for semantic duplicates and ask the user to
+resolve conflicts before applying a replacement.
 
-Housing owns the [v1 schemas and generated C# and Python bindings](../contracts/README.md). The [offline MCP provider](../apps/assistant/tests/Assistant.Tests/Application/InvoiceToolProvider.cs) checks the service and both schemas from `tools/list` against local registration and repeats the check at invocation. Only the number in `GetInvoiceRequest` travels in `tools/call` arguments. The provider accepts a matching invoice from successful `structuredContent` only. Both routes return `OutgoingMessage.Data<Invoice>` with the number, year, month, status, total, paid, balance and optional issue and due dates.
-
-The private Telegram `/invoice` command still calls `ReadInvoice` through `IInvoiceReader`. `GrpcInvoiceReader` maps the existing Housing v1 reply into the same generated `Housing.Contracts.V1.Invoice` inside `InvoiceResult.Found`. The shared route never retries through this private path.
-
-[ADR-81](decisions.md#adr-81--mcp-and-generated-business-contracts) sets the business protocol. Live routing still needs authenticated service ingress, an MCP adapter, durable deduplication, atomic usage accounting, recovery and service-side idempotency. The shared read performs no writes or external sends.
+For scheduled work, the application must store the request separately, create
+one task per schedule ID and scheduled UTC instant, and persist the advanced
+schedule in the same transaction. The domain itself performs no I/O.

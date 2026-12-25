@@ -1,15 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <Using Include="Assistant.Domain.Execution" />
-    <Using Include="Assistant.Domain.Authorization" />
-    <Using Include="Assistant.Domain.Approvals" />
-    <Using Include="Assistant.Domain.Reliability" />
-    <Using Include="Assistant.Domain.Budget" />
-    <Using Include="Assistant.Domain.Scheduling" />
-    <Using Include="Assistant.Domain.Intelligence" />
-    <Using Include="Assistant.Domain.Context" />
-    <Using Include="Assistant.Domain.Conversations" />
-    <Using Include="Assistant.Domain.Memory" />
-    <Using Include="Assistant.Domain.Tools" />
-  </ItemGroup>
-</Project>
+<Project Sdk="Microsoft.NET.Sdk" />

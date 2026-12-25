@@ -5,7 +5,10 @@ namespace Assistant.Tests;
 
 public class InvoiceContractTests
 {
-    internal static string[] Samples(string name) =>
+    private static readonly Invoice SampleInvoice = new Invoice("INV-017", 2026, 1, InvoiceStatus.Issued,
+        120.13m, 20.10m, 100.03m, new DateOnly(2026, 1, 4), null);
+
+    private static string[] Samples(string name) =>
         File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "fixtures", name));
 
     [Fact]
@@ -24,7 +27,7 @@ public class InvoiceContractTests
     {
         Invoice[] expected =
         [
-            Application.ReadScenario.SampleInvoice,
+            SampleInvoice,
             new Invoice("2026-12-001", 2026, 12, InvoiceStatus.Issued, -125.25m, -25m, -100.25m, null, null),
             new Invoice("INV-019", 2024, 2, InvoiceStatus.Voided, decimal.MaxValue, 0.0000000000000000000000000001m,
                 decimal.MinValue, null, new DateOnly(2024, 2, 29)),
@@ -61,7 +64,7 @@ public class InvoiceContractTests
     [Fact]
     public void Write_InvalidValues_RejectsBeforeReturningJson()
     {
-        Invoice invoice = Application.ReadScenario.SampleInvoice;
+        Invoice invoice = SampleInvoice;
         Assert.Throws<FormatException>(() => new GetInvoiceRequest(" ").ToJson());
         Assert.Throws<FormatException>(() => (invoice with { Month = 0 }).ToJson());
         Assert.Throws<FormatException>(() => (invoice with { Status = (InvoiceStatus)99 }).ToJson());

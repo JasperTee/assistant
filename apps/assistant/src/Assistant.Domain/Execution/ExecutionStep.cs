@@ -1,25 +1,20 @@
 namespace Assistant.Domain.Execution;
 
-/// <summary>Immutable step definition. Mutable progress belongs to the executing task.</summary>
 public sealed class ExecutionStep
 {
-    public ExecutionStep(Guid id, string operation, ExecutionStrategy strategy, params Guid[] prerequisites)
+    internal ExecutionStep(string operation)
     {
-        ArgumentNullException.ThrowIfNull(prerequisites);
-        if (id == Guid.Empty || string.IsNullOrWhiteSpace(operation)
-            || prerequisites.Distinct().Count() != prerequisites.Length)
+        if (string.IsNullOrWhiteSpace(operation))
         {
-            throw new AssistantException(AssistantError.InvalidPlan);
+            throw new AssistantException(AssistantException.InvalidOperationName);
         }
 
-        Id = id;
         Operation = operation;
-        Strategy = strategy;
-        Prerequisites = Array.AsReadOnly(prerequisites.ToArray());
     }
 
-    public Guid Id { get; }
+    public Guid Id { get; } = Guid.CreateVersion7();
     public string Operation { get; }
-    public ExecutionStrategy Strategy { get; }
-    public IReadOnlyList<Guid> Prerequisites { get; }
+    public bool IsCompleted { get; private set; }
+
+    public void Complete() => IsCompleted = true;
 }
