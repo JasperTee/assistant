@@ -420,8 +420,10 @@ classDiagram
     Conversation "1" *-- "0..*" Message : Messages
     Message --> MessageActor : Actor
     Assistant "1" *-- "0..*" MemoryItem : Memories
-    Schedule "0..*" --> "1" Assistant : AssistantId
+    Assistant "1" *-- "0..*" Schedule : Schedules
+    Schedule "1" *-- "0..1" ExecutionTask : Task
     Schedule --> ScheduleFrequency : Frequency
+    Schedule --> ScheduleStatus : Status
     ExecutionTask "1" *-- "0..*" ExecutionStep : Steps
 ```
 
@@ -430,14 +432,17 @@ classDiagram
 | `Assistant.CanUse` | Match a tool name exactly against the assistant's own list. Each service declares the [risk level](../contracts/Assistant/RiskLevel.cs) of its tools. |
 | `Assistant.AddConversation` and `Conversation.Append` | Keep conversations separate. Append nonblank user, bot or tool messages in chronological order. Equal timestamps preserve insertion order. |
 | `Assistant.ApplyMemories` | Replace the complete reviewed list atomically on this instance. Reject a stale review, duplicate IDs and repeated text. `MemoryItem.Revise` preserves the ID and creation time. |
-| `ExecutionTask.AddStep` and `ExecutionStep.Complete` | Append one operation at a time. Each step has its own identity and completion flag, even when the same operation repeats. |
-| `Schedule.IsDue` and `Schedule.Advance` | Start at `StartsAt` and consume one due occurrence at a time through the optional inclusive `EndsAt`. Advance from the stored `NextRunAt` using the frequency, interval and time zone. |
+| `ExecutionTask.AddStep` and `ExecutionStep.Complete` | Build the task before scheduling. Each step has its own identity and completion flag, even when the same operation repeats. |
+| `Assistant.AddSchedule` | Supply a draft with at least one approved step. The schedule stores its own fixed sequence of operations in `Schedule.Task`. For an immediate command, use `Once` and the current instant as `StartsAt`. |
+| `Schedule.Deactivate` and `Schedule.Activate` | Pause an `Active` schedule or resume a `Paused` one. A `Finished` schedule stays finished. Trying to activate it raises `ScheduleFinished`. |
+| `Schedule.IsDue` | Check that the schedule is active and due. A run exactly at `EndsAt` is allowed. Checking after `EndsAt` finishes the schedule and clears its task, even if paused. |
+| `Assistant.StartScheduledTask` | Consume one due occurrence. For `Once`, hand out the scheduled task itself. For a recurring schedule, return a fresh task with new IDs and incomplete steps in the approved order. Advance from the stored `NextRunAt` using the frequency, interval and time zone. The final handoff clears `Schedule.Task`. |
 
 For example, a daily schedule with interval 7 starting January 13, 2027 and
-ending January 31 runs on January 13, 20 and 27. A monthly schedule starting
-January 31 advances to February 28, then March 28. A schedule finishes after
-a one-time run or when its next occurrence exceeds the end or the supported
-date range.
+ending January 31 runs on January 13, 20 and 27. It releases the template on
+January 27. The assistant keeps the finished schedule with `Task` set to `null`.
+The caller can still complete the steps of the returned task. A monthly
+schedule starting January 31 advances to February 28, then March 28.
 
 ## 8. Assistant integration boundaries
 
@@ -451,6 +456,7 @@ landlord's data and confirm actions as required before dispatch through MCP.
 It must also compare all memories for semantic duplicates and ask the user to
 resolve conflicts before applying a replacement.
 
-For scheduled work, the application must store the request separately, create
-one task per schedule ID and scheduled UTC instant, and persist the advanced
-schedule in the same transaction. The domain itself performs no I/O.
+For scheduled work, the application must use the schedule ID and the UTC
+instant from `NextRunAt` before advancement to prevent duplicate runs across
+workers. Persist the task and advanced schedule in the same transaction.
+The domain itself performs no I/O.

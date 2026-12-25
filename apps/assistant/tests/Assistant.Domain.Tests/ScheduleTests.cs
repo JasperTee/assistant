@@ -2,34 +2,46 @@ using Assistant.Domain.Execution;
 
 namespace Assistant.Domain.Tests;
 
+using PersonalAssistant = Assistants.Assistant;
+
 public class ScheduleTests
 {
     private static readonly DateTimeOffset First = new DateTimeOffset(2026, 1, 31, 8, 0, 0, TimeSpan.FromHours(7));
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("test", First.Offset, "test", "test");
 
+    private readonly PersonalAssistant _assistant = new PersonalAssistant("Home", "Read.", ["housing.invoice.get"]);
+
+    private static ExecutionTask Template()
+    {
+        ExecutionTask task = new ExecutionTask();
+        task.AddStep("housing.invoice.get");
+        return task;
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Create_NonPositiveInterval_RejectsSchedule(int interval)
+    public void AddSchedule_NonPositiveInterval_RejectsSchedule(int interval)
     {
         Expect.Rule<AssistantException>(AssistantException.InvalidInterval,
-            () => _ = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, First, Zone, interval));
+            () => _ = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, First, Zone, interval));
     }
 
     [Fact]
-    public void Create_EndBeforeStart_RejectsSchedule()
+    public void AddSchedule_EndBeforeStart_RejectsSchedule()
     {
         Expect.Rule<AssistantException>(AssistantException.InvalidScheduleRange,
-            () => _ = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, First, Zone,
+            () => _ = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, First, Zone,
                 endsAt: First.ToUniversalTime().AddTicks(-1)));
     }
 
     [Fact]
-    public void Advance_EverySevenDays_StopsBeforeTheFirstFebruaryRun()
+    public void StartScheduledTask_EverySevenDays_StopsBeforeTheFirstFebruaryRun()
     {
         DateTimeOffset start = new DateTimeOffset(2027, 1, 13, 8, 0, 0, First.Offset);
         DateTimeOffset end = new DateTimeOffset(2027, 1, 31, 23, 59, 0, First.Offset);
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, start, Zone, interval: 7, endsAt: end);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, start, Zone, interval: 7, endsAt: end);
+        ExecutionTask template = Assert.IsType<ExecutionTask>(schedule.Task);
 
         Assert.Equal(7, schedule.Interval);
         Assert.Equal(start, schedule.StartsAt);
@@ -37,29 +49,49 @@ public class ScheduleTests
         Assert.Equal(TimeSpan.Zero, schedule.StartsAt.Offset);
         Assert.Equal(TimeSpan.Zero, schedule.EndsAt!.Value.Offset);
         Assert.Equal(start, schedule.NextRunAt);
-        schedule.Advance(start);
+        _assistant.StartScheduledTask(schedule, start);
         Assert.Equal(start.AddDays(7), schedule.NextRunAt);
-        schedule.Advance(start.AddDays(7));
+        _assistant.StartScheduledTask(schedule, start.AddDays(7));
         Assert.Equal(start.AddDays(14), schedule.NextRunAt);
-        schedule.Advance(start.AddDays(14));
+        Assert.Same(template, schedule.Task);
+        ExecutionTask last = _assistant.StartScheduledTask(schedule, start.AddDays(14));
 
         Assert.Equal(start, schedule.StartsAt);
-        Assert.False(schedule.IsActive);
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Assert.Null(schedule.Task);
+        Assert.NotSame(template, last);
+        Assert.Equal("housing.invoice.get", Assert.Single(last.Steps).Operation);
         Assert.False(schedule.IsDue(start.AddDays(21)));
         Expect.Rule<AssistantException>(AssistantException.ScheduleFinished, schedule.Activate);
     }
 
     [Fact]
-    public void Advance_ExactlyAtEnd_AllowsTheLastRun()
+    public void StartScheduledTask_ExactlyAtEnd_AllowsTheLastRun()
     {
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, First, Zone,
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, First, Zone,
             endsAt: First.AddDays(1).ToUniversalTime());
 
-        schedule.Advance(First);
+        _assistant.StartScheduledTask(schedule, First);
         Assert.True(schedule.IsDue(First.AddDays(1)));
-        schedule.Advance(First.AddDays(1));
+        ExecutionTask last = _assistant.StartScheduledTask(schedule, First.AddDays(1));
 
-        Assert.False(schedule.IsActive);
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Assert.Null(schedule.Task);
+        Assert.False(Assert.Single(last.Steps).IsCompleted);
+    }
+
+    [Fact]
+    public void Deactivate_FinishedSchedule_CannotMakeItResumable()
+    {
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Once, First, Zone);
+        _assistant.StartScheduledTask(schedule, First);
+
+        schedule.Deactivate();
+
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Expect.Rule<AssistantException>(AssistantException.ScheduleFinished, schedule.Activate);
+        Assert.False(schedule.IsDue(First));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, First));
     }
 
     [Theory]
@@ -69,28 +101,50 @@ public class ScheduleTests
     [InlineData(ScheduleFrequency.Monthly, 1)]
     [InlineData(ScheduleFrequency.Yearly, 1)]
     [InlineData(ScheduleFrequency.Monthly, int.MaxValue)]
-    public void Advance_NextRunOutOfRange_FinishesAfterLastOccurrence(ScheduleFrequency frequency, int interval)
+    public void StartScheduledTask_NextRunOutOfRange_FinishesAfterLastOccurrence(ScheduleFrequency frequency, int interval)
     {
         DateTimeOffset last = new DateTimeOffset(9999, 12, 31, 23, 0, 0, TimeSpan.Zero);
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), frequency, last, TimeZoneInfo.Utc, interval);
+        Schedule schedule = _assistant.AddSchedule(Template(), frequency, last, TimeZoneInfo.Utc, interval);
 
-        schedule.Advance(last);
+        _assistant.StartScheduledTask(schedule, last);
 
-        Assert.False(schedule.IsActive);
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Assert.Null(schedule.Task);
         Assert.Equal(last, schedule.NextRunAt);
         Assert.False(schedule.IsDue(DateTimeOffset.MaxValue));
         Expect.Rule<AssistantException>(AssistantException.ScheduleFinished, schedule.Activate);
-        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => schedule.Advance(last));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, last));
     }
 
-    [Fact]
-    public void IsDue_WorkerArrivesAfterEnd_DoesNotRunExpiredWork()
+    [Theory]
+    [InlineData(ScheduleFrequency.Once)]
+    [InlineData(ScheduleFrequency.Daily)]
+    public void IsDue_WorkerArrivesAfterEnd_ClearsExpiredTaskWithoutRunningIt(ScheduleFrequency frequency)
     {
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Once, First, Zone, endsAt: First);
+        Schedule schedule = _assistant.AddSchedule(Template(), frequency, First, Zone, endsAt: First);
 
         Assert.True(schedule.IsDue(First));
         Assert.False(schedule.IsDue(First.AddTicks(1)));
-        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => schedule.Advance(First.AddTicks(1)));
+
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Assert.Null(schedule.Task);
+        Assert.False(schedule.IsDue(First));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, First.AddTicks(1)));
+    }
+
+    [Fact]
+    public void IsDue_PausedSchedulePastEnd_ReleasesTaskAndCannotResume()
+    {
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, First, Zone, endsAt: First);
+        schedule.Deactivate();
+
+        Assert.False(schedule.IsDue(First));
+        Assert.NotNull(schedule.Task);
+        Assert.False(schedule.IsDue(First.AddTicks(1)));
+
+        Assert.Null(schedule.Task);
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
+        Expect.Rule<AssistantException>(AssistantException.ScheduleFinished, schedule.Activate);
     }
 
     [Theory]
@@ -98,132 +152,144 @@ public class ScheduleTests
     [InlineData(ScheduleFrequency.Weekly, 2, 336)]
     [InlineData(ScheduleFrequency.Monthly, 2, 1416)]
     [InlineData(ScheduleFrequency.Yearly, 2, 17520)]
-    public void Advance_CustomInterval_UsesTheSelectedUnit(ScheduleFrequency frequency, int interval, int hours)
+    public void StartScheduledTask_CustomInterval_UsesTheSelectedUnit(ScheduleFrequency frequency, int interval, int hours)
     {
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), frequency, First, Zone, interval);
+        Schedule schedule = _assistant.AddSchedule(Template(), frequency, First, Zone, interval);
 
-        schedule.Advance(First);
+        _assistant.StartScheduledTask(schedule, First);
 
         Assert.Equal(First.AddHours(hours), schedule.NextRunAt);
-        Assert.True(schedule.IsActive);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
     }
 
     [Fact]
-    public void Advance_Once_RequiresActiveDueScheduleAndConsumesItOnce()
+    public void StartScheduledTask_Once_RequiresActiveDueScheduleAndConsumesItOnce()
     {
-        Guid assistantId = Guid.CreateVersion7();
-        Schedule schedule = new Schedule(assistantId, ScheduleFrequency.Once, First, Zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Once, First, Zone);
 
         Assert.Equal(7, schedule.Id.Version);
-        Assert.Equal(assistantId, schedule.AssistantId);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
+        Assert.Same(schedule, Assert.Single(_assistant.Schedules));
+        ExecutionTask scheduled = Assert.IsType<ExecutionTask>(schedule.Task);
+        Assert.Equal("housing.invoice.get", Assert.Single(scheduled.Steps).Operation);
         Assert.Same(Zone, schedule.TimeZone);
         Assert.Equal(1, schedule.Interval);
         Assert.Null(schedule.EndsAt);
         Assert.Equal(First, schedule.NextRunAt);
         Assert.Equal(TimeSpan.Zero, schedule.NextRunAt.Offset);
         Assert.False(schedule.IsDue(First.AddTicks(-1)));
-        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => schedule.Advance(First.AddTicks(-1)));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, First.AddTicks(-1)));
         schedule.Deactivate();
+        Assert.Equal(ScheduleStatus.Paused, schedule.Status);
         Assert.False(schedule.IsDue(First));
-        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => schedule.Advance(First));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, First));
+        Assert.Equal(First, schedule.NextRunAt);
+        Assert.Same(scheduled, schedule.Task);
+        Assert.False(Assert.Single(scheduled.Steps).IsCompleted);
         schedule.Activate();
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.True(schedule.IsDue(First));
-        schedule.Advance(First);
+        ExecutionTask started = _assistant.StartScheduledTask(schedule, First);
 
-        Assert.False(schedule.IsActive);
+        Assert.Same(scheduled, started);
+        Assert.Equal(ScheduleStatus.Finished, schedule.Status);
         Assert.False(schedule.IsDue(First.AddDays(1)));
         Expect.Rule<AssistantException>(AssistantException.ScheduleFinished, schedule.Activate);
-        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => schedule.Advance(First));
+        Expect.Rule<AssistantException>(AssistantException.ScheduleNotDue, () => _assistant.StartScheduledTask(schedule, First));
+        Assert.Null(schedule.Task);
     }
 
     [Theory]
     [InlineData(ScheduleFrequency.Hourly, 1)]
     [InlineData(ScheduleFrequency.Daily, 24)]
     [InlineData(ScheduleFrequency.Weekly, 168)]
-    public void Advance_LateWorker_AdvancesOneScheduledInterval(ScheduleFrequency frequency, int hours)
+    public void StartScheduledTask_LateWorker_AdvancesOneScheduledInterval(ScheduleFrequency frequency, int hours)
     {
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), frequency, First, Zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), frequency, First, Zone);
 
-        schedule.Advance(First.AddDays(15));
+        _assistant.StartScheduledTask(schedule, First.AddDays(15));
 
         Assert.Equal(First.AddHours(hours), schedule.NextRunAt);
-        Assert.True(schedule.IsActive);
+        Assert.Equal(ScheduleStatus.Active, schedule.Status);
         Assert.True(schedule.IsDue(First.AddDays(15)));
     }
 
     [Fact]
-    public void Advance_Monthly_UsesLastScheduledDayAfterShortMonth()
+    public void StartScheduledTask_Monthly_UsesLastScheduledDayAfterShortMonth()
     {
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Monthly, First.ToUniversalTime(), Zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Monthly, First.ToUniversalTime(), Zone);
 
-        schedule.Advance(First);
+        _assistant.StartScheduledTask(schedule, First);
         Assert.Equal(First.AddMonths(1), schedule.NextRunAt);
-        schedule.Advance(schedule.NextRunAt);
+        _assistant.StartScheduledTask(schedule, schedule.NextRunAt);
 
         Assert.Equal(First.AddMonths(1).AddMonths(1), schedule.NextRunAt);
     }
 
     [Fact]
-    public void Advance_Yearly_UsesLastScheduledDayAfterLeapDay()
+    public void StartScheduledTask_Yearly_UsesLastScheduledDayAfterLeapDay()
     {
         DateTimeOffset leap = new DateTimeOffset(2024, 2, 29, 0, 15, 0, First.Offset);
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Yearly, leap, Zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Yearly, leap, Zone);
 
         DateTimeOffset expected = leap;
         for (int year = 1; year <= 4; year++)
         {
-            schedule.Advance(schedule.NextRunAt);
+            _assistant.StartScheduledTask(schedule, schedule.NextRunAt);
             expected = expected.AddYears(1);
             Assert.Equal(expected, schedule.NextRunAt);
         }
     }
 
     [Fact]
-    public void Advance_DailyAcrossClockChange_KeepsLocalHour()
+    public void StartScheduledTask_DailyAcrossClockChange_KeepsLocalHour()
     {
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         DateTimeOffset morning = new DateTimeOffset(2026, 3, 7, 8, 0, 0, TimeSpan.FromHours(-5));
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, morning, zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, morning, zone);
 
-        schedule.Advance(morning);
+        _assistant.StartScheduledTask(schedule, morning);
 
         Assert.Equal(morning.AddHours(23), schedule.NextRunAt);
     }
 
     [Fact]
-    public void Advance_NonexistentLocalTime_UsesShiftedTimeForSubsequentRuns()
+    public void StartScheduledTask_NonexistentLocalTime_UsesShiftedTimeForSubsequentRuns()
     {
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         DateTimeOffset morning = new DateTimeOffset(2026, 3, 7, 2, 30, 0, TimeSpan.FromHours(-5));
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, morning, zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, morning, zone);
 
-        schedule.Advance(morning);
+        _assistant.StartScheduledTask(schedule, morning);
         Assert.Equal(morning.AddHours(24), schedule.NextRunAt);
-        schedule.Advance(schedule.NextRunAt);
+        _assistant.StartScheduledTask(schedule, schedule.NextRunAt);
 
         Assert.Equal(morning.AddHours(48), schedule.NextRunAt);
     }
 
     [Fact]
-    public void Advance_RepeatedLocalHour_UsesTheEarlierInstantOnce()
+    public void StartScheduledTask_RepeatedLocalHour_UsesTheEarlierInstantOnce()
     {
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
         DateTimeOffset morning = new DateTimeOffset(2026, 10, 31, 1, 30, 0, TimeSpan.FromHours(-4));
-        Schedule schedule = new Schedule(Guid.CreateVersion7(), ScheduleFrequency.Daily, morning, zone);
+        Schedule schedule = _assistant.AddSchedule(Template(), ScheduleFrequency.Daily, morning, zone);
 
-        schedule.Advance(morning);
+        _assistant.StartScheduledTask(schedule, morning);
         Assert.Equal(morning.AddHours(24), schedule.NextRunAt);
-        schedule.Advance(schedule.NextRunAt);
+        _assistant.StartScheduledTask(schedule, schedule.NextRunAt);
 
         Assert.Equal(morning.AddHours(49), schedule.NextRunAt);
     }
 
     [Fact]
-    public void Create_EmptyAssistantOrUnknownFrequency_RejectsSchedule()
+    public void AddSchedule_EmptyTaskOrUnknownFrequency_LeavesSchedulesEmpty()
     {
         Expect.Rule<AssistantException>(AssistantException.InvalidSchedule,
-            () => _ = new Schedule(Guid.Empty, ScheduleFrequency.Once, First, Zone));
+            () => _ = _assistant.AddSchedule(new ExecutionTask(), ScheduleFrequency.Once, First, Zone));
         Expect.Rule<AssistantException>(AssistantException.InvalidSchedule,
-            () => _ = new Schedule(Guid.CreateVersion7(), (ScheduleFrequency)99, First, Zone));
+            () => _ = _assistant.AddSchedule(Template(), (ScheduleFrequency)99, First, Zone));
+        Assert.Throws<ArgumentNullException>(() => _assistant.AddSchedule(null!, ScheduleFrequency.Once, First, Zone));
+
+        Assert.Empty(_assistant.Schedules);
     }
 }
