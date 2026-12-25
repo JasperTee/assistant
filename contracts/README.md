@@ -23,7 +23,7 @@ Commit the schemas and generated files together. CI runs the read-only
 `--check` on the checkout before any regeneration. It fails for missing,
 edited or extra generated files. Review obsolete files explicitly when
 changing the output set. Both test suites use the [same fixtures](housing/fixtures).
-Run the C# suite with `dotnet test` from `apps/assistant`.
+Run the C# suite with `dotnet test Assistant.slnx` from the repository root.
 
 ## Use the bindings
 
@@ -49,7 +49,7 @@ Publish incompatible changes under a new version and migrate consumers
 explicitly. Keep v1 available until its consumers have switched. Discovery
 must match both approved schemas and the registered service.
 
-The independent Telegram app continues to use the Housing gRPC API.
+The Housing gRPC API remains available after retirement of the standalone Telegram app.
 The replacement Assistant currently tests the generated bindings against
 shared fixtures. Live MCP calls require a new application and adapter.
 See [ADR-81](../docs/decisions.md#adr-81--mcp-and-generated-business-contracts)

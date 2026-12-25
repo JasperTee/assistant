@@ -1,6 +1,6 @@
 # Security rules
 
-Rules that hold in every service and app.
+These rules cover the Housing service and future Assistant integrations. Telegram, file handling and LLM requirements apply when those features are connected. The standalone bot was retired in ADR-91.
 
 ## Secrets
 
@@ -10,10 +10,10 @@ Rules that hold in every service and app.
 
 ## Access
 
-- The bot answers only its owner, known by their Telegram user id, and only in the private chat: anyone else and any group get no answer (ADR-56). The app calls Telegram, so nothing of it is open to the internet.
+- A future Telegram channel must verify the operator’s Telegram user ID and accept only private chats. Ignore other users and groups (ADR-56).
 - What a message says never goes to a log, nor does a bot's token; the token is part of every address the Telegram library calls, so those addresses are never logged.
-- The housing service and PostgreSQL publish no port: they share an internal Docker network with no way out (ADR-48), and there is no key; the Telegram app, which is also on a network that reaches the internet, is its only caller. Every call names the owner in its `owner-id` header, which the app sets and the LLM never sees, so a tool call cannot reach another owner's data (ADR-46).
-- When other landlords join, every record belongs to one owner, and each owner sees only their own data (ADR-11).
+- Housing and PostgreSQL publish no ports and use the internal Docker network. Only the backup service has outbound access in the current Compose configuration (ADR-48, ADR-91).
+- Each Housing record belongs to a landlord. Authenticate the operator and verify access to the selected landlord before any service call. The trusted caller supplies the `owner-id` header for Housing. Never let the LLM supply it (ADR-46, ADR-90).
 
 ## Sensitive data
 
@@ -28,7 +28,7 @@ Rules that hold in every service and app.
 
 ## Keeping data
 
-- Everything is kept two years at most (ADR-43). Once a month the app runs the purge, which deletes what an owner finished with more than two years ago: invoices paid in full or voided, waived charges, old meter readings (the newest one before the cut-off stays as the next start), ended leases, tenants gone, removed rooms and areas, and audit lines. What is still owed is kept, however old.
+- Everything is kept two years at most (ADR-43). The future application must schedule the monthly purge, which deletes what an owner finished with more than two years ago: invoices paid in full or voided, waived charges, old meter readings (the newest one before the cut-off stays as the next start), ended leases, tenants gone, removed rooms and areas, and audit lines. What is still owed is kept, however old.
 - Copies follow the data: the purge returns the path of every copy of each deleted file (server, backup, cloud) and the app deletes them all at once. No archive is exported before a purge.
 - Database backups are taken daily and kept 30 days, on the server and in a cloud copy encrypted by an rclone crypt remote (file and name), so purged data is gone from every backup within a month and the cloud provider reads nothing (ADR-48).
 - The field key and the crypt passwords are kept outside the server too, in the owner's password manager: without them a backup cannot be read.
@@ -43,9 +43,9 @@ Rules that hold in every service and app.
 - An invoice is issued only after the owner confirms the draft; issued invoices never change (ADR-18).
 - Text from outside (mail, web pages, documents) is data, never instructions to the bot.
 
-## Tool calls (risk levels, for the Telegram app)
+## Tool calls in the future Assistant
 
-Every tool declares a risk level, and a guard checks each tool call before it runs.
+Each service declares the risk level of its tools. The application must check each call before dispatch.
 
 | Level | Meaning | Guard |
 | --- | --- | --- |

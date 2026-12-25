@@ -1,7 +1,6 @@
 # The assistant on the home server (ADR-48). From the repository root, with .env filled from .env.example:
 #   docker compose up -d --build
-# Nothing publishes a port: the services talk on the "backend" network, which has no way out; only the Telegram app
-# and the backup reach the internet, to call Telegram and for the cloud copy. See docs/operations.md.
+# All services use the internal backend network. Only the backup service has outbound access.
 name: assistant
 
 services:
@@ -39,27 +38,6 @@ services:
         condition: service_healthy
     networks: [backend]
 
-  telegram:
-    build:
-      context: .
-      dockerfile: apps/telegram/Dockerfile
-    restart: unless-stopped
-    environment:
-      ConnectionStrings__Telegram: Host=postgres;Database=telegram;Username=telegram;Password=${TELEGRAM_DB_PASSWORD}
-      Telegram__HousingToken: ${TELEGRAM_TOKEN_HOUSING:?set TELEGRAM_TOKEN_HOUSING in .env}
-      Telegram__OwnerId: ${OWNER_TELEGRAM_ID:?set OWNER_TELEGRAM_ID in .env}
-      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
-      Llm__MonthlyLimit: ${LLM_MONTHLY_LIMIT:-25}
-      Housing__Address: http://housing:5000
-      Workbook__Folder: /workbook
-      TZ: ${TZ:-UTC}
-    volumes:
-      - ${WORKBOOK_DIR:?set WORKBOOK_DIR in .env}:/workbook
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks: [backend, outside]
-
   backup:
     build: ./deploy/backup
     restart: unless-stopped
@@ -67,6 +45,7 @@ services:
       PGHOST: postgres
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # retain backups of the retired bot database
       BACKUP_DATABASES: housing telegram
       BACKUP_AT: ${BACKUP_AT:-03:00}
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
@@ -84,7 +63,7 @@ networks:
   # the services and the database; no route to the internet or the LAN
   backend:
     internal: true
-  # the internet, for the Telegram app's calls to Telegram and the backup's cloud copy; nothing can call in
+  # outbound access for the encrypted cloud backup
   outside: {}
 
 volumes:

@@ -8,5 +8,5 @@
 CLAUDE.md
 docs
 ops
+tests
 services/*/tests
-apps/*/tests

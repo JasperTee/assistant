@@ -72,6 +72,7 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery | 2026-12-18 |
 | [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts | 2026-12-18 |
 | [90](#adr-90--single-user-assistant-domain) | Single-user assistant domain | 2026-12-25 |
+| [91](#adr-91--retire-the-standalone-telegram-app) | Retire the standalone Telegram app | 2026-12-26 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -956,3 +957,9 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Recurrence** — Advance from the stored `NextRunAt` by a positive `Interval` (default 1). Hours use elapsed time. Days, weeks, months and years use the schedule's local calendar. Apply .NET `AddMonths` or `AddYears` to the preceding occurrence, so January 31, 2027 advances to February 28 and then March 28. Shift a missing local time forward by the clock gap and use the earlier instant for a repeated time. Store the resulting instant in UTC.
 - **Dispatch** — The application must capture the scheduled UTC instant before calling `Assistant.StartScheduledTask`. In one durable operation it must deduplicate by schedule ID and that instant and persist both the new task and the advanced schedule. The domain records work in memory and never invokes a tool.
 - **Scope** — This change delivers the in-memory domain. Runtime access, memory review by a model, persistence, scheduling workers and MCP dispatch require a new application. No deployment or switch of traffic is included.
+
+## ADR-91 — Retire the standalone Telegram app
+
+- **Decision** — Remove the standalone bot, its tests, CI job and Compose service. The Assistant solution lives at the repository root. Telegram remains a planned channel. This supersedes the requirement in ADR-78 and ADR-90 to retain the legacy app.
+- **Data** — Keep the `telegram` database, its login, initialization and daily backups. Housing and its gRPC API remain independent. Removing the code leaves existing data, workbooks and running deployments untouched.
+- **Impact** — This version has no working chat entry point. The legacy bot, workbook commands and chat billing flows described in earlier decisions are historical until a new channel implements them.

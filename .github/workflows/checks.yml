@@ -28,32 +28,14 @@ jobs:
             --mount "type=bind,src=$PWD/deploy/tests/backup.sh,dst=/test.sh,readonly" \
             housing-backup-test sh /test.sh
 
-  telegram:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/telegram
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.x
-      - run: dotnet format --verify-no-changes
-      - run: dotnet build
-      - run: dotnet test --no-build
-
   assistant:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/assistant
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: Check generated contracts and Python bindings
-        working-directory: .
         run: |
           python3 -B contracts/generate.py --check
           python3 -B -m unittest discover -s contracts/housing/tests

@@ -4,7 +4,7 @@ What the assistant must do, as decided by the owner. The reasons behind each rul
 
 ## Goal
 
-A personal AI assistant on Telegram. A **Secretary** bot routes each request to **specialist bots**, and each specialist works through its own service (ADR-02, ADR-03). The first working version (MVP) is **monthly invoices for rented rooms** in the Housing area (ADR-08, ADR-11).
+A personal AI assistant with Telegram as a planned channel. A **Secretary** bot routes each request to **specialist bots**, and each specialist works through its own service (ADR-02, ADR-03). The first working version (MVP) is **monthly invoices for rented rooms** in the Housing area (ADR-08, ADR-11).
 
 ## Users
 
@@ -17,7 +17,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Area | Bot | Status |
 | --- | --- | --- |
-| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks, workflows and the gRPC API done; the Telegram app started |
+| Rented rooms: areas, rooms, leases, residents, charge types, meters, invoices, payments | Housing | **MVP**: domain, database, small tasks, workflows and the gRPC API done; Assistant integration pending |
 | Routing requests to the right specialist | Secretary | After the MVP |
 | Daily life: reminders, to-dos, calendar, deadlines, mail, files | Life | After the MVP |
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
@@ -26,7 +26,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 ## Housing (MVP)
 
-Status: **use case** = rules, database, a use case and its gRPC call done and tested in `services/housing`; **next** = the Telegram app still to build: for now it talks with the owner in their language and says whether everything runs (ADR-56, ADR-58).
+**Use case** means the Housing rules, database, application method and gRPC call are implemented and tested in `services/housing`. **Next** describes work for the new Assistant. The standalone Telegram app has been retired (ADR-91). Chat, workbook and reminder flows below remain product requirements.
 
 | ID | What the owner can do | Example | Status |
 | --- | --- | --- | --- |
@@ -36,15 +36,15 @@ Status: **use case** = rules, database, a use case and its gRPC call done and te
 | HOUSE-04 | Keep each person's papers as documents with every field and the scans: ID card, residence registration, contact details (one phone, email, Zalo or other contact each, checked for its kind; a person keeps several, ADR-28). The LLM reads a paper from its photo or file, or the details from a message, and the owner confirms the fields (ADR-22, ADR-57). The bot stores the files, encrypted, on the server with their backup and cloud copies, and the service records each file and every copy (ADR-49) | (sends a photo of the ID card) | use case (reading the photo, storing files: next) |
 | HOUSE-05 | Keep each area's charge types, one list for every kind of money: metered (electricity), per person (water by head, trash), per room (rent, internet; each room can have its own price), or manual (deposit, papers, penalty; added when needed). A new area starts with RENT, DEPOSIT, PAPERWORK and LATE; each type has a code and a name that can be changed, except the codes RENT and DEPOSIT; a new price applies from the next invoice (ADR-27, ADR-41). A per-person or per-room type other than the rent can be for some kinds of room only (ADR-60) | "Riverside 1: water 100k per person" | use case |
 | HOUSE-06 | Keep each room's meters: one in use per metered charge type (electricity, water), never shared between rooms; replace a broken meter (ADR-31). A meter can be behind another room's, such as an annex fed from the house: the house's bill takes the annex's usage off (ADR-61) | "Room 3's meter was replaced today: old 1,040, new 0" | use case |
-| HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case; in chat, saved at once and shown as drafts (ADR-63); reading the photo: next |
+| HOUSE-07 | Record meter readings by text or photo; the bot reads them back for confirmation | "P1 1315, P2 1042" | use case (chat drafts and photo input next, ADR-63) |
 | HOUSE-08 | Give a room a discount: a negative charge of the type it lowers, on the tab like any credit; a discount that repeats is added by the app before each invoice (ADR-33) | "Room 1 pays half the internet" | use case |
 | HOUSE-09 | Put an amount on a room's tab: a deposit, the papers at move-in, a penalty, a repair, damages, a credit (amount + note); cancel it with a reason while it is not issued | "Room 3 paid 3 days late, fine 300k" | use case |
-| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them (ADR-36); a whole area at once: the readings and amounts of the rooms given in one call, the other let rooms reported as drafted, issued or waiting for data; then every draft issued in one call (ADR-42); the bot saves each issued invoice as a PNG with no personal data, then sends its filename and path to Housing to record against the invoice (ADR-49, ADR-52) | "Make December's invoices", "B moved into room 2 today" | use case; in chat: drafts shown, issued at one button (ADR-63); each issued invoice drawn, recorded and sent as a picture (ADR-52) |
+| HOUSE-10 | Make invoices as drafts, one per room and period (a move-in invoice when a tenant moves in), review them (Excel file + list in chat), then issue them (ADR-36); a whole area at once: the readings and amounts of the rooms given in one call, the other let rooms reported as drafted, issued or waiting for data; then every draft issued in one call (ADR-42); the bot saves each issued invoice as a PNG with no personal data, then sends its filename and path to Housing to record against the invoice (ADR-49, ADR-52) | "Make December's invoices", "B moved into room 2 today" | use case (chat review, issue button and invoice images next, ADR-63 and ADR-52) |
 | HOUSE-11 | Void a wrong invoice (with a reason): its items are cancelled; the bot asks which owner's items to add again, then makes a new one | "Void room 2's December invoice: wrong reading" | use case |
 | HOUSE-12 | Record payments, also partial ones, and money paid back to a tenant; write a note on any invoice at any time (ADR-30) | "Room 3 paid 2 million", "Sent room 3 its deposit by transfer" | use case |
 | HOUSE-13 | Move out only on the last day of a period, rent paid is not given back: a final invoice for the last usage and the tab, with the whole deposit written on the lease given back as a negative deposit charge, and what the owner keeps for damage as a charge of its own (ADR-55); a negative invoice is settled by paying the tenant back (ADR-30). Two workflow calls: prepare the final draft, then move out, which issues and settles it, moves everyone out and ends the lease, once every earlier invoice is paid (ADR-44) | "Room 3 moves out on the 4th" | use case |
 | HOUSE-14 | Ask questions: the areas, an area's rooms and prices, a room (residents, lease, meters, tab, invoices), an invoice or a draft, who owes what (or only who is late), which leases, registrations or ID cards run out soon, the tenants and where they live (ADR-45) | "Who hasn't paid this month?", "What runs out in the next 30 days?" | use case |
-| HOUSE-15 | See the whole database in one fixed Excel workbook, edit it there and confirm the changes (ADR-57, ADR-59); it stays in a folder on the owner's machine (ADR-62); one question gives the app everything the service keeps | "Bring the workbook up to date" | use case; `/workbook` reads back every sheet the owner edits |
+| HOUSE-15 | See the whole database in one fixed Excel workbook, edit it there and confirm the changes (ADR-57, ADR-59); it stays in a folder on the owner's machine (ADR-62); one question gives the app everything the service keeps | "Bring the workbook up to date" | use case (workbook integration next) |
 | HOUSE-16 | Remove whatever was added, when nothing depends on it (ADR-39): an area once its rooms are removed; a charge type other than RENT and DEPOSIT that no meter measures and no waiting charge uses; a room's own price; a meter or the last reading typed wrong while not on an invoice; a draft; a payment recorded by mistake; a document (not a lease in force, not the last phone the owner or a tenant on a lease in force needs) and its files; a tenant who lives nowhere and has no lease in force; an owner with no area and no tenant | "Delete the 1,900 reading of room 3", "Remove Anh B's old phone" | use case |
 | HOUSE-17 | Keep data two years at most: once a month delete what was finished more than two years ago (paid or voided invoices, waived charges, old readings, ended leases, tenants gone, removed rooms and areas, audit lines), never what is still owed; every copy of a deleted file goes at the same time; database backups are kept 30 days (ADR-43) | the app's monthly run | use case |
 
@@ -76,7 +76,7 @@ The housing service only does what it is told, like a brush that does not paint 
 | Takes tenants in and sees them out in the order that keeps the money right, one workflow each (ADR-44) | Reads the papers and the meters, shows the drafts, calls the workflows; renews a lease (end it, sign a new one) and changes who lives in a room with small tasks |
 | | Answers "who owes what", "what expires soon"; sends the Excel file |
 | Stores invoice data, the filename and path of each saved invoice PNG (ADR-52), and the records of scanned documents and their copies, never a file itself (ADR-49) | Stores encrypted scans. Renders each issued invoice as a PNG, saves it in a folder and then registers its filename and path with Housing |
-| Knows each owner by the id it made for them | Keeps which Telegram account is which owner in each service, and sends that id in the `owner-id` header of every call (ADR-46) |
+| Knows each owner by the id it made for them | Checks the operator’s authority for the selected landlord before invoking Housing. Housing requires the landlord ID in the `owner-id` header (ADR-46, ADR-90) |
 
 ### MVP is done when
 
