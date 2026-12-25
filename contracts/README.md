@@ -3,8 +3,9 @@
 Housing owns the [request](housing/v1/get-invoice-request.schema.json) and
 [successful result](housing/v1/invoice.schema.json) for `invoice.get` v1.
 These JSON Schemas define the public fields for both languages. The Assistant
-owns the [message envelopes](Assistant). Its host supplies the authenticated
-owner and execution context separately.
+owns the [message envelopes](Assistant). Each service declares its tools'
+[risk levels](Assistant/RiskLevel.cs). The future host must supply the
+authenticated operator and the authorized Housing owner separately.
 
 ## Generate and verify
 
@@ -36,7 +37,7 @@ The request contains only the invoice number. Decode a successful MCP
 `structuredContent` object and check its number against the authorized lookup.
 Both codecs reject empty numbers and numbers made up entirely of Unicode
 whitespace or the separators U+001C through U+001F. They preserve all characters
-in a nonblank number. The application checks the lookup format separately.
+in a nonblank number. Applications must check the lookup format separately.
 
 The codecs reject duplicate or extra fields. Amounts are fixed-point strings
 with a maximum scale of 28 and a 96-bit unsigned coefficient after removing
@@ -48,7 +49,8 @@ Publish incompatible changes under a new version and migrate consumers
 explicitly. Keep v1 available until its consumers have switched. Discovery
 must match both approved schemas and the registered service.
 
-The private Telegram command still uses the existing Housing gRPC API.
-`GrpcInvoiceReader` projects that response into the generated invoice.
-The shared read uses an offline MCP substitute in tests and has no gRPC
-fallback. See [ADR-81](../docs/decisions.md#adr-81--mcp-and-generated-business-contracts).
+The independent Telegram app continues to use the Housing gRPC API.
+The replacement Assistant currently tests the generated bindings against
+shared fixtures. Live MCP calls require a new application and adapter.
+See [ADR-81](../docs/decisions.md#adr-81--mcp-and-generated-business-contracts)
+and [ADR-90](../docs/decisions.md#adr-90--single-user-assistant-domain).

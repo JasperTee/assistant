@@ -10,7 +10,7 @@ A personal AI assistant on Telegram. A **Secretary** bot routes each request to 
 
 | Who | Now | Later |
 | --- | --- | --- |
-| Owner (landlord) | The only user; talks to the bots on Telegram | Several landlords; each sees only their own data (ADR-11) |
+| Operator | The only user. One operator can manage properties for several landlords. | Assistant stays single-user. Housing keeps each landlord's data separate by owner ID (ADR-90). |
 | Tenants | Do not use the bot; the owner sends them invoices | — |
 
 ## Areas
