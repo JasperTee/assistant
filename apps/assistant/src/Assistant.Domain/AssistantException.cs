@@ -12,7 +12,7 @@ public sealed class AssistantException(AssistantError error)
     public static readonly AssistantError MemoriesChanged = new AssistantError(504, "Review all current memories before applying changes.");
     public static readonly AssistantError InvalidOperationName = new AssistantError(601, "A step needs an operation name.");
 
-    public static readonly AssistantError InvalidSchedule = new AssistantError(701, "A schedule needs an assistant and a valid frequency.");
+    public static readonly AssistantError InvalidSchedule = new AssistantError(701, "A schedule must belong to this assistant and have a valid frequency and at least one step.");
     public static readonly AssistantError ScheduleNotDue = new AssistantError(702, "Only an active schedule that is due can advance.");
     public static readonly AssistantError ScheduleFinished = new AssistantError(703, "A finished schedule cannot run again.");
     public static readonly AssistantError InvalidInterval = new AssistantError(704, "The schedule interval must be positive.");
