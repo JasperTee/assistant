@@ -1,4 +1,4 @@
-namespace Assistant.Domain.Assistants;
+namespace Assistant.Domain.Assistants.Context.Conversations;
 
 /// <summary>One turn of conversation. Text must be read explicitly.</summary>
 public sealed record Message

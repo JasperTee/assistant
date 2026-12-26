@@ -82,7 +82,8 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ## 8. Errors (ADR-15)
 
 - Each service has its own exceptions. Housing: `HousingException` → `RoomException` (1xx), `PersonException` (2xx), `InvoiceException` (3xx) in the domain, and `WorkflowException` (4xx) in the Application ring, which lists every problem a workflow found (ADR-42).
-- A removed rule's number is never used again.
+- Assistant has one abstract `AssistantException` with an `AssistantError(Code, Explanation)`. Domain rules live in `AgentException` (1xx) and `ExecutionException` (2xx). Application rules live in `RunnerException` (3xx). Each kind checks the code range. Use a safe explanation by default and add a message only for useful facts.
+- A removed rule's number is never used again. [ADR-92](decisions.md#adr-92--task-results-and-agent-turns) records a one-time reset for the replacement Assistant. The new numbering applies only to Assistant. Keep service codes separate through `ToolException`.
 - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, numbered like HTTP status codes.
 - Pass a message only when it adds facts the caller may not know (the last reading, the other room, a date); otherwise the message is the rule's explanation.
 - Mistakes in the calling code (null, negative price) stay .NET `ArgumentException`s.

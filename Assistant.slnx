@@ -4,9 +4,11 @@
     <Project Path="contracts/housing/Housing.Contracts.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Assistant.Application/Assistant.Application.csproj" />
     <Project Path="src/Assistant.Domain/Assistant.Domain.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Assistant.Application.Tests/Assistant.Application.Tests.csproj" />
     <Project Path="tests/Assistant.Domain.Tests/Assistant.Domain.Tests.csproj" />
     <Project Path="tests/Assistant.Tests/Assistant.Tests.csproj" />
   </Folder>

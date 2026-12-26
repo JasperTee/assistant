@@ -1,33 +1,33 @@
+using System.Text.Json;
+
 namespace Assistant.Domain.Execution;
 
-/// <summary>Build the ordered steps before scheduling. Scheduled operations are fixed.</summary>
+/// <summary>One tool invocation with its own identity and immutable input.</summary>
 public sealed class ExecutionTask
 {
-    private readonly List<ExecutionStep>? _draftSteps;
+    private static readonly JsonElement EmptyArguments = JsonElement.Parse("{}");
 
-    public ExecutionTask()
+    public ExecutionTask(string operation) : this(operation, EmptyArguments)
     {
-        _draftSteps = [];
-        Steps = _draftSteps.AsReadOnly();
     }
 
-    internal ExecutionTask(ExecutionTask source)
+    public ExecutionTask(string operation, JsonElement arguments)
     {
-        Steps = Array.AsReadOnly(source.Steps.Select(step => new ExecutionStep(step.Operation)).ToArray());
+        if (string.IsNullOrWhiteSpace(operation))
+        {
+            throw new ExecutionException(ExecutionException.InvalidOperationName);
+        }
+
+        if (arguments.ValueKind != JsonValueKind.Object)
+        {
+            throw new ExecutionException(ExecutionException.InvalidArguments);
+        }
+
+        Operation = operation;
+        Arguments = arguments.Clone();
     }
 
     public Guid Id { get; } = Guid.CreateVersion7();
-    public IReadOnlyList<ExecutionStep> Steps { get; }
-
-    public ExecutionStep AddStep(string operation)
-    {
-        if (_draftSteps is null)
-        {
-            throw new InvalidOperationException("A schedule's operations are fixed when the schedule is created.");
-        }
-
-        ExecutionStep step = new ExecutionStep(operation);
-        _draftSteps.Add(step);
-        return step;
-    }
+    public string Operation { get; }
+    public JsonElement Arguments { get; }
 }

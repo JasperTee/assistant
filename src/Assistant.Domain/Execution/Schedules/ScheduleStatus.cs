@@ -1,4 +1,4 @@
-namespace Assistant.Domain.Execution;
+namespace Assistant.Domain.Execution.Schedules;
 
 public enum ScheduleStatus
 {

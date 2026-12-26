@@ -1,4 +1,5 @@
 using Assistant.Domain.Assistants;
+using Assistant.Domain.Assistants.Context.Conversations;
 
 namespace Assistant.Domain.Tests;
 
@@ -31,11 +32,11 @@ public class MessageTests
         Conversation conversation = new Conversation();
         Message first = conversation.Append(MessageActor.User, "Hello", Now);
 
-        Expect.Rule<AssistantException>(AssistantException.InvalidMessage,
+        Expect.Rule<AgentException>(AgentException.InvalidMessage,
             () => conversation.Append((MessageActor)99, "Private input", Now));
-        Expect.Rule<AssistantException>(AssistantException.InvalidMessage,
+        Expect.Rule<AgentException>(AgentException.InvalidMessage,
             () => conversation.Append(MessageActor.User, " ", Now));
-        Expect.Rule<AssistantException>(AssistantException.InvalidMessage,
+        Expect.Rule<AgentException>(AgentException.InvalidMessage,
             () => conversation.Append(MessageActor.User, "Earlier", Now.AddTicks(-1)));
 
         Assert.Same(first, Assert.Single(conversation.Messages));
