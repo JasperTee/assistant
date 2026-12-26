@@ -1,4 +1,4 @@
-namespace Assistant.Domain.Assistants;
+namespace Assistant.Domain.Assistants.Context.Memories;
 
 /// <summary>A remembered fact. Corrections keep its identity and original creation time.</summary>
 public sealed record MemoryItem
@@ -12,7 +12,7 @@ public sealed record MemoryItem
     {
         if (string.IsNullOrWhiteSpace(content))
         {
-            throw new AssistantException(AssistantException.InvalidMemory);
+            throw new AgentException(AgentException.InvalidMemory);
         }
 
         Id = id;

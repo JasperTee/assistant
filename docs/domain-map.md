@@ -355,7 +355,7 @@ flowchart TD
 ## 6. Single-user Assistant domain
 
 [ADR-90](decisions.md#adr-90--single-user-assistant-domain) describes the
-[in-memory domain](../src/Assistant.Domain). One operator can
+[in-memory domain](../src/Assistant.Domain). [ADR-92](decisions.md#adr-92--task-results-and-agent-turns) updates task execution. One operator can
 manage properties for multiple landlords. Housing keeps its owner IDs.
 
 ```mermaid
@@ -364,11 +364,21 @@ classDiagram
     Conversation "1" *-- "0..*" Message : Messages
     Message --> MessageActor : Actor
     Assistant "1" *-- "0..*" MemoryItem : Memories
-    Assistant "1" *-- "0..*" Schedule : Schedules
-    Schedule "1" *-- "0..1" ExecutionTask : Task
+    AgentContext --> Message : Selected history
+    AgentContext --> MemoryItem : Memories
+    AgentReply <|-- TextBlock
+    AgentReply <|-- ThinkingBlock
+    AgentReply <|-- ToolCallBlock
+    ToolCallBlock --> ExecutionTask : Task
+    ToolCallBlock --> "0..1" ToolResult : Result
+    Schedule "1" *-- "0..*" ExecutionTask : Tasks
     Schedule --> ScheduleFrequency : Frequency
     Schedule --> ScheduleStatus : Status
-    ExecutionTask "1" *-- "0..*" ExecutionStep : Steps
+    class ExecutionTask {
+        Guid Id
+        string Operation
+        JsonElement Arguments
+    }
 ```
 
 | Operation | Effect |
@@ -376,31 +386,101 @@ classDiagram
 | `Assistant.CanUse` | Match a tool name exactly against the assistant's own list. Each service declares the [risk level](../contracts/Assistant/RiskLevel.cs) of its tools. |
 | `Assistant.AddConversation` and `Conversation.Append` | Keep conversations separate. Append nonblank user, bot or tool messages in chronological order. Equal timestamps preserve insertion order. |
 | `Assistant.ApplyMemories` | Replace the complete reviewed list atomically on this instance. Reject a stale review, duplicate IDs and repeated text. `MemoryItem.Revise` preserves the ID and creation time. |
-| `ExecutionTask.AddStep` and `ExecutionStep.Complete` | Build the task before scheduling. Each step has its own identity and completion flag, even when the same operation repeats. |
-| `Assistant.AddSchedule` | Supply a draft with at least one approved step. The schedule stores its own fixed sequence of operations in `Schedule.Task`. For an immediate command, use `Once` and the current instant as `StartsAt`. |
-| `Schedule.Deactivate` and `Schedule.Activate` | Pause an `Active` schedule or resume a `Paused` one. A `Finished` schedule stays finished. Trying to activate it raises `ScheduleFinished`. |
-| `Schedule.IsDue` | Check that the schedule is active and due. A run exactly at `EndsAt` is allowed. Checking after `EndsAt` finishes the schedule and clears its task, even if paused. |
-| `Assistant.StartScheduledTask` | Consume one due occurrence. For `Once`, hand out the scheduled task itself. For a recurring schedule, return a fresh task with new IDs and incomplete steps in the approved order. Advance from the stored `NextRunAt` using the frequency, interval and time zone. The final handoff clears `Schedule.Task`. |
+| `ExecutionTask` | Describe one invocation with immutable inputs. Creating two tasks with identical operations and arguments still gives them distinct IDs. |
+| `Schedule` | Store an independent, read-only list of approved tasks with immutable argument snapshots. Preserve the order and repeated operations. |
+| `Schedule.Deactivate` and `Schedule.Activate` | Pause an active schedule or resume a paused one. A finished schedule cannot resume. |
+| `Schedule.IsDue` | A run exactly at `EndsAt` is allowed. A check after that instant finishes the schedule and clears its tasks, even if paused. |
+| `Schedule.Advance` | Consume one occurrence. A one-time schedule hands out its stored tasks. Recurring schedules create tasks with new IDs and the same arguments. The last handoff clears the list. |
 
-For example, a daily schedule with interval 7 starting January 13, 2027 and
-ending January 31 runs on January 13, 20 and 27. It releases the template on
-January 27. The assistant keeps the finished schedule with `Task` set to `null`.
-The caller can still complete the steps of the returned task. A monthly
+A daily schedule with interval 7 starting January 13, 2027 and ending January 31
+runs on January 13, 20 and 27. On January 27 the caller receives the last batch.
+The finished schedule has an empty task list. A monthly
 schedule starting January 31 advances to February 28, then March 28.
 
-## 7. Assistant integration boundaries
+## 7. Assistant application
+
+The [application](../src/Assistant.Application) has two entry points for
+immediate work. A scheduled worker also uses the task runner. In each path,
+the caller receives the results directly.
+
+```mermaid
+flowchart TD
+    Command["Button or command"] -->|"ExecutionTask list"| Runner["TaskRunner.RunAsync"]
+    Runner -->|"ToolResult list by TaskId"| Command
+    Chat["Text message"] --> Turn["AssistantRunner.RunAsync"]
+    Turn -->|"AgentContext and prior blocks for this question"| Model["ILlmProvider"]
+    Model -->|"Ordered AgentReply blocks"| Turn
+    Turn -->|"Requested tasks"| Runner
+    Runner -->|"Results and business error codes by TaskId"| Turn
+    Turn -->|"Final text blocks"| Chat
+    Worker["Scheduled worker"] --> Due["TaskRunner.RunDueAsync"]
+    Due -->|"Assistant ID, schedule ID and due instant"| Store["IAssistantRepository.ClaimAsync"]
+    Store -->|"Claimed tasks"| Due
+    Due --> Runner
+    Runner -->|"ToolResult list"| Due
+    Due -->|"Occurrence results"| Worker
+    Runner -->|"Check scope and risk, then invoke"| Client["IToolClient"]
+    Client -->|"One ToolResult per invocation"| Runner
+```
+
+- **Command**. The caller defines the ordered operations and arguments. The runner checks permissions and returns results in request order. A tool failure stops the batch and propagates to the caller.
+- **AssistantRunner**. Take a snapshot of the instructions, memories, selected conversation including the question, and permitted tools. Send this context and the current question's prior blocks separately. Each model response shares one local reply ID. Keep intermediate text, approved summaries and tool exchanges in order. Pair outcomes by task ID. Only final text goes back to the user and into conversation history. The future provider adapter owns provider-specific identifiers and replay state.
+- **Scheduled work**. The repository checks access to the stored schedule before checking expiry or claiming work. It saves the claimed occurrence and advanced schedule together before dispatch. A failure does not reopen the claim. Notification routing belongs to the future host.
+
+A batch requires distinct task IDs. A model turn also rejects reused task IDs
+across its replies. A new request must pass authorization and confirmation again.
+
+### Failure handling
+
+The three groups inherit from `AssistantException`. Each group validates its
+own range. The exception carries an `AssistantError` with a code and an English
+explanation. A more specific message can add facts while preserving the rule.
+The following table maps the previous Assistant design to the one-time reset in
+[ADR-92](decisions.md#adr-92--task-results-and-agent-turns).
+
+| Exception | Current | Previous | Rule |
+| --- | --- | --- | --- |
+| AgentException | 101 | 501 | InvalidAssistant |
+| AgentException | 102 | 502 | InvalidTool |
+| AgentException | 111 | 403 | InvalidMessage |
+| AgentException | 121 | 405 | InvalidMemory |
+| AgentException | 122 | 503 | DuplicateMemory |
+| AgentException | 123 | 504 | MemoriesChanged |
+| ExecutionException | 201 | 601 | InvalidOperationName |
+| ExecutionException | 202 | 602 | InvalidArguments |
+| ExecutionException | 211 | 701 | InvalidSchedule |
+| ExecutionException | 212 | 702 | ScheduleNotDue |
+| ExecutionException | 213 | 703 | ScheduleFinished |
+| ExecutionException | 214 | 704 | InvalidInterval |
+| ExecutionException | 215 | 705 | InvalidScheduleRange |
+| RunnerException | 301 | 801 | InvalidReply |
+| RunnerException | 302 | 802 | RoundLimit |
+| RunnerException | 303 | 807 | ConversationDenied |
+| RunnerException | 311 | 803 | ToolDenied |
+| RunnerException | 312 | 804 | ConfirmationRequired |
+| RunnerException | 313 | 805 | InvalidToolResult |
+| RunnerException | 314 | 806 | ScheduleDenied |
+
+All local rules stop the run. A definite rejection from an external service
+uses a separate `ToolException` with the service name, original code and safe
+explanation. Commands and scheduled work propagate it. During a model turn,
+`TaskRunner` handles this exception only at invocation. It passes the numeric
+code to the matching `ToolCallBlock` and continues with the remaining tasks.
+For example, Housing code 311 means a duplicate charge type. Assistant code
+311 means the tool was denied and stops the run. The exception type identifies
+the source even when the numbers match.
+
+Argument errors, cancellation and technical failures retain their .NET exception
+types. Uncertain outcomes stop dispatch. There is no automatic retry or rollback
+of earlier tool calls.
 
 The [message contracts](../contracts/Assistant) and [Housing invoice bindings](../contracts/README.md)
 remain separate from the domain. The C# and Python contract tests share invoice
 fixtures. The standalone Telegram app was retired in [ADR-91](decisions.md#adr-91--retire-the-standalone-telegram-app).
 
-The replacement Assistant has no running application or adapters yet. A future
-application must authenticate the operator, check access to the requested
-landlord's data and confirm actions as required before dispatch through MCP.
-It must also compare all memories for semantic duplicates and ask the user to
-resolve conflicts before applying a replacement.
-
-For scheduled work, the application must use the schedule ID and the UTC
-instant from `NextRunAt` before advancement to prevent duplicate runs across
-workers. Persist the task and advanced schedule in the same transaction.
-The domain itself performs no I/O.
+The tests use fake providers, tool clients and repositories. No live host,
+database adapter or MCP integration is connected. A trusted host must authenticate
+the operator and select the authorized landlord independently of tool arguments.
+Before any live integration, enforce the [disclosure rules](security.md) for
+messages, memories and tool results. Future memory editing must compare all
+memories for semantic duplicates and resolve conflicts before replacement.
