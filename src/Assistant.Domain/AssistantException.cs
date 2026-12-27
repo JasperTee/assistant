@@ -1,6 +1,6 @@
 namespace Assistant.Domain;
 
-/// <summary>Base class for the assistant's own domain and application rules.</summary>
+/// <summary>Base class for the assistant's own domain, application and infrastructure failures.</summary>
 public abstract class AssistantException : Exception
 {
     protected AssistantException(AssistantError error, string? message, int firstCode)

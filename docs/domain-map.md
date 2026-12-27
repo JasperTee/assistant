@@ -414,8 +414,8 @@ flowchart TD
     Runner -->|"Results and business error codes by TaskId"| Turn
     Turn -->|"Final text blocks"| Chat
     Worker["Scheduled worker"] --> Due["TaskRunner.RunDueAsync"]
-    Due -->|"Assistant ID, schedule ID and due instant"| Store["IAssistantRepository.ClaimAsync"]
-    Store -->|"Claimed tasks"| Due
+    Due -->|"Assistant ID, schedule ID and due instant"| Store["IScheduleRepository.TakeDueTasksAsync"]
+    Store -->|"Tasks for this occurrence"| Due
     Due --> Runner
     Runner -->|"ToolResult list"| Due
     Due -->|"Occurrence results"| Worker
@@ -424,15 +424,15 @@ flowchart TD
 ```
 
 - **Command**. The caller defines the ordered operations and arguments. The runner checks permissions and returns results in request order. A tool failure stops the batch and propagates to the caller.
-- **AssistantRunner**. Take a snapshot of the instructions, memories, selected conversation including the question, and permitted tools. Send this context and the current question's prior blocks separately. Each model response shares one local reply ID. Keep intermediate text, approved summaries and tool exchanges in order. Pair outcomes by task ID. Only final text goes back to the user and into conversation history. The future provider adapter owns provider-specific identifiers and replay state.
-- **Scheduled work**. The repository checks access to the stored schedule before checking expiry or claiming work. It saves the claimed occurrence and advanced schedule together before dispatch. A failure does not reopen the claim. Notification routing belongs to the future host.
+- **AssistantRunner**. Take a snapshot of the instructions, memories, selected conversation including the question, and permitted tools. Send this context and the current question's prior blocks separately. Each model response shares one local reply ID. Keep intermediate text, approved summaries and tool exchanges in order. Pair outcomes by task ID. Only final text goes back to the user and into conversation history. Each provider adapter owns provider-specific identifiers and replay state.
+- **Scheduled work**. The repository checks access to the stored schedule before checking expiry or claiming work. It locks the schedule row and commits the advanced state before dispatch. A crash after commit can lose the occurrence. Notification routing belongs to the future host.
 
 A batch requires distinct task IDs. A model turn also rejects reused task IDs
 across its replies. A new request must pass authorization and confirmation again.
 
 ### Failure handling
 
-The three groups inherit from `AssistantException`. Each group validates its
+The four groups inherit from `AssistantException`. Each group validates its
 own range. The exception carries an `AssistantError` with a code and an English
 explanation. A more specific message can add facts while preserving the rule.
 The following table maps the previous Assistant design to the one-time reset in
@@ -460,6 +460,10 @@ The following table maps the previous Assistant design to the one-time reset in
 | RunnerException | 312 | 804 | ConfirmationRequired |
 | RunnerException | 313 | 805 | InvalidToolResult |
 | RunnerException | 314 | 806 | ScheduleDenied |
+| InfrastructureException | 401 | — | DatabaseUnavailable |
+| InfrastructureException | 411 | — | McpUnavailable |
+| InfrastructureException | 421 | — | LlmUnavailable |
+| InfrastructureException | 422 | — | InvalidLlmConfiguration |
 
 All local rules stop the run. A definite rejection from an external service
 uses a separate `ToolException` with the service name, original code and safe
@@ -470,17 +474,72 @@ For example, Housing code 311 means a duplicate charge type. Assistant code
 311 means the tool was denied and stops the run. The exception type identifies
 the source even when the numbers match.
 
-Argument errors, cancellation and technical failures retain their .NET exception
-types. Uncertain outcomes stop dispatch. There is no automatic retry or rollback
+Argument errors, caller cancellation and unexpected failures keep their .NET types.
+Known adapter failures stop the run with a safe infrastructure code. Uncertain outcomes stop dispatch. There is no automatic retry or rollback
 of earlier tool calls.
 
 The [message contracts](../contracts/Assistant) and [Housing invoice bindings](../contracts/README.md)
 remain separate from the domain. The C# and Python contract tests share invoice
 fixtures. The standalone Telegram app was retired in [ADR-91](decisions.md#adr-91--retire-the-standalone-telegram-app).
 
-The tests use fake providers, tool clients and repositories. No live host,
-database adapter or MCP integration is connected. A trusted host must authenticate
-the operator and select the authorized landlord independently of tool arguments.
-Before any live integration, enforce the [disclosure rules](security.md) for
-messages, memories and tool results. Future memory editing must compare all
-memories for semantic duplicates and resolve conflicts before replacement.
+## 8. Assistant infrastructure
+
+[Assistant.Infrastructure](../src/Assistant.Infrastructure) implements the application ports.
+The host, channel delivery and scheduled worker remain separate future work.
+
+### PostgreSQL
+
+`AssistantDbContext` uses Npgsql, EF Core and the initial migration. Each repository
+operation uses its own transaction. Use a dedicated context per concurrent worker.
+The default database command timeout is 15 seconds.
+
+| Table | Stored information |
+| --- | --- |
+| assistants | ID, name, instructions, optional provider and model together as EF shadow properties |
+| assistant_tools | Assistant ID and permitted operation as a composite key |
+| memories | ID, assistant ID, content, position and creation instant |
+| conversations | ID and assistant ID |
+| messages | ID, conversation ID, actor, content, position and creation instant |
+| schedules | ID, assistant ID, frequency, interval, starts, optional end, next run, time zone and status |
+| execution_tasks | ID, schedule ID, position, operation and JSONB arguments |
+
+`PostgresAssistantRepository` restores IDs and explicit list order. Conversation
+saves append only to a matching history. Memory changes lock the assistant row,
+check the reviewed list and apply all changes atomically. The caller still needs
+to review semantic duplicates and resolve conflicting facts before replacement.
+Provider selection is available through `ConfigureLlmAsync` and `GetLlmAsync` on
+the concrete repository. A command-only assistant can leave both fields empty.
+
+`PostgresScheduleRepository` returns due and expired schedules for an assistant.
+The worker supplies the expected UTC instant. A row lock and comparison at
+PostgreSQL microsecond precision prevent a concurrent worker from taking that
+occurrence twice. The final dispatch or expiry removes the stored tasks.
+Pausing and resuming preserve the current next run. There is no dispatch log,
+automatic retry or recovery of work between commit and invocation.
+
+### MCP and model adapters
+
+The host supplies a scoped authenticated HTTP client per trusted server with
+redirects disabled. It must establish the current operator and authorized
+landlord independently of tool arguments. `McpToolCatalog.LoadAsync` negotiates
+MCP 2025-11-25 and lists tools. `RefreshAsync` replaces the catalog after a
+successful discovery. The approved contract is the Housing v1 `invoice.get`
+read with both embedded schemas and `_meta.riskLevel` equal to `Read`.
+`McpToolClient` validates input and checks host authorization before dispatch,
+then validates the returned invoice and its number. A definite rejection uses
+`isError: true` and a positive integer `_meta.errorCode`. Raw error text stays
+out of the model. The MCP request timeout defaults to 30 seconds.
+
+The host selects OpenAI Responses, Claude Messages or Gemini generateContent once
+per question. Use one secret per provider outside PostgreSQL. Supply dedicated
+HTTP clients with redirects disabled and a client timeout long enough for
+the per-request limit (120 seconds by default). Caller cancellation propagates.
+Adapters expose only approved tools listed for that assistant and keep native
+call IDs and opaque replay data associated with that turn's tasks. Intermediate
+tool calls and results stay out of conversation history. The host must enforce
+the [disclosure rules](security.md) before persisting content or sending it to
+any provider. Only approved user and bot messages enter provider history.
+
+The tests use isolated PostgreSQL containers and simulated HTTP exchanges.
+There is no production host, live Housing MCP endpoint or confirmation UI.
+Without a trusted confirmation callback, writes and external actions are denied.

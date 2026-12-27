@@ -93,7 +93,7 @@ public class TaskRunnerTests
     [Fact]
     public async Task RunAsync_ConfirmedWrite_OnlyRunsTheExactConfirmedTask()
     {
-        TaskRunner runner = new TaskRunner(_tools, _store);
+        TaskRunner runner = new TaskRunner(_tools, _store, _store.TryConsumeConfirmationAsync);
         _tools.Risk = RiskLevel.WriteSelf;
         ExecutionTask task = Invoice("A01");
         _store.Confirmed = (_assistant.Id, task.Id);
@@ -302,11 +302,18 @@ public class TaskRunnerTests
         }
     }
 
-    internal sealed class Store : IAssistantRepository
+    internal sealed class Store : IScheduleRepository
     {
         public (Guid AssistantId, Guid TaskId)? Confirmed { get; set; }
         public Dictionary<(Guid AssistantId, Guid ScheduleId), Schedule> Schedules { get; } = [];
         public HashSet<(Guid ScheduleId, DateTimeOffset DueAt)> Claims { get; } = [];
+
+        public Task<Schedule> GetAsync(Guid assistantId, Guid scheduleId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Schedule>> ListAsync(Guid assistantId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Schedule>> GetDueSchedulesAsync(Guid assistantId, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AddAsync(Guid assistantId, Schedule schedule, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task UpdateAsync(Guid assistantId, Schedule schedule, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteAsync(Guid assistantId, Guid scheduleId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<bool> TryConsumeConfirmationAsync(Guid assistantId, ExecutionTask task, CancellationToken cancellationToken)
         {
@@ -319,7 +326,7 @@ public class TaskRunnerTests
             return Task.FromResult(allowed);
         }
 
-        public Task<IReadOnlyList<ExecutionTask>> ClaimAsync(Guid assistantId, Guid scheduleId,
+        public Task<IReadOnlyList<ExecutionTask>> TakeDueTasksAsync(Guid assistantId, Guid scheduleId,
             DateTimeOffset dueAt, DateTimeOffset now, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -27,7 +27,7 @@ public sealed class ExecutionTask
         Arguments = arguments.Clone();
     }
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
     public string Operation { get; }
     public JsonElement Arguments { get; }
 }

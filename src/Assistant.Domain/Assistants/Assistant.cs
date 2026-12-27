@@ -31,6 +31,19 @@ public sealed class Assistant
         Conversations = _conversations.AsReadOnly();
     }
 
+    private Assistant(Guid id, string name, string instructions, IEnumerable<string> tools)
+        : this(name, instructions, tools) => Id = id;
+
+    /// <summary>Restore a stored assistant without assigning new identities to its children.</summary>
+    public static Assistant Restore(Guid id, string name, string instructions, IEnumerable<string> tools,
+        IEnumerable<MemoryItem> memories, IEnumerable<Conversation> conversations)
+    {
+        Assistant assistant = new Assistant(id, name, instructions, tools);
+        assistant.ApplyMemories([], memories);
+        assistant._conversations.AddRange(conversations);
+        return assistant;
+    }
+
     public Guid Id { get; } = Guid.CreateVersion7();
     public string Name { get; }
     public string Instructions { get; }
