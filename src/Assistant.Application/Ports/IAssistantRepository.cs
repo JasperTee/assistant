@@ -1,18 +1,18 @@
-using Assistant.Domain.Execution;
+using Assistant.Domain.Assistants.Context.Conversations;
+using Assistant.Domain.Assistants.Context.Memories;
+using PersonalAssistant = Assistant.Domain.Assistants.Assistant;
 
 namespace Assistant.Application.Ports;
 
 public interface IAssistantRepository
 {
-    /// <summary>Consume a single-use confirmation bound to the current operator, scope and exact request.</summary>
-    Task<bool> TryConsumeConfirmationAsync(Guid assistantId, ExecutionTask task, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// In one transaction, authorize the assistant against the stored schedule before checking expiry.
-    /// Claim the schedule ID and expected UTC instant, call Schedule.Advance and save the schedule and tasks.
-    /// Return no tasks for a stale, duplicate or early claim. Persist expiry even when it produces no work.
-    /// </summary>
-    /// <exception cref="RunnerException">ScheduleDenied for an unknown or unauthorized schedule.</exception>
-    Task<IReadOnlyList<ExecutionTask>> ClaimAsync(Guid assistantId, Guid scheduleId,
-        DateTimeOffset dueAt, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<PersonalAssistant> GetAsync(Guid assistantId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PersonalAssistant>> ListAsync(CancellationToken cancellationToken);
+    Task AddAsync(PersonalAssistant assistant, CancellationToken cancellationToken);
+    Task UpdateAsync(Guid assistantId, string name, string instructions, IReadOnlyList<string> tools, CancellationToken cancellationToken);
+    Task DeleteAsync(Guid assistantId, CancellationToken cancellationToken);
+    Task<Conversation> GetConversationAsync(Guid assistantId, Guid conversationId, CancellationToken cancellationToken);
+    Task SaveConversationAsync(Guid assistantId, Conversation conversation, CancellationToken cancellationToken);
+    Task SaveMemoriesAsync(Guid assistantId, IReadOnlyList<MemoryItem> reviewed, IReadOnlyList<MemoryItem> replacement,
+        CancellationToken cancellationToken);
 }

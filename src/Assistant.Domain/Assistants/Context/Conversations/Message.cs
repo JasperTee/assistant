@@ -10,7 +10,7 @@ public sealed record Message
         CreatedAt = createdAt;
     }
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
     public MessageActor Actor { get; }
     public string Content { get; }
     public DateTimeOffset CreatedAt { get; }

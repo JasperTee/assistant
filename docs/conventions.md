@@ -82,7 +82,7 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ## 8. Errors (ADR-15)
 
 - Each service has its own exceptions. Housing: `HousingException` → `RoomException` (1xx), `PersonException` (2xx), `InvoiceException` (3xx) in the domain, and `WorkflowException` (4xx) in the Application ring, which lists every problem a workflow found (ADR-42).
-- Assistant has one abstract `AssistantException` with an `AssistantError(Code, Explanation)`. Domain rules live in `AgentException` (1xx) and `ExecutionException` (2xx). Application rules live in `RunnerException` (3xx). Each kind checks the code range. Use a safe explanation by default and add a message only for useful facts.
+- Assistant has one abstract `AssistantException` with an `AssistantError(Code, Explanation)`. Domain rules live in `AgentException` (1xx) and `ExecutionException` (2xx). Application rules live in `RunnerException` (3xx). Infrastructure reports known integration failures through `InfrastructureException` (4xx). Keep cancellation distinct from adapter timeouts. Each kind checks the code range. Use a safe explanation by default and add a message only for useful facts.
 - A removed rule's number is never used again. [ADR-92](decisions.md#adr-92--task-results-and-agent-turns) records a one-time reset for the replacement Assistant. The new numbering applies only to Assistant. Keep service codes separate through `ToolException`.
 - Each rule is a `HousingError(Code, Explanation)` field inside its exception class, numbered like HTTP status codes.
 - Pass a message only when it adds facts the caller may not know (the last reading, the other room, a date); otherwise the message is the rule's explanation.
@@ -122,10 +122,10 @@ services/<service>/
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic
 ```
 
-Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The root `Assistant.slnx` includes the Assistant domain in `src/`, tests in `tests/` and shared contracts in `contracts/`.
+Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The root `Assistant.slnx` includes the Assistant domain, application and infrastructure in `src/`, tests in `tests/` and shared contracts in `contracts/`.
 
 - **Contracts:** one RPC per use case method with the same name; request `<Rpc>Request`; amounts as decimal text, days as "yyyy-MM-dd", areas, rooms and charge types by code; enum values prefixed with the enum's name (`CHARGE_METHOD_METERED`) and named like the domain's, so `Wire/` converts them by name (ADR-46).
-- **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations`; the test `Migrations_MatchTheModel` fails otherwise. A migration already on `main` is never edited.
+- **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations`; the test `Migrations_MatchTheModel` fails otherwise. For Assistant run the same command at the root with `--project src/Assistant.Infrastructure`. A migration already on `main` is never edited.
 
 ## 11. Tests
 

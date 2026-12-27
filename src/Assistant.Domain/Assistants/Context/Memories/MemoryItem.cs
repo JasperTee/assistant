@@ -20,7 +20,7 @@ public sealed record MemoryItem
         CreatedAt = createdAt.ToUniversalTime();
     }
 
-    public Guid Id { get; }
+    public Guid Id { get; private set; }
     public string Content { get; }
     public DateTimeOffset CreatedAt { get; }
 

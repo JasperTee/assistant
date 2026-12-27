@@ -7,7 +7,8 @@ using PersonalAssistant = Assistant.Domain.Assistants.Assistant;
 namespace Assistant.Application;
 
 /// <summary>Run commands, model requests and claimed schedules through the same guards.</summary>
-public sealed class TaskRunner(IToolClient tools, IAssistantRepository repository)
+public sealed class TaskRunner(IToolClient tools, IScheduleRepository schedules,
+    Func<Guid, ExecutionTask, CancellationToken, Task<bool>>? tryConsumeConfirmation = null)
 {
     public Task<IReadOnlyList<ToolResult>> RunAsync(PersonalAssistant assistant,
         IReadOnlyList<ExecutionTask> tasks, CancellationToken cancellationToken) =>
@@ -87,7 +88,7 @@ public sealed class TaskRunner(IToolClient tools, IAssistantRepository repositor
             case RiskLevel.WriteSelf:
             case RiskLevel.External:
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!await repository.TryConsumeConfirmationAsync(assistantId, task, cancellationToken))
+                if (tryConsumeConfirmation is null || !await tryConsumeConfirmation(assistantId, task, cancellationToken))
                 {
                     throw new RunnerException(RunnerException.ConfirmationRequired);
                 }
@@ -105,7 +106,7 @@ public sealed class TaskRunner(IToolClient tools, IAssistantRepository repositor
         ArgumentNullException.ThrowIfNull(assistant);
         ArgumentNullException.ThrowIfNull(schedule);
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<ExecutionTask> tasks = await repository.ClaimAsync(assistant.Id, schedule.Id,
+        IReadOnlyList<ExecutionTask> tasks = await schedules.TakeDueTasksAsync(assistant.Id, schedule.Id,
             schedule.NextRunAt, now, cancellationToken);
         return await RunAsync(assistant, tasks, cancellationToken);
     }

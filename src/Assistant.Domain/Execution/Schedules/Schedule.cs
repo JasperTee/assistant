@@ -9,10 +9,23 @@ public sealed class Schedule
 
     public Schedule(IReadOnlyList<ExecutionTask> tasks, ScheduleFrequency frequency, DateTimeOffset startsAt, TimeZoneInfo timeZone,
         int interval = 1, DateTimeOffset? endsAt = null)
+        : this(Guid.CreateVersion7(), tasks, frequency, startsAt, timeZone, interval, endsAt, startsAt, ScheduleStatus.Active, true)
+    {
+    }
+
+    /// <summary>Restore stored tasks without copying them into a new occurrence.</summary>
+    public static Schedule Restore(Guid id, IReadOnlyList<ExecutionTask> tasks, ScheduleFrequency frequency, DateTimeOffset startsAt,
+        TimeZoneInfo timeZone, int interval, DateTimeOffset? endsAt, DateTimeOffset nextRunAt, ScheduleStatus status) =>
+        new Schedule(id, tasks, frequency, startsAt, timeZone, interval, endsAt, nextRunAt, status, false);
+
+    private Schedule(Guid id, IReadOnlyList<ExecutionTask> tasks, ScheduleFrequency frequency, DateTimeOffset startsAt,
+        TimeZoneInfo timeZone, int interval, DateTimeOffset? endsAt, DateTimeOffset nextRunAt, ScheduleStatus status, bool copy)
     {
         ArgumentNullException.ThrowIfNull(tasks);
         ArgumentNullException.ThrowIfNull(timeZone);
-        if (tasks.Count == 0 || tasks.Any(task => task is null) || !Enum.IsDefined(frequency))
+        if (!Enum.IsDefined(status) || (tasks.Count == 0) != (status == ScheduleStatus.Finished)
+            || nextRunAt < startsAt
+            || tasks.Any(task => task is null) || !Enum.IsDefined(frequency))
         {
             throw new ExecutionException(ExecutionException.InvalidSchedule);
         }
@@ -27,16 +40,23 @@ public sealed class Schedule
             throw new ExecutionException(ExecutionException.InvalidScheduleRange);
         }
 
-        Tasks = Copy(tasks);
+        if (status != ScheduleStatus.Finished && nextRunAt > endsAt)
+        {
+            throw new ExecutionException(ExecutionException.InvalidSchedule);
+        }
+
+        Id = id;
+        Status = status;
+        Tasks = copy ? Copy(tasks) : Array.AsReadOnly(tasks.ToArray());
         Frequency = frequency;
         Interval = interval;
         StartsAt = startsAt.ToUniversalTime();
         EndsAt = endsAt?.ToUniversalTime();
-        NextRunAt = StartsAt;
+        NextRunAt = nextRunAt.ToUniversalTime();
         TimeZone = timeZone;
     }
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; }
     public IReadOnlyList<ExecutionTask> Tasks { get; private set; }
     public ScheduleFrequency Frequency { get; }
     public int Interval { get; }
