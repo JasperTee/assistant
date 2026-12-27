@@ -1,7 +1,9 @@
 # Domain map
 
-Diagrams of the Housing service and the Assistant domain, drawn in Mermaid: GitHub shows them as pictures, and they read as plain text too. They show how the
-pieces fit together; the reasons are in [decisions.md](decisions.md), the rules in [requirements.md](requirements.md).
+Sections 1–5 cover Housing. For Assistant, see the [domain](#6-single-user-assistant-domain),
+[application](#7-assistant-application), [infrastructure](#8-assistant-infrastructure)
+and [Presentation handoff](#9-presentation-handoff). See [decisions.md](decisions.md)
+for the rationale and [requirements.md](requirements.md) for product scope.
 
 **Keep it in sync:** a change to the model (a class, a relation, a table, a use case flow) updates this map in the same commit.
 
@@ -400,8 +402,8 @@ schedule starting January 31 advances to February 28, then March 28.
 ## 7. Assistant application
 
 The [application](../src/Assistant.Application) has two entry points for
-immediate work. A scheduled worker also uses the task runner. In each path,
-the caller receives the results directly.
+immediate work. A future worker can also use the task runner. The button,
+chat and worker below represent callers that still need to be built.
 
 ```mermaid
 flowchart TD
@@ -484,8 +486,16 @@ fixtures. The standalone Telegram app was retired in [ADR-91](decisions.md#adr-9
 
 ## 8. Assistant infrastructure
 
-[Assistant.Infrastructure](../src/Assistant.Infrastructure) implements the application ports.
-The host, channel delivery and scheduled worker remain separate future work.
+[Assistant.Infrastructure](../src/Assistant.Infrastructure) implements the
+[application ports](../src/Assistant.Application/Ports) as described in
+[ADR-93](decisions.md#adr-93--assistant-storage-and-external-adapters).
+
+| Application port | Implementation | Consumer |
+| --- | --- | --- |
+| `IAssistantRepository` | `PostgresAssistantRepository` | Future host loads an assistant and explicitly saves the conversation |
+| `IScheduleRepository` | `PostgresScheduleRepository` | Worker lists due schedules, then `TaskRunner` takes one occurrence |
+| `IToolClient` | `McpToolClient` with `McpToolCatalog` | `TaskRunner` authorizes and invokes each task |
+| `ILlmProvider` | `OpenAiLlmProvider`, `ClaudeLlmProvider`, `GeminiLlmProvider` | `AssistantRunner` calls the selected adapter for the turn |
 
 ### PostgreSQL
 
@@ -543,3 +553,54 @@ any provider. Only approved user and bot messages enter provider history.
 The tests use isolated PostgreSQL containers and simulated HTTP exchanges.
 There is no production host, live Housing MCP endpoint or confirmation UI.
 Without a trusted confirmation callback, writes and external actions are denied.
+
+## 9. Presentation handoff
+
+[PR #70](https://github.com/JasperTee/assistant/pull/70) added the runners and
+[PR #71](https://github.com/JasperTee/assistant/pull/71) added the adapters.
+The next design task is the channel boundary. The following examples use the
+existing runners. The first channel, project layout and message mapping remain open.
+
+### One invoice, two inputs
+
+Authenticate the operator, resolve the selected assistant and authorized
+landlord, and validate the requested lookup in that scope. Load the assistant
+with `IAssistantRepository.GetAsync`. Supply the scoped MCP client to the runner.
+
+| Input | Call | What the caller receives |
+| --- | --- | --- |
+| Button for invoice A01 | Build an `ExecutionTask` for `housing.invoice.get` with `{"number":"A01"}` in code. Call [TaskRunner.RunAsync](../src/Assistant.Application/TaskRunner.cs) with the ordered task list. | Match each `ToolResult` by `TaskId` and render the validated invoice. This path needs neither a schedule nor an LLM. |
+| Text asking for invoice A01 | Choose the configured provider and model. Pass the selected conversation and approved text to [AssistantRunner.RunAsync](../src/Assistant.Application/AssistantRunner.cs). The model can request the same task. | The model receives the approved result or a business error code. The caller receives only final text blocks in order. |
+
+For text, select the **same conversation instance** from `assistant.Conversations`
+or use `assistant.AddConversation()`. A separate `GetConversationAsync` returns
+another instance and the runner rejects it with code 303. The runner appends the
+question in memory before the first model call. On success it appends final bot
+text. The caller checks [disclosure rules](security.md#sensitive-data) and calls
+`SaveConversationAsync(assistant.Id, conversation, cancellationToken)` explicitly.
+An interrupted turn can leave an unanswered question in memory.
+
+Scheduled work has its own caller. A worker can list due schedules with
+`GetDueSchedulesAsync` and call `TaskRunner.RunDueAsync` for each. The worker
+must decide where authorized results go. Neither runner sends a channel message.
+
+### Decisions for the next session
+
+- Choose the first channel and how its authenticated events select the assistant,
+  conversation and landlord. Decide whether the existing
+  [message envelopes](../contracts/Assistant) fit that channel.
+- Define how the channel renders results and safe errors, handles duplicate
+  events and interrupted turns, and limits what enters storage or a model.
+  `TaskRunner` checks duplicate task IDs within a batch and `AssistantRunner`
+  checks across replies in a turn. A new channel event starts a separate request.
+- Plan the host wiring for repositories, HTTP clients and authorization callbacks.
+  Resolve the chosen model adapter using .NET keyed services in the future
+  host's `Program.cs`. Keep live Housing MCP connectivity and
+  [deployment](operations.md#assistant-deployment-status) explicit dependencies.
+
+Start with [TaskRunnerTests](../tests/Assistant.Application.Tests/TaskRunnerTests.cs)
+for direct commands and
+`RunAsync_StoredAssistant_RoutesOpenAiToolCallAndPersistsOnlyFinalReply` in
+[PostgresAssistantRepositoryTests](../tests/Assistant.Infrastructure.Tests/PostgresAssistantRepositoryTests.cs)
+for a stored conversation with simulated HTTP. The latter uses a test authorization
+callback. A live host must also verify the operator and landlord.

@@ -43,14 +43,33 @@ The codecs reject duplicate or extra fields. Amounts are fixed-point strings
 with a maximum scale of 28 and a 96-bit unsigned coefficient after removing
 redundant fractional zeros. Dates use `yyyy-MM-dd`. Omit absent dates.
 
+## Assistant integration
+
+The [MCP catalog](../src/Assistant.Infrastructure/Mcp/McpToolCatalog.cs)
+checks the registered service `housing`, tool `invoice.get`, both embedded
+v1 schemas and `_meta.riskLevel` of `Read`. Application code uses the qualified
+operation `housing.invoice.get`. For example, the arguments are `{"number":"A01"}`.
+The operator and landlord come from the authenticated host scope.
+
+The [MCP client](../src/Assistant.Infrastructure/Mcp/McpToolClient.cs) checks
+the host's authorization again at invocation. A valid invoice with the requested
+number becomes `ToolResult(TaskId, Content)`. A definite rejection requires
+`isError: true` and a positive integer `_meta.errorCode`. It becomes a
+`ToolException` for Housing. A missing or malformed outcome stops the run.
+
+The [message envelopes](Assistant) are available for channel design.
+Neither runner takes `IncomingMessage` or returns `OutgoingMessage`.
+The current Application uses the shared `RiskLevel` enum. See the
+[Presentation handoff](../docs/domain-map.md#9-presentation-handoff) for runner inputs and outputs.
+
 ## Compatibility
 
 Publish incompatible changes under a new version and migrate consumers
 explicitly. Keep v1 available until its consumers have switched. Discovery
 must match both approved schemas and the registered service.
 
-The Housing gRPC API remains available after retirement of the standalone Telegram app.
-The replacement Assistant currently tests the generated bindings against
-shared fixtures. Live MCP calls require a new application and adapter.
+Housing still exposes gRPC. Assistant tests exercise the bindings against
+shared fixtures and the client against simulated MCP responses.
+Live calls require a Housing MCP endpoint and host wiring.
 See [ADR-81](../docs/decisions.md#adr-81--mcp-and-generated-business-contracts)
-and [ADR-90](../docs/decisions.md#adr-90--single-user-assistant-domain).
+and [ADR-93](../docs/decisions.md#adr-93--assistant-storage-and-external-adapters).

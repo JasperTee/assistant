@@ -2,6 +2,12 @@
 
 One entry per architecture decision, newest last. The owner makes each decision; this file records it.
 
+For the current Assistant, start with [ADR-90](#adr-90--single-user-assistant-domain)
+for identity, memory and recurrence, [ADR-91](#adr-91--retire-the-standalone-telegram-app)
+for the retired bot, [ADR-92](#adr-92--task-results-and-agent-turns) for execution
+and [ADR-93](#adr-93--assistant-storage-and-external-adapters) for Infrastructure.
+The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open design questions.
+
 | ADR | Decision | Date |
 | --- | --- | --- |
 | [01](#adr-01--c-net-with-python-for-market) | C# .NET, with Python for market | 2026-11-29 |
@@ -61,19 +67,20 @@ One entry per architecture decision, newest last. The owner makes each decision;
 | [55](#adr-55--the-final-draft-and-the-move-in-draft) | The final draft and the move-in draft | 2026-12-10 |
 | [56](#adr-56--the-telegram-app) | The Telegram app | 2026-12-10 |
 | [57](#adr-57--what-goes-through-telegram-and-to-the-llm) | What goes through Telegram and to the LLM | 2026-12-10 |
-| [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the Telegram app | 2026-12-11 |
+| [58](#adr-58--the-llm-in-the-telegram-app) | The LLM in the retired Telegram app (historical) | 2026-12-11 |
 | [59](#adr-59--the-workbook-shows-the-whole-database) | The workbook shows the whole database | 2026-12-11 |
 | [60](#adr-60--charges-by-kind-of-room) | Charges by kind of room | 2026-12-11 |
 | [61](#adr-61--a-meter-behind-another) | A meter behind another | 2026-12-11 |
 | [62](#adr-62--the-workbook-stays-in-a-folder) | The workbook stays in a folder | 2026-12-11 |
 | [63](#adr-63--bills-in-chat) | Bills in chat | 2026-12-13 |
 | [78](#adr-78--a-new-assistant-around-the-existing-housing-service) | A new assistant around the existing Housing service | 2026-12-17 |
-| [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules | 2026-12-18 |
-| [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery | 2026-12-18 |
+| [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules (superseded by ADR-90 and ADR-92) | 2026-12-18 |
+| [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery (superseded by ADR-90, ADR-92 and ADR-93) | 2026-12-18 |
 | [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts | 2026-12-18 |
-| [90](#adr-90--single-user-assistant-domain) | Single-user assistant domain | 2026-12-25 |
+| [90](#adr-90--single-user-assistant-domain) | Single-user assistant domain (partly superseded by ADR-91 and ADR-92) | 2026-12-25 |
 | [91](#adr-91--retire-the-standalone-telegram-app) | Retire the standalone Telegram app | 2026-12-26 |
 | [92](#adr-92--task-results-and-agent-turns) | Task results and agent turns | 2026-12-26 |
+| [93](#adr-93--assistant-storage-and-external-adapters) | Assistant storage and external adapters | 2026-12-28 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -839,6 +846,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-58 — The LLM in the Telegram app
 
+> Historical. ADR-91 retired this runtime. The replacement uses the model loop in ADR-92 and the provider selection in ADR-93. The monthly counter and short in-memory transcript below belonged to the old app.
+
 - **Context:** the owner writes to the bot in their own words and language. The LLM has to understand them and speak for the bot, without making up a figure, at a known cost a month.
 - **Chosen:**
   - **Claude Opus 5.5 for everything,** through its official library, behind the `ILlmProvider` port (ADR-06). The model and its prices sit together in the adapter. It runs at low effort: a message is short, and the code does the work.
@@ -916,6 +925,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-78 — A new assistant around the existing Housing service
 
+> The authorized invoice read remains the first integration. ADR-81 changed the business transport to MCP. ADR-90 through ADR-93 replace the earlier runtime, execution and storage design.
+
 - **Context** — The assistant will serve multiple channels while keeping existing Housing capabilities and access to legacy data.
 - **Options** — Extend the Telegram app or build a channel-independent application with fresh adapters.
 - **Chosen** — Build the application afresh. Preserve the Housing service, its tests and its gRPC contracts. Start with an authorized invoice query using the service's own figures. Keep the old runtime until compatibility and recovery have been demonstrated. This supersedes the Telegram-only application direction in ADR-03 and ADR-56 for the replacement. Deployment topology remains open.
@@ -948,6 +959,11 @@ One entry per architecture decision, newest last. The owner makes each decision;
 
 ## ADR-90 — Single-user assistant domain
 
+> The single-operator boundary, memory review and recurrence rules remain current.
+> ADR-91 retired the standalone app. ADR-92 replaces the execution, scheduled task
+> and dispatch rules below, including task ownership and cleanup. A schedule now
+> holds an ordered list of tasks. Direct commands bypass scheduling.
+
 - **Context** — One operator can manage assets for several landlords. The replacement assistant needs independent conversations, long-term memory and schedules for each assistant. This replaces the Domain and Application design of ADR-79 and ADR-80 and retires the replacement adapters from ADR-78. Keep ADR-81's shared contracts, the independent Telegram app and Housing intact.
 - **Assistants** — Each assistant owns instructions, an explicit allowlist of service-qualified tools, memories and conversations. Use exact tool names. The user, bot and tools can contribute messages. A message is content only and never grants access. Authentication and the user's authority over a particular landlord must be established separately before invoking any service.
 - **Memory** — Read the complete memory list before proposing edits. The future application compares meanings, skips duplicates and asks the user to resolve conflicts before applying any edits. Submit the whole reviewed snapshot and its replacement in one operation. Reject stale reviews and duplicate identities or repeated text. A correction preserves the item's identity and creation time. The domain does not authorize a model or external storage to receive raw content.
@@ -975,6 +991,46 @@ One entry per architecture decision, newest last. The owner makes each decision;
 - **Assistant errors** — Reset Assistant's rule numbers once for this replacement. Earlier numbers can have different meanings. Interpret historical errors using the emitting version. Keep every other service's numbering unchanged. From this reset onward, retire removed codes permanently. The abstract `AssistantException` enforces the range for each group and carries the original `AssistantError` even when a message adds safe facts. `AgentException` covers configuration, messages and memory (1xx). `ExecutionException` covers tasks and schedules (2xx). `RunnerException` covers coordination (3xx). `InfrastructureException` covers database unavailability (401), MCP failure (411), model unavailability (421) and invalid model configuration (422). Any of these stops the current run.
 - **Service errors** — A tool adapter reports a definite business rejection as `ToolException` with the registered service, original code and safe explanation. Codes belong to the issuing service. Commands and schedules propagate the exception and stop the batch. During a model turn, only a `ToolException` from invocation can be converted to the numeric code on the matching tool block. Continue with the remaining calls. Argument mistakes, caller cancellation and unclassified failures retain their .NET types. Adapter timeouts use the corresponding infrastructure code. Never retry an uncertain outcome automatically.
 - **Boundaries** — Check the assistant's tool list, current operator scope and service risk before dispatch. Writes and external actions require a single-use confirmation for the exact request. A denied action stops execution. A provider may transmit only approved content. A model suggestion never grants authority.
-- **Persistence** — Use separate PostgreSQL repositories for assistants and schedules. Keep provider and model as optional shadow properties of the assistant row. Store credentials outside the database. Persist explicit positions for ordered children. Serialize memory reviews and conversation appends per assistant.
-- **Integration** — The host chooses a provider and model once per turn and supplies authenticated, scoped HTTP clients. The three model adapters implement `ILlmProvider`. MCP discovery only publishes the reviewed Housing invoice read when its schemas and service risk match. The host checks operator access at authorization and invocation. Use a host-supplied callback to consume a confirmation for an exact request. Deny a write when this callback is absent.
-- **Scope** — Repository tests use ephemeral PostgreSQL. Transport tests simulate the model and MCP endpoints. Host wiring, a live Housing MCP server, confirmation UI, scheduled notifications and recovery after interrupted dispatch remain future work.
+- **Implementation** — [ADR-93](#adr-93--assistant-storage-and-external-adapters) records how the repositories and adapters implement these rules.
+
+## ADR-93 — Assistant storage and external adapters
+
+**Context** — An assistant needs durable conversations, memory and scheduled work.
+The operator can choose different models for different assistants. Commands must
+also work without a model. Housing owns invoice data and business rules.
+
+**Storage** — Give Assistant its own PostgreSQL database. Map the
+[seven tables](domain-map.md#postgresql) in `AssistantDbContext` with EF Core and
+Npgsql. Use `PostgresAssistantRepository` for assistants and context, and
+`PostgresScheduleRepository` for schedules and their tasks. Persist explicit
+positions for messages, memories and tasks. Serialize conversation appends and
+memory replacements per assistant. Check the saved history or reviewed memory
+before writing. Each repository operation owns its transaction. The schedule
+transaction ends before tool invocation, with the loss window described in ADR-92.
+
+**Model selection** — Store provider and model together as optional shadow
+properties on the assistant row. Both can be absent for commands. The host reads
+the pair once per text turn through `PostgresAssistantRepository.GetLlmAsync`
+and supplies one API key per provider shared across assistants from secrets.
+This refines ADR-06. OpenAI, Claude and Gemini implement `ILlmProvider` and share
+transport and replay handling in `LlmProvider`. A new wire protocol needs an
+adapter and host registration. Provider-specific IDs stay inside Infrastructure.
+
+**Tools** — Apply ADR-81 to commands, model requests and scheduled work.
+`McpToolCatalog` checks the registered service, schemas and declared risk.
+Only the reviewed [Housing invoice read](../contracts/README.md#assistant-integration)
+is available. The host supplies scoped HTTP clients and verifies the operator's
+access to the requested data both at authorization and invocation. A write or
+external action requires a host callback that consumes a single-use confirmation
+for that exact task. Without it the runner stops before invocation.
+
+**Failures** — Default timeouts are 15 seconds per database command, 30 seconds
+per MCP request and 120 seconds per model request. Keep caller cancellation
+distinct from integration failures. Use the [error groups](domain-map.md#failure-handling)
+from ADR-92. A service rejection keeps the issuing service's number.
+
+**Verification and limits** — Tests use temporary PostgreSQL databases and
+simulated model and MCP traffic. Presentation, host wiring, a live Housing MCP
+endpoint, confirmation UI, scheduled notifications and recovery after interrupted
+dispatch remain open. The migration is in source control. It has no deployment
+step in the current [Compose stack](operations.md#assistant-deployment-status).
