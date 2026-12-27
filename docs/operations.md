@@ -12,6 +12,21 @@ compose.yaml (repository root)
 networks: backend (internal: no way out), outside (outbound access for backups)
 ```
 
+## Assistant deployment status
+
+The [initial Assistant migration](../src/Assistant.Infrastructure/Database/Migrations)
+is tested in disposable PostgreSQL containers. The current Compose stack
+provisions and backs up `housing` and `telegram` only. Starting Housing does
+not apply Assistant migrations. Keep the legacy `telegram` database intact.
+
+Before a future Assistant rollout, provision a separate database and login
+using the [new service procedure](#a-new-service), arrange migration execution,
+and verify backup and restore coverage for that database. The host also needs
+an authenticated Housing MCP endpoint, scoped access, outbound connectivity
+and a secret for each enabled model provider. Housing currently exposes gRPC.
+See [ADR-93](decisions.md#adr-93--assistant-storage-and-external-adapters)
+for adapter configuration and test limits.
+
 ## Once: set up the server
 
 1. Install Docker Engine with the Compose plugin, and clone the repository.

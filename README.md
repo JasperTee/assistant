@@ -11,27 +11,41 @@ A personal AI assistant for a single operator. Housing handles rental properties
 | Housing use cases: small tasks (`RoomService`, `PersonService`, `InvoiceService`), the workflows (`BillingWorkflow`: bill and issue an area; `TenancyWorkflow`: take in, prepare a move-out, move out; `RetentionWorkflow`: the two-year purge), the owner's questions (`QueryWorkflow`), their ports on PostgreSQL; areas, rooms and charge types reached by code (ADR-41, ADR-42) | Done, tested |
 | Housing gRPC API: contracts in `protos/`, the workflows and small tasks as RPCs, the owner in the `owner-id` header, rule codes as gRPC statuses, migrations, health check (ADR-46) | Done, tested over gRPC |
 | Docker on the home server: one PostgreSQL with a database per service, the housing image built on the server, no published port, daily backups kept 30 days on the server and in an encrypted cloud copy (ADR-48) | Done, tried on the laptop |
-| Assistant domain and shared contracts | Implemented and tested in memory. No channel is connected yet. |
+| Assistant Domain and Application | Implemented and tested. Commands, model turns and scheduled work share task execution. |
+| Assistant Infrastructure | PostgreSQL repositories tested in Docker. MCP and OpenAI, Claude and Gemini adapters tested with simulated HTTP. |
+| Presentation and runtime | Next. No channel, host, scheduled worker or live Housing MCP endpoint is connected. |
 | Other specialists (Secretary, Life, Finance, Market, Learning) | After the MVP |
 
-## Next
+## Presentation is next
 
-Connect the Assistant to a messaging channel and the Housing service. See the [integration boundaries](docs/domain-map.md#7-assistant-integration-boundaries).
+Start with the [Presentation handoff](docs/domain-map.md#9-presentation-handoff).
+It traces an authorized invoice lookup from a button or a text message and
+lists the decisions still open for the first channel. See
+[ADR-92](docs/decisions.md#adr-92--task-results-and-agent-turns) for execution and
+[ADR-93](docs/decisions.md#adr-93--assistant-storage-and-external-adapters) for storage and adapters.
 
 ## Stack
 
-Assistant and Housing use C# on .NET 10. Housing exposes a gRPC API and stores its data in PostgreSQL. Docker Compose runs the server components. The Assistant has shared contracts for future MCP integration (ADR-81).
+Assistant and Housing use C# on .NET 10. Each has its own PostgreSQL schema
+and targets a separate database. Only Housing is deployed by this Compose stack.
+Housing exposes gRPC. The Assistant MCP client supports the
+[Housing invoice read](contracts/README.md#assistant-integration).
+The current Compose stack runs Housing, PostgreSQL and backups only.
 
 ## Layout
 
 ```text
 Assistant.slnx                    the new Assistant and its shared contracts
 src/Assistant.Domain/             assistants, memory, conversations and scheduled tasks
+src/Assistant.Application/        AssistantRunner, TaskRunner and ports
+src/Assistant.Infrastructure/     EF Core migrations, PostgreSQL repositories, MCP and LLM clients
 tests/Assistant.Domain.Tests/     domain rules
+tests/Assistant.Application.Tests/   runner behaviour with fake ports
+tests/Assistant.Infrastructure.Tests/ PostgreSQL containers and simulated HTTP
 tests/Assistant.Tests/            Housing invoice contract tests
 contracts/                        Assistant messages and Housing invoice bindings
 compose.yaml                      postgres, housing and backup on the home server (docs/operations.md)
-.env.example                      the names of every secret; the values live in .env, never committed
+.env.example                      settings for the current Compose stack
 global.json                       builds with the .NET 10 SDK, also where a later one is installed
 deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
@@ -76,7 +90,7 @@ dotnet build
 dotnet test
 ```
 
-## Run the service on the laptop
+## Run Housing on the laptop
 
 The service needs a PostgreSQL database and a field key, kept in user secrets (never in the repository). Once, from `services/housing`:
 

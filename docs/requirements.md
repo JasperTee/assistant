@@ -4,7 +4,9 @@ What the assistant must do, as decided by the owner. The reasons behind each rul
 
 ## Goal
 
-A personal AI assistant with Telegram as a planned channel. A **Secretary** bot routes each request to **specialist bots**, and each specialist works through its own service (ADR-02, ADR-03). The first working version (MVP) is **monthly invoices for rented rooms** in the Housing area (ADR-08, ADR-11).
+A personal AI assistant with Telegram as a planned channel. The first working
+version (MVP) is **monthly invoices for rented rooms** in Housing (ADR-08, ADR-11).
+Routing through a Secretary to specialist bots comes after the MVP (ADR-03).
 
 ## Users
 
@@ -23,6 +25,24 @@ A personal AI assistant with Telegram as a planned channel. A **Secretary** bot 
 | Spending, budgets, work shifts and pay | Finance | After the MVP |
 | Markets and the economy (Python service) | Market | After the MVP |
 | Study, science and career | Learning | Later |
+
+## Assistant integration
+
+The first integration is an authorized lookup of one invoice (part of HOUSE-14).
+Housing supplies the figures and owns all billing rules. The [current runners](domain-map.md#7-assistant-application)
+and [adapters](domain-map.md#8-assistant-infrastructure) support these paths.
+
+| Request | Expected behaviour |
+| --- | --- |
+| Button or command | Build ordered tasks in code and return the lookup results directly, without a model call. |
+| Text | Use the selected assistant and conversation. A turn can request multiple tools. Keep intermediate exchanges within that turn and return final text. |
+| Scheduled work | Take a due occurrence for the selected assistant once and run its tasks in order. Delivery to a recipient still needs a worker. |
+
+All paths require the assistant's allowed tools and access to the selected
+landlord. The reviewed MCP operation is read-only. The PostgreSQL and simulated
+HTTP tests cover the Assistant side. [Presentation](domain-map.md#9-presentation-handoff),
+a running host and a live Housing MCP endpoint are still needed for a user to
+complete the lookup. The rest of the Housing MVP remains the product target.
 
 ## Housing (MVP)
 
@@ -107,4 +127,4 @@ The specialists from the first design stay planned and get their own ADRs before
 | Security | See [security.md](security.md): secrets never in the repository; personal details and papers encrypted, and sent to an LLM only once, to read what the owner sends and confirm its fields (ADR-22, ADR-57) |
 | Availability | Runs on the home server with Docker Compose (ADR-07) |
 | Observability | Every change is recorded in an audit log table (ADR-12): one line per small task, one per room a workflow changed (ADR-42); lines are kept two years (ADR-43) |
-| Cost | API cost kept low: the bot tells the owner at 80% of a monthly limit and stops asking the LLM at the limit (ADR-58) |
+| Model usage | Bound each text turn by the configured number of model calls (ADR-92). The retired Telegram app's monthly spending counter and 80% alert (ADR-58) are outside the current Assistant implementation. |

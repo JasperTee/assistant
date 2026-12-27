@@ -66,9 +66,10 @@ Methods that return `Task` end in `Async` and take a `CancellationToken` as the 
 ## 7. Classes
 
 - Objects with behaviour are classes that guard their own rules (`Room`, `Invoice`); plain data is a `record` (`MeterReading`, `Payment`, `LeaseParty`).
-- The domain is split by **branch** first, the same three as the services and the exceptions (ADR-29): `Rooms/` (`RoomService`, `RoomException`), `People/` (`PersonService`, `PersonException`), `Billing/` (`InvoiceService`, `InvoiceException`). Inside a branch, by **kind**: `Entities/` (things with an id that change: `Room`, `Invoice`), `ValueObjects/` (values without an id: `MeterReading`, `LeaseParty`), `Enums/` (fixed choices: `ContactKind`). A branch's exception sits at its root; `HousingException` and `HousingError` sit at the root of the domain.
+- The Housing domain is split by **branch** first, the same three as the services and the exceptions (ADR-29): `Rooms/` (`RoomService`, `RoomException`), `People/` (`PersonService`, `PersonException`), `Billing/` (`InvoiceService`, `InvoiceException`). Inside a branch, by **kind**: `Entities/` (things with an id that change: `Room`, `Invoice`), `ValueObjects/` (values without an id: `MeterReading`, `LeaseParty`), `Enums/` (fixed choices: `ContactKind`). A branch's exception sits at its root; `HousingException` and `HousingError` sit at the root of the domain.
 - Every folder is a namespace (`Housing.Domain.People.Entities`); projects import them with global usings in the `.csproj`.
-- The Application ring has `Ports/` (repositories, audit log, unit of work), `Services/` (the small tasks), `Workflows/` (the workflows, the owner's questions in `QueryWorkflow`, `WorkflowException` and their records) (ADR-42, ADR-45).
+- Housing Application has `Ports/` (repositories, audit log, unit of work), `Services/` (the small tasks), `Workflows/` (the workflows, the owner's questions in `QueryWorkflow`, `WorkflowException` and their records) (ADR-42, ADR-45).
+- Assistant Domain groups conversations, memory and replies under `Assistants/`, and tasks, results and schedules under `Execution/`. Assistant Application keeps `AssistantRunner` and `TaskRunner` at its root and the interfaces they use under `Ports/`.
 
 ### Declaring variables (ADR-29)
 
@@ -123,6 +124,18 @@ services/<service>/
 ```
 
 Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The root `Assistant.slnx` includes the Assistant domain, application and infrastructure in `src/`, tests in `tests/` and shared contracts in `contracts/`.
+
+In the [Assistant solution](../Assistant.slnx), Infrastructure implements
+Application ports. Application references Domain
+and `Assistant.Contracts` for `RiskLevel`. Infrastructure references
+`Housing.Contracts` for generated bindings and embeds the approved schemas.
+Domain has no project references. Keep channel types, provider identifiers,
+EF mappings and secrets outside the runners and domain.
+
+Use `ExecutionTask.Id` to correlate a single invocation with `ToolResult.TaskId`.
+Blocks in one model response share an `AgentReply.Id`. Keep native model call
+IDs in the adapter. See [ADR-92](decisions.md#adr-92--task-results-and-agent-turns)
+and [ADR-93](decisions.md#adr-93--assistant-storage-and-external-adapters).
 
 - **Contracts:** one RPC per use case method with the same name; request `<Rpc>Request`; amounts as decimal text, days as "yyyy-MM-dd", areas, rooms and charge types by code; enum values prefixed with the enum's name (`CHARGE_METHOD_METERED`) and named like the domain's, so `Wire/` converts them by name (ADR-46).
 - **Migrations:** a change to the model comes with a migration in the same commit, made from `services/housing` with `dotnet ef migrations add <WhatChanged> --project src/Housing.Infrastructure --output-dir Database/Migrations`; the test `Migrations_MatchTheModel` fails otherwise. For Assistant run the same command at the root with `--project src/Assistant.Infrastructure`. A migration already on `main` is never edited.
