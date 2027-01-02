@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Assistant.Application.Ports;
-using Assistant.Contracts;
 using Assistant.Domain;
 using Assistant.Domain.Execution;
 using Assistant.Domain.Execution.Schedules;

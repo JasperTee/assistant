@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Assistant.Application/Assistant.Application.csproj" />
-    <ProjectReference Include="../../contracts/housing/Housing.Contracts.csproj" />
-    <EmbeddedResource Include="../../contracts/housing/v1/*.json" LogicalName="housing.%(Filename)%(Extension)" />
     <PackageReference Include="EFCore.NamingConventions" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>

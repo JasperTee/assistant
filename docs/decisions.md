@@ -5,7 +5,8 @@ One entry per architecture decision, newest last. The owner makes each decision;
 For the current Assistant, start with [ADR-90](#adr-90--single-user-assistant-domain)
 for identity, memory and recurrence, [ADR-91](#adr-91--retire-the-standalone-telegram-app)
 for the retired bot, [ADR-92](#adr-92--task-results-and-agent-turns) for execution
-and [ADR-93](#adr-93--assistant-storage-and-external-adapters) for Infrastructure.
+and [ADR-93](#adr-93--assistant-storage-and-external-adapters) for Infrastructure,
+with its tools changed by [ADR-94](#adr-94--the-official-mcp-sdk-without-shared-contracts).
 The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open design questions.
 
 | ADR | Decision | Date |
@@ -76,11 +77,12 @@ The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open desi
 | [78](#adr-78--a-new-assistant-around-the-existing-housing-service) | A new assistant around the existing Housing service | 2026-12-17 |
 | [79](#adr-79--shared-assistant-execution-rules) | Shared assistant execution rules (superseded by ADR-90 and ADR-92) | 2026-12-18 |
 | [80](#adr-80--assistant-context-and-tool-discovery) | Assistant context and tool discovery (superseded by ADR-90, ADR-92 and ADR-93) | 2026-12-18 |
-| [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts | 2026-12-18 |
+| [81](#adr-81--mcp-and-generated-business-contracts) | MCP and generated business contracts (contracts: superseded by ADR-94) | 2026-12-18 |
 | [90](#adr-90--single-user-assistant-domain) | Single-user assistant domain (partly superseded by ADR-91 and ADR-92) | 2026-12-25 |
 | [91](#adr-91--retire-the-standalone-telegram-app) | Retire the standalone Telegram app | 2026-12-26 |
 | [92](#adr-92--task-results-and-agent-turns) | Task results and agent turns | 2026-12-26 |
-| [93](#adr-93--assistant-storage-and-external-adapters) | Assistant storage and external adapters | 2026-12-28 |
+| [93](#adr-93--assistant-storage-and-external-adapters) | Assistant storage and external adapters (tools: partly superseded by ADR-94) | 2026-12-28 |
+| [94](#adr-94--the-official-mcp-sdk-without-shared-contracts) | The official MCP SDK without shared contracts | 2027-01-02 |
 | [95](#adr-95--net-11) | .NET 11 | 2027-01-02 |
 
 ## ADR-01 — C# .NET, with Python for market
@@ -952,6 +954,8 @@ The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open desi
 
 ## ADR-81 — MCP and generated business contracts
 
+> MCP remains the business transport. ADR-94 removes the shared schemas and generated bindings.
+
 - **Context** — Fixed requests and AI-assisted requests need the same authorized business capabilities. C# and Python consumers need consistent types, precision and field visibility.
 - **Options** — Maintain separate gRPC and MCP application routes or use MCP with versioned schemas and generated bindings for fixed consumers.
 - **Chosen** — Use MCP for all layer 3 to layer 4 business calls, including direct commands, validated proposals and scheduled work. Keep gRPC and gRPC-Web above that boundary where applicable. Co-hosted delivery can use the application interface. Each service owns its JSON Schemas under `contracts/`. Generate C# and Python models from those schemas. The Housing invoice read replaces the Assistant-local view with one generated contract.
@@ -1019,8 +1023,7 @@ adapter and host registration. Provider-specific IDs stay inside Infrastructure.
 
 **Tools** — Apply ADR-81 to commands, model requests and scheduled work.
 `McpToolCatalog` checks the registered service, schemas and declared risk.
-Only the reviewed [Housing invoice read](../contracts/README.md#assistant-integration)
-is available. The host supplies scoped HTTP clients and verifies the operator's
+Only the reviewed Housing invoice read is available (ADR-94 replaces this with a list of approved tools). The host supplies scoped HTTP clients and verifies the operator's
 access to the requested data both at authorization and invocation. A write or
 external action requires a host callback that consumes a single-use confirmation
 for that exact task. Without it the runner stops before invocation.
@@ -1035,6 +1038,13 @@ simulated model and MCP traffic. Presentation, host wiring, a live Housing MCP
 endpoint, confirmation UI, scheduled notifications and recovery after interrupted
 dispatch remain open. The migration is in source control. It has no deployment
 step in the current [Compose stack](operations.md#assistant-deployment-status).
+
+## ADR-94 — The official MCP SDK without shared contracts
+
+- **Context** — The Assistant spoke MCP through its own JSON-RPC code and compared each tool with schemas and generated C# and Python bindings in `contracts/`. Only one tool was covered, nothing used the Python side or the message envelopes, and no MCP server is live yet.
+- **Options** — (a) Trust the service for its schemas and results, and keep a list of approved tools with their risk. (b) Use the SDK and keep a hand-written check of each result in Infrastructure.
+- **Chosen** — (a). `ModelContextProtocol.Core` handles the handshake, sessions, streaming and paging. `contracts/` is removed and `RiskLevel` moves beside the Application ports. The host approves tools by name and risk in `McpServerOptions`. The service must declare the same risk. Authorization, the single dispatch and the error codes are unchanged. This supersedes the schemas and bindings of ADR-81 and the schema checks of ADR-93.
+- **Cost** — A field the service adds by mistake reaches the model, and a changed schema is no longer noticed. Each service answers for what its tools return. Settle the allowed fields before the Housing MCP endpoint goes live.
 
 ## ADR-95 — .NET 11
 

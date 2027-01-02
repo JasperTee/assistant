@@ -385,7 +385,7 @@ classDiagram
 
 | Operation | Effect |
 | --- | --- |
-| `Assistant.CanUse` | Match a tool name exactly against the assistant's own list. Each service declares the [risk level](../contracts/Assistant/RiskLevel.cs) of its tools. |
+| `Assistant.CanUse` | Match a tool name exactly against the assistant's own list. The host approves the [risk level](../src/Assistant.Application/Ports/RiskLevel.cs) of each tool and its service declares the same one. |
 | `Assistant.AddConversation` and `Conversation.Append` | Keep conversations separate. Append nonblank user, bot or tool messages in chronological order. Equal timestamps preserve insertion order. |
 | `Assistant.ApplyMemories` | Replace the complete reviewed list atomically on this instance. Reject a stale review, duplicate IDs and repeated text. `MemoryItem.Revise` preserves the ID and creation time. |
 | `ExecutionTask` | Describe one invocation with immutable inputs. Creating two tasks with identical operations and arguments still gives them distinct IDs. |
@@ -480,9 +480,7 @@ Argument errors, caller cancellation and unexpected failures keep their .NET typ
 Known adapter failures stop the run with a safe infrastructure code. Uncertain outcomes stop dispatch. There is no automatic retry or rollback
 of earlier tool calls.
 
-The [message contracts](../contracts/Assistant) and [Housing invoice bindings](../contracts/README.md)
-remain separate from the domain. The C# and Python contract tests share invoice
-fixtures. The standalone Telegram app was retired in [ADR-91](decisions.md#adr-91--retire-the-standalone-telegram-app).
+The standalone Telegram app was retired in [ADR-91](decisions.md#adr-91--retire-the-standalone-telegram-app).
 
 ## 8. Assistant infrastructure
 
@@ -531,14 +529,19 @@ automatic retry or recovery of work between commit and invocation.
 
 The host supplies a scoped authenticated HTTP client per trusted server with
 redirects disabled. It must establish the current operator and authorized
-landlord independently of tool arguments. `McpToolCatalog.LoadAsync` negotiates
-MCP 2025-11-25 and lists tools. `RefreshAsync` replaces the catalog after a
-successful discovery. The approved contract is the Housing v1 `invoice.get`
-read with both embedded schemas and `_meta.riskLevel` equal to `Read`.
-`McpToolClient` validates input and checks host authorization before dispatch,
-then validates the returned invoice and its number. A definite rejection uses
-`isError: true` and a positive integer `_meta.errorCode`. Raw error text stays
-out of the model. The MCP request timeout defaults to 30 seconds.
+landlord independently of tool arguments. `McpServerOptions` names the server
+and lists its approved tools with their risk, such as `invoice.get` as `Read`.
+`McpToolCatalog` connects with the official SDK, which negotiates the protocol
+version, and publishes an approved tool as `housing.invoice.get` when its
+`_meta.riskLevel` matches. The input schema comes from the server.
+`RefreshAsync` replaces the catalog after a successful discovery and reconnects
+ended sessions. Dispose the catalog to close them.
+
+`McpToolClient` rejects repeated argument keys and checks host authorization
+before dispatch, then passes `structuredContent` on as it is. A definite
+rejection uses `isError: true` and a positive integer `_meta.errorCode`. Raw
+error text stays out of the model. Connecting, discovery and each call have
+30 seconds by default.
 
 The host selects OpenAI Responses, Claude Messages or Gemini generateContent once
 per question. Use one secret per provider outside PostgreSQL. Supply dedicated
@@ -587,8 +590,7 @@ must decide where authorized results go. Neither runner sends a channel message.
 ### Decisions for the next session
 
 - Choose the first channel and how its authenticated events select the assistant,
-  conversation and landlord. Decide whether the existing
-  [message envelopes](../contracts/Assistant) fit that channel.
+  conversation and landlord. Define its message types with the channel.
 - Define how the channel renders results and safe errors, handles duplicate
   events and interrupted turns, and limits what enters storage or a model.
   `TaskRunner` checks duplicate task IDs within a batch and `AssistantRunner`

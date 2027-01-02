@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Assistant.Domain/Assistant.Domain.csproj" />
-    <ProjectReference Include="../../contracts/Assistant/Assistant.Contracts.csproj" />
   </ItemGroup>
 </Project>

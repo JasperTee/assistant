@@ -1,72 +1,49 @@
 using System.Text.Json;
-using Assistant.Contracts;
-using Housing.Contracts.V1;
+using System.Text.Json.Nodes;
+using ModelContextProtocol.Protocol;
 
 namespace Assistant.Infrastructure.Mcp;
 
-/// <summary>The host authorizes the exact request in the current operator and landlord scope.</summary>
+/// <summary>The host authorizes the exact request, arguments included, in the current operator and landlord scope.</summary>
 public sealed class McpToolClient(McpToolCatalog catalog, Func<Guid, ExecutionTask, bool> authorize) : IToolClient
 {
     public Task<RiskLevel> GetAuthorizedRiskAsync(Guid assistantId, ExecutionTask task, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Authorize(assistantId, task);
-        return Task.FromResult(catalog.Get(task.Operation).Risk);
+        return Task.FromResult(Authorize(assistantId, task));
     }
 
     public async Task<ToolResult> InvokeAsync(Guid assistantId, ExecutionTask task, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        GetInvoiceRequest lookup = Authorize(assistantId, task);
-        JsonElement result = await catalog.CallAsync(task, cancellationToken);
-        if (result.TryGetProperty("isError", out JsonElement error) && error.ValueKind != JsonValueKind.False)
+        Authorize(assistantId, task);
+        (string service, CallToolResult result) = await catalog.CallAsync(task, cancellationToken);
+        if (result.IsError == true && result.Meta?["errorCode"] is JsonValue number && number.TryGetValue(out int code) && code > 0)
         {
-            if (error.ValueKind == JsonValueKind.True && result.TryGetProperty("_meta", out JsonElement meta)
-                && meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty("errorCode", out JsonElement number)
-                && number.ValueKind == JsonValueKind.Number && number.TryGetInt32(out int code) && code > 0)
-            {
-                throw new ToolException("housing", code, "Housing rejected the invoice lookup.");
-            }
-
-            throw new InfrastructureException(InfrastructureException.McpUnavailable);
+            throw new ToolException(service, code, "The service rejected the request.");
         }
 
-        if (!result.TryGetProperty("structuredContent", out JsonElement content))
+        if (result.IsError == true || result.StructuredContent is not JsonElement content)
         {
             throw new InfrastructureException(InfrastructureException.McpUnavailable);
         }
 
-        try
-        {
-            Invoice invoice = Invoice.FromJson(content.GetRawText());
-            if (!string.Equals(invoice.Number, lookup.Number, StringComparison.Ordinal))
-            {
-                throw new RunnerException(RunnerException.InvalidToolResult);
-            }
-
-            return new ToolResult(task.Id, invoice.ToJson());
-        }
-        catch (FormatException)
-        {
-            throw new InfrastructureException(InfrastructureException.McpUnavailable);
-        }
+        return new ToolResult(task.Id, content.GetRawText());
     }
 
-    private GetInvoiceRequest Authorize(Guid assistantId, ExecutionTask task)
+    private RiskLevel Authorize(Guid assistantId, ExecutionTask task)
     {
-        if (task.Operation != McpToolCatalog.InvoiceOperation || catalog.Get(task.Operation).Risk != RiskLevel.Read)
+        RiskLevel risk = catalog.Get(task.Operation).Risk;
+        try
+        {
+            // with a repeated key the host could approve one value and the service read the other
+            JsonElement.Parse(task.Arguments.GetRawText(), new JsonDocumentOptions { AllowDuplicateProperties = false });
+        }
+        catch (JsonException)
         {
             throw new UnauthorizedAccessException();
         }
 
-        try
-        {
-            GetInvoiceRequest lookup = GetInvoiceRequest.FromJson(task.Arguments.GetRawText());
-            return authorize(assistantId, task) ? lookup : throw new UnauthorizedAccessException();
-        }
-        catch (FormatException)
-        {
-            throw new UnauthorizedAccessException();
-        }
+        return authorize(assistantId, task) ? risk : throw new UnauthorizedAccessException();
     }
 }
