@@ -26,7 +26,7 @@ lists the decisions still open for the first channel. See
 
 ## Stack
 
-Assistant and Housing use C# on .NET 10. Each has its own PostgreSQL schema
+Assistant and Housing use C# on .NET 11. Each has its own PostgreSQL schema
 and targets a separate database. Only Housing is deployed by this Compose stack.
 Housing exposes gRPC. The Assistant MCP client supports the
 [Housing invoice read](contracts/README.md#assistant-integration).
@@ -46,7 +46,7 @@ tests/Assistant.Tests/            Housing invoice contract tests
 contracts/                        Assistant messages and Housing invoice bindings
 compose.yaml                      postgres, housing and backup on the home server (docs/operations.md)
 .env.example                      settings for the current Compose stack
-global.json                       builds with the .NET 10 SDK, also where a later one is installed
+global.json                       builds with the .NET 11 SDK, also where a later one is installed
 deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
 ├── Dockerfile                    the housing image, built from the repository root

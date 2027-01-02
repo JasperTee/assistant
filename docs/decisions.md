@@ -10,7 +10,7 @@ The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open desi
 
 | ADR | Decision | Date |
 | --- | --- | --- |
-| [01](#adr-01--c-net-with-python-for-market) | C# .NET, with Python for market | 2026-11-29 |
+| [01](#adr-01--c-net-with-python-for-market) | C# .NET, with Python for market (version: ADR-95) | 2026-11-29 |
 | [02](#adr-02--microservices-over-grpc) | Microservices over gRPC | 2026-11-29 |
 | [03](#adr-03--a-secretary-bot-and-specialist-bots) | A Secretary bot and specialist bots | 2026-11-29 |
 | [04](#adr-04--postgresql) | PostgreSQL | 2026-11-29 |
@@ -81,6 +81,7 @@ The [Presentation handoff](domain-map.md#9-presentation-handoff) lists open desi
 | [91](#adr-91--retire-the-standalone-telegram-app) | Retire the standalone Telegram app | 2026-12-26 |
 | [92](#adr-92--task-results-and-agent-turns) | Task results and agent turns | 2026-12-26 |
 | [93](#adr-93--assistant-storage-and-external-adapters) | Assistant storage and external adapters | 2026-12-28 |
+| [95](#adr-95--net-11) | .NET 11 | 2027-01-02 |
 
 ## ADR-01 — C# .NET, with Python for market
 
@@ -1034,3 +1035,10 @@ simulated model and MCP traffic. Presentation, host wiring, a live Housing MCP
 endpoint, confirmation UI, scheduled notifications and recovery after interrupted
 dispatch remain open. The migration is in source control. It has no deployment
 step in the current [Compose stack](operations.md#assistant-deployment-status).
+
+## ADR-95 — .NET 11
+
+- **Context** — The MCP SDK builds on the version 11 `Microsoft.Extensions` packages. .NET 10 and .NET 11 both leave support on 2028-11-14.
+- **Options** — (a) Stay on .NET 10. (b) Move both solutions to .NET 11.
+- **Chosen** — (b), with EF Core and Npgsql 11. Reference `Microsoft.EntityFrameworkCore.Relational` directly, because Npgsql asks for an older patch than the other EF Core packages. Python for `market` stays as in ADR-01.
+- **Cost** — An Intel or AMD server needs a processor with `x86-64-v2`. EF Core 11 throws `DbQueryConcurrencyException` when data changes in the middle of a split query, where it used to return an empty collection. The caller runs the request again.
