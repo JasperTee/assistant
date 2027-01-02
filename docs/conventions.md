@@ -123,13 +123,11 @@ services/<service>/
 └── tests/<Service>.<Ring>.Tests/  one test project per ring with logic
 ```
 
-Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The root `Assistant.slnx` includes the Assistant domain, application and infrastructure in `src/`, tests in `tests/` and shared contracts in `contracts/`.
+Dependencies point inward only, enforced by project references: `Api → Infrastructure → Application → Domain`. Each service builds alone and has its own database (ADR-02). The root `Assistant.slnx` includes the Assistant domain, application and infrastructure in `src/` and tests in `tests/`.
 
 In the [Assistant solution](../Assistant.slnx), Infrastructure implements
-Application ports. Application references Domain
-and `Assistant.Contracts` for `RiskLevel`. Infrastructure references
-`Housing.Contracts` for generated bindings and embeds the approved schemas.
-Domain has no project references. Keep channel types, provider identifiers,
+Application ports. Application references only Domain and holds `RiskLevel`
+beside its ports. Types of the MCP SDK stay inside Infrastructure. Domain has no project references. Keep channel types, provider identifiers,
 EF mappings and secrets outside the runners and domain.
 
 Use `ExecutionTask.Id` to correlate a single invocation with `ToolResult.TaskId`.

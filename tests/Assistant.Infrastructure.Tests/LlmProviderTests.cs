@@ -36,7 +36,7 @@ public class LlmProviderTests
     {
         using FakeHttp server = FakeHttp.Server();
         using HttpClient tools = new HttpClient(server);
-        McpToolCatalog catalog = FakeHttp.Catalog(tools);
+        await using McpToolCatalog catalog = FakeHttp.Catalog(tools);
         await catalog.LoadAsync(default);
         using FakeHttp http = new FakeHttp(first, second);
         using HttpClient client = new HttpClient(http);
@@ -68,7 +68,7 @@ public class LlmProviderTests
     {
         using FakeHttp server = FakeHttp.Server();
         using HttpClient tools = new HttpClient(server);
-        McpToolCatalog catalog = FakeHttp.Catalog(tools);
+        await using McpToolCatalog catalog = FakeHttp.Catalog(tools);
         await catalog.LoadAsync(default);
         using FakeHttp http = new FakeHttp(
             """{"content":[{"type":"tool_use","id":"a","name":"housing_invoice_get","input":{"number":"A"}},{"type":"tool_use","id":"b","name":"housing_invoice_get","input":{"number":"B"}}]}""",
@@ -94,7 +94,7 @@ public class LlmProviderTests
     {
         using FakeHttp http = new FakeHttp("timeout");
         using HttpClient client = new HttpClient(http);
-        McpToolCatalog catalog = new McpToolCatalog([]);
+        await using McpToolCatalog catalog = new McpToolCatalog([]);
         ILlmProvider provider = Create(name, client, catalog);
         InfrastructureException invalid = Assert.Throws<InfrastructureException>(() => Create(name, client, catalog, " "));
         Assert.Same(InfrastructureException.InvalidLlmConfiguration, invalid.Error);
@@ -111,7 +111,7 @@ public class LlmProviderTests
     {
         using FakeHttp server = FakeHttp.Server();
         using HttpClient tools = new HttpClient(server);
-        McpToolCatalog catalog = FakeHttp.Catalog(tools);
+        await using McpToolCatalog catalog = FakeHttp.Catalog(tools);
         await catalog.LoadAsync(default);
         using FakeHttp http = new FakeHttp("""{"content":[{"type":"tool_use","id":"a","name":"housing_invoice_get","input":{"number":"A"}}]}""");
         using HttpClient client = new HttpClient(http);

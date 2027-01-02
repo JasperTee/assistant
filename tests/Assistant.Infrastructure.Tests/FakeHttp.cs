@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Assistant.Contracts;
 
 namespace Assistant.Infrastructure.Tests;
 
@@ -13,44 +12,67 @@ internal sealed class FakeHttp(params string[] responses) : HttpMessageHandler
     public List<JsonNode> Requests { get; } = [];
     public List<string?> Sessions { get; } = [];
 
-    public static FakeHttp Server(string result = "{}", string risk = nameof(RiskLevel.Read), bool drift = false)
+    /// <summary>A server that still uses sessions and the initialize handshake, answering one call with <paramref name="result"/>.</summary>
+    public static FakeHttp Server(string result = "{}", string risk = nameof(RiskLevel.Read))
     {
-        JsonNode Schema(string name)
-        {
-            using Stream file = typeof(McpServerOptions).Assembly.GetManifestResourceStream("housing." + name + ".schema.json")!;
-            return JsonNode.Parse(file)!;
-        }
-
         JsonObject tool = new JsonObject
         {
             ["name"] = "invoice.get",
-            ["inputSchema"] = drift ? new JsonObject() : Schema("get-invoice-request"),
-            ["outputSchema"] = Schema("invoice"),
+            ["inputSchema"] = JsonNode.Parse("""{"type":"object","properties":{"number":{"type":"string"}},"required":["number"]}"""),
             ["_meta"] = new JsonObject { ["riskLevel"] = risk },
         };
+        JsonNode unapproved = tool.DeepClone();
+        unapproved["name"] = "invoice.void";
         return new FakeHttp(
             """{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"housing","version":"1"}}""",
-            new JsonObject { ["tools"] = new JsonArray(tool) }.ToJsonString(), result);
+            new JsonObject { ["tools"] = new JsonArray(tool, unapproved) }.ToJsonString(), result);
     }
 
-    public static McpToolCatalog Catalog(HttpClient client) =>
-        new McpToolCatalog([new McpServerOptions("housing", new Uri("https://housing.invalid/mcp"), client)]);
+    public static McpToolCatalog Catalog(HttpClient client, string name = "housing", RiskLevel risk = RiskLevel.Read) =>
+        new McpToolCatalog([new McpServerOptions(name, new Uri("https://housing.invalid/mcp"), client,
+            new Dictionary<string, RiskLevel> { ["invoice.get"] = risk })]);
+
+    public int Count(string method) => Requests.Count(request => request["method"]?.GetValue<string>() == method);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        JsonNode body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+        if (request.Content is null)
+        {
+            // the client closes its session
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+
+        JsonNode body = JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken))!;
         Requests.Add(body);
         Sessions.Add(request.Headers.TryGetValues("Mcp-Session-Id", out IEnumerable<string>? values) ? values.Single() : null);
         string? method = body["method"]?.GetValue<string>();
-        if (method == "notifications/initialized")
+        if (method is not null && body["id"] is null)
         {
             return new HttpResponseMessage(HttpStatusCode.Accepted);
+        }
+
+        if (method == "server/discover")
+        {
+            return new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(new JsonObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = body["id"]!.DeepClone(),
+                    ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Method not found" },
+                }.ToJsonString(), Encoding.UTF8, "application/json"),
+            };
         }
 
         string payload = _responses.Dequeue();
         if (payload == "timeout")
         {
             throw new TaskCanceledException();
+        }
+
+        if (Enum.TryParse(payload, out HttpStatusCode status))
+        {
+            return new HttpResponseMessage(status) { Content = new StringContent("private") };
         }
 
         if (method is not null)

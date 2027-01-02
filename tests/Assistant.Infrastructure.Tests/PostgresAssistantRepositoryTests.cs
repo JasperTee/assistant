@@ -126,7 +126,7 @@ public class PostgresAssistantRepositoryTests(PostgresFixture fixture)
         Conversation conversation = Assert.Single(assistant.Conversations);
         using FakeHttp server = FakeHttp.Server("""{"content":[],"structuredContent":""" + FakeHttp.Invoice + "}");
         using HttpClient transport = new HttpClient(server);
-        McpToolCatalog catalog = FakeHttp.Catalog(transport);
+        await using McpToolCatalog catalog = FakeHttp.Catalog(transport);
         await catalog.LoadAsync(default);
         McpToolClient tools = new McpToolClient(catalog, (id, _) => id == assistant.Id);
         using FakeHttp modelHttp = new FakeHttp(

@@ -26,27 +26,25 @@ lists the decisions still open for the first channel. See
 
 ## Stack
 
-Assistant and Housing use C# on .NET 10. Each has its own PostgreSQL schema
+Assistant and Housing use C# on .NET 11. Each has its own PostgreSQL schema
 and targets a separate database. Only Housing is deployed by this Compose stack.
-Housing exposes gRPC. The Assistant MCP client supports the
-[Housing invoice read](contracts/README.md#assistant-integration).
+Housing exposes gRPC. The Assistant calls its tools through
+the official MCP SDK ([ADR-94](docs/decisions.md#adr-94--the-official-mcp-sdk-without-shared-contracts)).
 The current Compose stack runs Housing, PostgreSQL and backups only.
 
 ## Layout
 
 ```text
-Assistant.slnx                    the new Assistant and its shared contracts
+Assistant.slnx                    the new Assistant
 src/Assistant.Domain/             assistants, memory, conversations and scheduled tasks
 src/Assistant.Application/        AssistantRunner, TaskRunner and ports
 src/Assistant.Infrastructure/     EF Core migrations, PostgreSQL repositories, MCP and LLM clients
 tests/Assistant.Domain.Tests/     domain rules
 tests/Assistant.Application.Tests/   runner behaviour with fake ports
 tests/Assistant.Infrastructure.Tests/ PostgreSQL containers and simulated HTTP
-tests/Assistant.Tests/            Housing invoice contract tests
-contracts/                        Assistant messages and Housing invoice bindings
 compose.yaml                      postgres, housing and backup on the home server (docs/operations.md)
 .env.example                      settings for the current Compose stack
-global.json                       builds with the .NET 10 SDK, also where a later one is installed
+global.json                       builds with the .NET 11 SDK, also where a later one is installed
 deploy/                           postgres/init-databases.sh (a database per service), backup/ (daily dumps, cloud copy)
 services/housing/
 ├── Dockerfile                    the housing image, built from the repository root
@@ -81,8 +79,7 @@ services/housing/
 
 Run the following checks from the repository root for `Assistant.slnx`, then
 from `services/housing` for `Housing.slnx`.
-The database tests need Docker running. CI also checks the
-[shared contracts](contracts/README.md#generate-and-verify).
+The database tests need Docker running.
 
 ```bash
 dotnet format --verify-no-changes

@@ -1,5 +1,4 @@
 using Assistant.Application.Ports;
-using Assistant.Contracts;
 using Assistant.Domain.Execution;
 using Assistant.Domain.Execution.Schedules;
 using PersonalAssistant = Assistant.Domain.Assistants.Assistant;

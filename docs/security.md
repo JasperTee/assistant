@@ -54,14 +54,15 @@ identifies the checks that still need a channel or runtime.
 ## Assistant tool calls
 
 Each service declares its tools' risk. Discovery alone grants no access.
-`TaskRunner` checks the assistant's allowlist, then authorizes each task
+The host approves each tool by name with a risk level, and a tool whose
+service declares another level is not published. `TaskRunner` checks the assistant's allowlist, then authorizes each task
 before invocation. The host must verify the operator, selected landlord and
 lookup format independently of model and channel input. The MCP client
 calls the authorization callback again immediately before dispatch.
 
 | Level | Meaning | Guard |
 | --- | --- | --- |
-| Read | reads data | requires authorized scope and a reviewed contract |
+| Read | reads data | requires authorized scope and an approved tool |
 | WriteSelf | changes data within the system | consume a single-use confirmation for the exact task |
 | External | sends something outside the system | consume a single-use confirmation for the exact task |
 | Forbidden | never allowed | blocked |
@@ -69,9 +70,14 @@ calls the authorization callback again immediately before dispatch.
 Bind a confirmation to the operator, assistant, scope, task ID, operation and
 immutable arguments. A missing or unsuccessful confirmation callback stops the
 task with code 312. Earlier tasks may already have run. Never replay a batch
-automatically after an uncertain outcome. Only the
-[invoice read](../contracts/README.md#assistant-integration) is supported by
-the current MCP client. There is no live confirmation UI.
+automatically after an uncertain outcome. There is no live confirmation UI.
+
+The Assistant does not filter the fields of a tool's result. Everything in
+`structuredContent` can reach the model, so each service must return only what
+its data rules allow there. Settle the allowed fields of each Housing tool
+before its MCP endpoint goes live. The authorization callback must also check
+the arguments, including unexpected ones
+([ADR-94](decisions.md#adr-94--the-official-mcp-sdk-without-shared-contracts)).
 
 ## Tests
 

@@ -2,7 +2,7 @@
 # which is the build context: the shared Directory.Build.props and .editorconfig live there.
 # Build stage: the .NET SDK restores and publishes Housing.Api. Run stage: the ASP.NET runtime only, as a user without root.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # the project files first, so a code change does not download the packages again
@@ -17,7 +17,7 @@ COPY services/housing/protos services/housing/protos
 COPY services/housing/src services/housing/src
 RUN dotnet publish services/housing/src/Housing.Api/Housing.Api.csproj --configuration Release --no-restore --output /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app .
 USER $APP_UID

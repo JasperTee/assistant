@@ -39,7 +39,7 @@ and [adapters](domain-map.md#8-assistant-infrastructure) support these paths.
 | Scheduled work | Take a due occurrence for the selected assistant once and run its tasks in order. Delivery to a recipient still needs a worker. |
 
 All paths require the assistant's allowed tools and access to the selected
-landlord. The reviewed MCP operation is read-only. The PostgreSQL and simulated
+landlord. The first approved MCP tool is read-only. The PostgreSQL and simulated
 HTTP tests cover the Assistant side. [Presentation](domain-map.md#9-presentation-handoff),
 a running host and a live Housing MCP endpoint are still needed for a user to
 complete the lookup. The rest of the Housing MVP remains the product target.
